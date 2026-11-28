@@ -80,6 +80,19 @@ comes out of it with the sword held high in a shower of sparks. Pick him under
 [characters/sprig/_source](characters/sprig/_source/README.md). Sprig is fan art of a
 Nintendo character, and Nintendo had no part in it.
 
+![Frankie in seven poses](docs/frankie.png)
+
+**Frankie**, a small stitched-together monster with bolts in his head and a patched green
+coat, is an image pack animated from a single picture. Standing, he blinks, tips his head,
+waves with a laugh, and gives a start when a spark goes off at one of his bolts. He lumbers about
+rocking from boot to boot, sits down in a heap, and naps sitting up. He bops and waves
+through every built-in dance move, and has two dances of his own: **Monster Mash**, two
+great stomps and two hops with his arm held out stiff; and **It's Alive!**, when lightning
+comes down into his bolts, stands his hair on end and leaves him smoking and delighted. He
+also has an action, **Lose His Head**: it pops off, turns right over in the air, and he
+catches it on his neck. Pick him under **Character**, or start with `--character frankie`.
+How he was made is in [characters/frankie/_source](characters/frankie/_source/README.md).
+
 ![Kori in six poses](docs/kori.png)
 
 **Kori** is an ice cube with stubby arms and legs, an original character drawn entirely by
@@ -332,9 +345,10 @@ image characters are bounced, leaned, spun and flipped as a whole.
 ### Actions
 
 Some characters can do things that are not dances: Domo and Plush Domo can have a bubble
-tea (about 8½ seconds), fart (about 7) and be chased by an apple (about 23), and Piplup can
-take a bow (4). An action is played once through at its own speed, with no music notes and
-no dance floor under the mate, and then the mate goes back to standing about. Pick one from
+tea (about 8½ seconds), fart (about 7) and be chased by an apple (about 23), Piplup can
+take a bow (4), and Frankie can lose his head (4). An action is played once through at its
+own speed, with no music notes and no dance floor under the mate, and then the mate goes
+back to standing about. Pick one from
 **Actions** in the right-click menu; a mate also does one of its actions now and then on
 its own, unless **Do actions on its own** is unticked. Picking it up, or telling it to sit,
 nap or dance, cuts an action short, and a **Dance party** waits for the mate to finish one

@@ -7,3 +7,4 @@ dist/
 *.suo
 __pycache__/
 characters/*/_source/sheet.png
+characters/*/_source/parts.png

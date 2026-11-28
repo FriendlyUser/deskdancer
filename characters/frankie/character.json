@@ -1,0 +1,75 @@
+{
+  "name": "Frankie",
+  "height": 165,
+  "facing": "right",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        185.4,
+        543.6
+      ]
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        195.4,
+        540.6
+      ]
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        189.4,
+        504.6
+      ]
+    },
+    "dance": {
+      "file": "dance.webp",
+      "anchor": [
+        230.4,
+        539.6
+      ],
+      "name": "Monster Bop"
+    },
+    "dance_monster_mash": {
+      "file": "dance_monster_mash.webp",
+      "anchor": [
+        268.4,
+        574.6
+      ],
+      "name": "Monster Mash"
+    },
+    "dance_its_alive": {
+      "file": "dance_its_alive.webp",
+      "anchor": [
+        258.4,
+        717.6
+      ],
+      "name": "It's Alive!"
+    },
+    "action_lose_head": {
+      "file": "action_lose_head.webp",
+      "anchor": [
+        244.4,
+        770.6
+      ],
+      "name": "Lose His Head"
+    },
+    "drag": {
+      "file": "drag.webp",
+      "anchor": [
+        238.4,
+        569.6
+      ]
+    },
+    "sleep": {
+      "file": "sleep.png",
+      "anchor": [
+        185.4,
+        496.6
+      ]
+    }
+  }
+}
