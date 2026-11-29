@@ -223,7 +223,8 @@ public static class SmokeTest
                 Note($"first mate is '{First().Character.Id}' ({First().Character.DisplayName})");
                 if (Same(wanted, CharacterIds.BuiltIn) || packs.Any(p => Same(p, wanted))) MustBe(First(), wanted);
                 else Note($"character '{wanted}' is not installed; the built-in one is standing in");
-                Note($"screens: {First().Screens.All.Count}, work area: {MainScreen()?.WorkingArea}, scaling {First().RenderScaling}");
+                Note($"screens: {First().Screens.All.Count}, work area: {MainScreen()?.WorkingArea}, scaling {First().RenderScaling}, " +
+                     $"{ScreenUnits.PerDip(First())} screen unit(s) to a device-independent pixel");
             }),
             new(0.16, "landed", () =>
             {
@@ -284,7 +285,7 @@ public static class SmokeTest
                 // While dancing the whole window is in play, so its far corners must be see-through too.
                 LookAtScreen("desktop-2-dancing");
                 var mate = First();
-                var size = PixelSize.FromSize(mate.Bounds.Size, mate.RenderScaling);
+                var size = PixelSize.FromSize(mate.Bounds.Size, ScreenUnits.PerDip(mate));
                 var left = ScreenProbe.PixelAt(new PixelPoint(mate.Position.X + 4, mate.Position.Y + 4));
                 var right = ScreenProbe.PixelAt(new PixelPoint(mate.Position.X + size.Width - 5, mate.Position.Y + 4));
                 Note($"on screen while dancing: window corners show {left} and {right}");
@@ -662,6 +663,25 @@ public static class SmokeTest
                 Run(2);
                 if (!Standing()) Fail($"with the floor back down, the mate is {brain.State} at {brain.FootY:0.#}");
 
+                // The screen moves under it, as a Mac's displays do when the lid is closed: moved
+                // along with it, the mate stands just where it was on it, and neither falls nor slides.
+                double before = brain.FootX;
+                brain.Shift(-700, -300);
+                brain.Left = -700;
+                brain.Right = 1700;
+                brain.Floor = floor - 300;
+                bool fell = false;
+                Run(1, () => fell |= brain.State == MateState.Fall);
+                if (fell || !Standing()) Fail($"moved with its screen, the mate is {brain.State} at {brain.FootY:0.#} and the floor is at {brain.Floor}");
+                if (Math.Abs(brain.FootX - (before - 700)) > 0.25 * h)
+                    Fail($"moved 700 to the left with its screen, the mate went from {before:0.#} to {brain.FootX:0.#}");
+                brain.Shift(700, 300);
+                brain.Left = 0;
+                brain.Right = 2400;
+                brain.Floor = floor;
+                Run(0.1);
+                if (!Standing()) Fail($"moved back with its screen, the mate is {brain.State} at {brain.FootY:0.#}");
+
                 // Every dance and every action of both mates' characters, and the feet stay on it throughout.
                 int moves = 0, actions = 0;
                 foreach (var character in app.Mates.Select(m => m.Character).Distinct())
@@ -721,7 +741,7 @@ public static class SmokeTest
                 if (back.Floor || back.FloorHeight != 64) Fail($"saved with the floor off and 64 high, read back {(back.Floor ? "on" : "off")} and {back.FloorHeight} high");
                 var fresh = new Settings();
                 if (!fresh.Floor || fresh.FloorHeight != 0) Fail("a new copy of the settings should have the floor on, and not raised");
-                Note($"the floor held: carried, thrown, knocked, put below it, through {moves} dances and {actions} action(s); off, and how high, are read from the settings file");
+                Note($"the floor held: carried, thrown, knocked, put below it, moved with its screen, through {moves} dances and {actions} action(s); off, and how high, are read from the settings file");
             }),
             new(0.545, "action on screen", () =>
             {
@@ -930,7 +950,7 @@ public static class SmokeTest
             {
                 var b = First().Brain;
                 var area = MainScreen()!.WorkingArea;
-                double rise = lowFloor - b.Floor, expected = app.Settings.FloorRise(First().RenderScaling, area.Height, b.H);
+                double rise = lowFloor - b.Floor, expected = app.Settings.FloorRise(ScreenUnits.PerDip(First()), area.Height, b.H);
                 if (expected < 1 || Math.Abs(rise - expected) > 0.5)
                     throw new InvalidOperationException($"a floor height of 90 should raise the floor {expected:0.#}, and it rose {rise:0.#}");
                 Note($"with a floor height of 90 the mate stands {rise:0} pixels higher, and its window moved up {lowWindow - First().Position.Y}");
