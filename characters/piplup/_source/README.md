@@ -11,8 +11,6 @@ every clip is drawn fresh, which is why Piplup can turn round, sit down and lie 
 belly. The app never reads this folder (its name starts with `_`); it is here so the
 animations can be changed and rebuilt.
 
-Piplup is a Pokémon and belongs to Nintendo, Creatures and Game Freak, who had no part in
-this pack.
 
 | File | What it is |
 | --- | --- |
