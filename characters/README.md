@@ -123,6 +123,12 @@ should move: its `_source` folder cuts the sword arm out in one piece, paints in
 behind it so the arm can swing anywhere, and turns the whole character round for a spin
 with motion blur and a ring of light.
 
+`frankie` is a third picture, and the one to copy if your character should move like a
+jointed puppet: its `_source` folder cuts him into a head, a body, arms, a hand and boots
+along lines that are already in the drawing, so each piece can turn or lift on its own, and
+the pieces go back together into the picture you started with. It also takes a shadow off
+the floor of the picture, takes his head right off for an action, and draws lightning.
+
 `kori` is drawn by a script too, but as a box in three dimensions rather than flat shapes:
 the one to copy if your character should turn round on the spot with its sides lit as
 they come into view, or change shape altogether, as Kori does when it melts.
