@@ -4,7 +4,6 @@ Sprig started as one drawing, commissioned and paid for by the owner of this pro
 holds the rights to it. The app never reads this folder (its name starts with `_`); it is
 here so the animations can be changed and rebuilt.
 
-Sprig is fan art of a Nintendo character. Nintendo had no part in this pack.
 
 | File | What it is |
 | --- | --- |
