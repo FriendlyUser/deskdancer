@@ -480,6 +480,11 @@ clicks. On macOS a window either takes the mouse or ignores it altogether, so th
 window is switched from one to the other as the pointer moves on and off the character.
 Turn the feature off in the menu if it misbehaves with your setup.
 
+**Displays on a Mac.** Closing the lid, sleeping and waking, and plugging a monitor in or
+out all make macOS take displays away, give them back and move windows about. The mates
+keep up: each stays where it was on its own display if that is still there, and otherwise
+goes to the same spot on the display macOS moved its window to, standing on the floor.
+
 Settings are remembered in `%APPDATA%\DeskDancer` on Windows, `~/.config/DeskDancer` on
 Linux and `~/Library/Application Support/DeskDancer` on macOS, along with a log file if
 something goes wrong. That includes which character each mate is, so a mate you already
@@ -512,7 +517,8 @@ src/DeskDancer/
     Conductor.cs    Beat clock and the shared session behind the dance party
   Characters/   Remix (drawn in code) and the loader for image packs
   Ui/           The transparent window, its menu and the renderer, and the Settings window
-  Platform/     Click-through for Windows, X11 and macOS; getting freed memory back on Linux
+  Platform/     Click-through for Windows, X11 and macOS; the units each system measures
+                the screen in; getting freed memory back on Linux
   Updates/      Keeping the program up to date from its GitHub releases, with Velopack
   Tools/        Smoke test, contact sheets and the example pack exporter
 src/DeskDancer.Android/

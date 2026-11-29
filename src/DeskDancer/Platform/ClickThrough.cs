@@ -174,11 +174,12 @@ public static class ClickThrough
         _ => IntPtr.Zero,
     };
 
-    // AppKit measures a window's inside in points, up from its bottom-left corner.
+    // AppKit measures a window's inside in points, up from its bottom-left corner. The screen is
+    // measured in points too, so on a Retina display there is no scaling to undo.
     static NSPoint ToMacInside(Window window, PixelPoint screenPoint) => new()
     {
-        X = (screenPoint.X - window.Position.X) / window.RenderScaling,
-        Y = window.Bounds.Height - (screenPoint.Y - window.Position.Y) / window.RenderScaling,
+        X = (screenPoint.X - window.Position.X) / ScreenUnits.PerDip(window),
+        Y = window.Bounds.Height - (screenPoint.Y - window.Position.Y) / ScreenUnits.PerDip(window),
     };
 
     /// <summary>
@@ -211,11 +212,14 @@ public static class ClickThrough
         }
     }
 
-    /// <summary>Where the pointer is, in the window's pixels, whether or not the window is being sent mouse events.</summary>
+    /// <summary>
+    /// Where the pointer is, whether or not the window is being sent mouse events: in screen
+    /// units from the window's top-left corner, as its solid rectangle is given.
+    /// </summary>
     static PixelPoint PointerInside(Window window, IntPtr nsWindow)
     {
         NSPoint inside = SendForPoint(nsWindow, sel_registerName("mouseLocationOutsideOfEventStream"));
-        double scale = window.RenderScaling;
+        double scale = ScreenUnits.PerDip(window);
         return new PixelPoint((int)Math.Floor(inside.X * scale), (int)Math.Floor((window.Bounds.Height - inside.Y) * scale));
     }
 
