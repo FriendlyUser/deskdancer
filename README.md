@@ -64,8 +64,7 @@ its own: **Bubbles**, when it blows a stream of bubbles and hops as they burst;
 **Pirouette**, twice round on one foot; and **Belly Slide**, down on its front with a
 splash and off across the floor through the water. It also has an action, **Take a Bow**. Pick it under **Character**, or
 start with `--character piplup`. How it is drawn, and how to change it, is in
-[characters/piplup/_source](characters/piplup/_source/README.md). Piplup is a Pokémon and
-belongs to Nintendo, Creatures and Game Freak, who had no part in this pack.
+[characters/piplup/_source](characters/piplup/_source/README.md). 
 
 ![Sprig in five poses](docs/sprig.png)
 
@@ -77,8 +76,7 @@ the built-in dance moves, and his special move is the **Spin Attack**: he crouch
 the blade charges up with light, spins round twice leaving a ring of light behind it, and
 comes out of it with the sword held high in a shower of sparks. Pick him under
 **Character**, or start with `--character sprig`. How he was made is in
-[characters/sprig/_source](characters/sprig/_source/README.md). Sprig is fan art of a
-Nintendo character, and Nintendo had no part in it.
+[characters/sprig/_source](characters/sprig/_source/README.md). 
 
 ![Frankie in seven poses](docs/frankie.png)
 
