@@ -20,6 +20,18 @@ namespace DeskDancer.Ui;
 /// </summary>
 public sealed class MateWindow : Window
 {
+    /// <summary>
+    /// macOS takes displays away and gives them back while a mate stands still: when the lid
+    /// is closed or opened, when the Mac sleeps and wakes, and when a monitor comes or goes.
+    /// It moves the windows that were on a display that has gone, and when the main display
+    /// changes, where every other one is changes with it. On macOS the window keeps up with
+    /// all of that; see <see cref="KeepUpWithDisplays"/>.
+    /// </summary>
+    static readonly bool FollowDisplays = OperatingSystem.IsMacOS();
+
+    /// <summary>Not a position the window has been given, so the next one is always applied.</summary>
+    static readonly PixelPoint Unplaced = new(int.MinValue, int.MinValue);
+
     readonly App _app;
     readonly MateView _view = new();
     readonly ContextMenu _menu = new();
@@ -29,7 +41,9 @@ public sealed class MateWindow : Window
     ICharacter _character;
     double _lastTick, _stageW, _stageH, _feetY, _heightDip, _screenCheckIn;
     Screen? _screen;
-    PixelPoint _lastPos = new(int.MinValue, int.MinValue);
+    // macOS only: the last work area the mate was given that a display really had.
+    PixelRect? _area;
+    PixelPoint _lastPos = Unplaced;
     bool _closed, _pressed, _dragging, _skippedFrame;
     PixelRect? _solidArea;
     bool _solidAreaApplied;
@@ -68,6 +82,14 @@ public sealed class MateWindow : Window
         PointerReleased += OnPointerReleased;
         PointerCaptureLost += (_, _) => FinishPress(clicked: false);
         PointerExited += (_, _) => Brain.SetHover(false);
+
+        // macOS moves windows by itself, as when it gathers them off a display that has gone.
+        // Wherever it put this one, the window goes back to where the mate is on the next frame.
+        if (FollowDisplays)
+            PositionChanged += (_, e) =>
+            {
+                if (e.Point != _lastPos) _lastPos = Unplaced;
+            };
 
         Opened += (_, _) =>
         {
@@ -132,7 +154,7 @@ public sealed class MateWindow : Window
 
     void UpdateWorld(double scaling)
     {
-        var area = _screen?.WorkingArea ?? new PixelRect(0, 0, 1280, 720);
+        var area = WorkArea();
         Brain.H = _heightDip * scaling;
         Brain.Left = area.X;
         Brain.Right = area.Right;
@@ -142,9 +164,57 @@ public sealed class MateWindow : Window
         Brain.Floor = area.Bottom - Math.Round(0.04 * Brain.H) - _app.Settings.FloorRise(scaling, area.Height, Brain.H);
     }
 
+    /// <summary>The work area of the screen the mate is on: what it may walk across and stand on.</summary>
+    PixelRect WorkArea()
+    {
+        var area = _screen?.WorkingArea ?? new PixelRect(0, 0, 1280, 720);
+        if (!FollowDisplays) return area;
+        // A display that has gone is left with an empty work area, which would pin the mate
+        // to the top-left corner of the main screen, just off its edge. On macOS every display
+        // can be gone for a moment while the Mac goes to sleep or wakes, so until there is
+        // one again the mate carries on in the last real area it had.
+        if (HasRoom(area)) _area = area;
+        return _area ?? area;
+    }
+
+    static bool HasRoom(PixelRect area) => area.Width > 0 && area.Height > 0;
+
+    /// <summary>
+    /// macOS: keeps the mate on a display that is there, in the same place on it, when the
+    /// displays change under it. Its own display, if that is still there, may have moved:
+    /// when the main display changes, so do the positions of all the others. If it has gone,
+    /// the mate goes to the display the system moved its window to, or else the main one.
+    /// Either way it ends up as far across the work area as it was, and as high above the
+    /// bottom of it, and its window goes there with it.
+    /// </summary>
+    void KeepUpWithDisplays()
+    {
+        var all = Screens.All;
+        // With no display at all, mid-sleep or mid-wake, there is nowhere to go yet.
+        if (all.Count == 0 || _area is not { } was) return;
+
+        // The display is looked up again because a display that is unplugged and plugged back
+        // in comes back as a new one, and the old one is left empty.
+        var screen = all.FirstOrDefault(s => s.Equals(_screen) && HasRoom(s.WorkingArea))
+                     ?? new[] { Screens.ScreenFromWindow(this), Screens.Primary }.FirstOrDefault(s => s != null && HasRoom(s.WorkingArea))
+                     ?? all.FirstOrDefault(s => HasRoom(s.WorkingArea));
+        if (screen == null) return;
+        _screen = screen;
+        var now = screen.WorkingArea;
+        if (now == was) return;
+
+        double across = Math.Clamp((Brain.FootX - was.X) / was.Width, 0, 1);
+        double x = now.X + across * now.Width;
+        // Not Math.Clamp: on a work area shorter than the mate, the top would be below the bottom.
+        double y = Math.Min(Math.Max(now.Bottom - (was.Bottom - Brain.FootY), now.Y + Brain.H), now.Bottom);
+        Brain.Shift(x - Brain.FootX, y - Brain.FootY);
+        _area = now;
+        _lastPos = Unplaced;
+    }
+
     void ApplyPosition(double? scalingOverride = null)
     {
-        double scaling = scalingOverride ?? RenderScaling;
+        double scaling = scalingOverride ?? ScreenUnits.PerDip(this);
         var pos = new PixelPoint(
             (int)Math.Round(Brain.FootX - _stageW / 2 * scaling),
             (int)Math.Round(Brain.FootY - _feetY * scaling));
@@ -188,7 +258,10 @@ public sealed class MateWindow : Window
 
     void Step(double dt)
     {
-        double scaling = RenderScaling;
+        double scaling = ScreenUnits.PerDip(this);
+
+        // Before anything else, so that the mate is somewhere real to be looked for.
+        if (FollowDisplays) KeepUpWithDisplays();
 
         // Work out which monitor the mate is on. While it is being carried or thrown it can
         // cross monitors, so check every frame then and only occasionally otherwise.
@@ -288,7 +361,7 @@ public sealed class MateWindow : Window
         if (!_pressed)
         {
             // Eyes follow the pointer while it is over the stage.
-            double s = RenderScaling, h = _heightDip;
+            double s = ScreenUnits.PerDip(this), h = _heightDip;
             double feetX = (Brain.FootX - _view.OriginX) / s, feetY = (Brain.FootY - _view.OriginY) / s;
             Brain.SetHover(true, (local.X - feetX) / (0.5 * h), (feetY - 0.72 * h - local.Y) / (0.5 * h));
             return;

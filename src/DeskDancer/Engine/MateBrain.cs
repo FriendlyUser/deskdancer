@@ -142,6 +142,36 @@ public sealed class MateBrain
         SetState(MateState.Fall, 0, 0.1);
     }
 
+    /// <summary>
+    /// Moves the mate, and everything of it that is somewhere on the screen, by the same
+    /// amount, without its doing anything about it: the screen has moved under it, as when
+    /// displays are taken away or put back. It carries on with whatever it was doing.
+    /// </summary>
+    public void Shift(double dx, double dy)
+    {
+        _baseX += dx;
+        _baseY += dy;
+        FootX += dx;
+        FootY += dy;
+        _prevFootX += dx;
+        _walkTarget += dx;
+        _dragX += dx;
+        _dragY += dy;
+        for (int i = 0; i < _samples.Count; i++)
+        {
+            var (t, x, y) = _samples[i];
+            _samples[i] = (t, x + dx, y + dy);
+        }
+        var particles = Particles.Items;
+        for (int i = 0; i < particles.Count; i++)
+        {
+            var p = particles[i];
+            p.X += dx;
+            p.Y += dy;
+            particles[i] = p;
+        }
+    }
+
     // ---- Commands ----
 
     /// <summary>Every dance this mate knows, switched on or not: the character's own clips first, then the built-in moves.</summary>
