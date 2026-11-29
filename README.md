@@ -132,6 +132,23 @@ it, and when it naps a drop of dew gathers on its drooping tip. Pick it under
 **Character**, or start with `--character aspen`. How it is drawn is in
 [characters/aspen/_source](characters/aspen/_source/README.md).
 
+![Biscuit in eight poses](docs/biscuit.png)
+
+**Biscuit**, a corgi puppy with enormous ears, a white ruff and a bushy tail, is an image
+pack animated from a single picture, cut up into a puppet: a head, a mouth, brows, ears, a
+lick of hair, a body, legs, paws and a tail that each move on their own. Sitting, it pants,
+wags its tail, blinks, tips its head with an ear cocked and drums its front paws. It gets up
+on all four legs to trot about, lies down to rest, with a huge yawn, and naps with its chin
+on its paws. It drums its paws through every built-in dance move (**Tippy Taps**), and has
+three dances of its own: **Zoomies**, when it tears off one way, turns, tears right across
+to the other side and skids back to sit; **Biscuit Time**, when a biscuit is tossed in and
+it jumps, snaps it out of the air and munches it up; and **Good Dog!**, its tricks one
+after another: paw, spin, down, speak, jump. Pick it under **Character**, or start with
+`--character biscuit`. How it was made is in
+[characters/biscuit/_source](characters/biscuit/_source/README.md). Biscuit is an original
+character made for the author's apps; its look comes from a picture the author made with
+an AI image generator.
+
 Switch between them under **Character** in the menu. You can also drop in a folder of
 your own images and it becomes a character that walks and dances too: see
 [characters/README.md](characters/README.md).

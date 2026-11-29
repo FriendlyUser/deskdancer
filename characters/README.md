@@ -150,6 +150,14 @@ anything in 3D: each pixel is lit by which way the part it is on faces there. It
 the one to copy for feet that do not slide: a foot on the floor goes back exactly as fast
 as the app moves the mate forward.
 
+`biscuit` is a fourth picture, and the one to copy for a four-legged animal made from one
+picture of it sitting down: its `_source` folder cuts it into a puppet, gets it up on four
+legs by giving it hind legs made from its front ones, and trots it with paws that do not
+slide. It is also the one to copy for white fur on white paper, where the edge has to be
+found from a faint line and the white taken out of it so that no pale rim shows on a dark
+desktop; and for artwork that faces left (`"facing": "left"`), which no other pack here
+does.
+
 ## character.json (optional)
 
 Add this file to the folder to adjust things. Every setting is optional.

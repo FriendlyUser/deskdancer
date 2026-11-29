@@ -1,0 +1,85 @@
+{
+  "name": "Biscuit",
+  "height": 140,
+  "facing": "left",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        106.0,
+        250.8
+      ]
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        97.0,
+        247.8
+      ]
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        100.0,
+        210.8
+      ]
+    },
+    "sleep": {
+      "file": "sleep.webp",
+      "anchor": [
+        87.0,
+        190.8
+      ]
+    },
+    "dance": {
+      "file": "dance.webp",
+      "anchor": [
+        93.0,
+        247.8
+      ],
+      "name": "Tippy Taps"
+    },
+    "dance_zoomies": {
+      "file": "dance_zoomies.webp",
+      "anchor": [
+        182.5,
+        188.6
+      ],
+      "scale": 1.3333,
+      "name": "Zoomies"
+    },
+    "dance_biscuit_time": {
+      "file": "dance_biscuit_time.webp",
+      "anchor": [
+        182.5,
+        251.6
+      ],
+      "scale": 1.3333,
+      "name": "Biscuit Time"
+    },
+    "dance_good_dog": {
+      "file": "dance_good_dog.webp",
+      "anchor": [
+        87.2,
+        225.4
+      ],
+      "scale": 1.4286,
+      "name": "Good Dog!"
+    },
+    "drag": {
+      "file": "drag.webp",
+      "anchor": [
+        98.0,
+        249.8
+      ]
+    },
+    "fall": {
+      "file": "fall.webp",
+      "anchor": [
+        87.0,
+        258.8
+      ]
+    }
+  }
+}
