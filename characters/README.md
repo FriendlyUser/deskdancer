@@ -66,7 +66,8 @@ once through at its own speed, as long as the animation is, with no notes and no
 and then the mate goes back to standing about. It is also done now and then unasked. Start
 and end an action standing as in your idle picture, so the mate goes into it and comes out
 of it without a jump. `domo` has three: `action_bubble_tea`, `action_fart` and
-`action_apple_tree`; `piplup` has one, `action_take_a_bow`.
+`action_apple_tree`; `piplup` has one, `action_take_a_bow`, and so has `munchlax`,
+`action_nod_off`.
 
 An action can take the mate across the screen. Draw the character running on the spot, in
 the middle of the picture, and say in `character.json` how far it has really got at each
@@ -157,6 +158,15 @@ slide. It is also the one to copy for white fur on white paper, where the edge h
 found from a faint line and the white taken out of it so that no pale rim shows on a dark
 desktop; and for artwork that faces left (`"facing": "left"`), which no other pack here
 does.
+
+`munchlax` is drawn by a script too, and is the one to copy for a character that should be
+a real solid, seen as an eye close to it would see it. Its script holds a model in three
+dimensions, made of parts that are each given by their cross-sections, and finds what each
+pixel shows by following a line of sight into it; so it can turn right round, open a mouth
+with an inside to it, and be lit with soft shadows, and the near side of it is seen larger
+than the far side. Its shape was fitted by a program to pictures of it from four sides, and
+it is the one to copy for that as well. It also shows how to keep such a character on the
+floor of the picture, and its feet from sliding, when it is not seen from the side.
 
 ## character.json (optional)
 

@@ -147,6 +147,25 @@ after another: paw, spin, down, speak, jump. Pick it under **Character**, or sta
 character made for the author's apps; its look comes from a picture the author made with
 an AI image generator.
 
+![Munchlax in eight poses](docs/munchlax.png)
+
+**Munchlax**, round and teal, with tall blunt ears, a cream jaw as wide as its head and a
+hem of fur cut into points, is drawn by a script as well, but not flat: the script holds a
+model of it in three dimensions, fitted by a program to four pictures of it from the front,
+the back and the sides, and draws what an eye in front of that model would see, softly lit.
+So it turns right round, looks about and opens its mouth as a solid thing does, and the near
+side of it is seen a little larger than the far side. Standing, it blinks, looks round at
+what catches its eye, pats its tummy when it rumbles, and has a great yawn. It waddles along
+on feet that stay where they are put on the floor, sits with its feet out in front and
+their soles towards you, and naps slumped, with a bubble at its mouth. Its ears, its arms
+and the hem of its fur swing after it on springs. It has three dances of its own: **Belly
+Drum**, when it drums on its belly until it jumps for joy in a burst of stars;
+**Metronome**, rocking from side to side, tick, tock, while a light gathers at its paws,
+then spinning round as the light goes off; and **Apple Toss**, an apple tossed from paw to
+paw over its head and caught in its mouth. It also has an action, **Nod Off**. Pick it
+under **Character**, or start with `--character munchlax`. How it is drawn, and how to
+change it, is in [characters/munchlax/_source](characters/munchlax/_source/README.md).
+
 Switch between them under **Character** in the menu. You can also drop in a folder of
 your own images and it becomes a character that walks and dances too: see
 [characters/README.md](characters/README.md).
@@ -361,9 +380,9 @@ image characters are bounced, leaned, spun and flipped as a whole.
 
 Some characters can do things that are not dances: Domo and Plush Domo can have a bubble
 tea (about 8½ seconds), fart (about 7) and be chased by an apple (about 23), Piplup can
-take a bow (4), and Frankie can lose his head (4). An action is played once through at its
-own speed, with no music notes and no dance floor under the mate, and then the mate goes
-back to standing about. Pick one from
+take a bow (4), Frankie can lose his head (4), and Munchlax can nod off (7). An action is
+played once through at its own speed, with no music notes and no dance floor under the
+mate, and then the mate goes back to standing about. Pick one from
 **Actions** in the right-click menu; a mate also does one of its actions now and then on
 its own, unless **Do actions on its own** is unticked. Picking it up, or telling it to sit,
 nap or dance, cuts an action short, and a **Dance party** waits for the mate to finish one

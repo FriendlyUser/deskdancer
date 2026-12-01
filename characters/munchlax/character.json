@@ -1,0 +1,90 @@
+{
+  "name": "Munchlax",
+  "height": 156,
+  "facing": "right",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        123.0,
+        318.0
+      ]
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        90.0,
+        319.0
+      ]
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        95.0,
+        286.0
+      ]
+    },
+    "sleep": {
+      "file": "sleep.webp",
+      "anchor": [
+        97.0,
+        290.0
+      ]
+    },
+    "dance": {
+      "file": "dance.webp",
+      "anchor": [
+        130.0,
+        302.0
+      ],
+      "name": "Tummy Bop"
+    },
+    "dance_belly_drum": {
+      "file": "dance_belly_drum.webp",
+      "anchor": [
+        177.0,
+        412.0
+      ],
+      "name": "Belly Drum"
+    },
+    "dance_metronome": {
+      "file": "dance_metronome.webp",
+      "anchor": [
+        187.0,
+        398.0
+      ],
+      "name": "Metronome"
+    },
+    "dance_apple_toss": {
+      "file": "dance_apple_toss.webp",
+      "anchor": [
+        101.0,
+        395.0
+      ],
+      "name": "Apple Toss"
+    },
+    "action_nod_off": {
+      "file": "action_nod_off.webp",
+      "anchor": [
+        131.0,
+        359.0
+      ],
+      "name": "Nod Off"
+    },
+    "drag": {
+      "file": "drag.webp",
+      "anchor": [
+        141.0,
+        325.0
+      ]
+    },
+    "fall": {
+      "file": "fall.webp",
+      "anchor": [
+        105.0,
+        299.0
+      ]
+    }
+  }
+}
