@@ -159,13 +159,14 @@ found from a faint line and the white taken out of it so that no pale rim shows 
 desktop; and for artwork that faces left (`"facing": "left"`), which no other pack here
 does.
 
-`munchlax` is a fifth picture, and the one to copy for a face that moves: its `_source`
-folder opens a mouth the picture has shut, by pushing the fur above the line of it up and
-the jaw below it down and painting the inside in between; takes the pupils off the whites
-of its eyes so that it can look about; and closes lids of fur over them. It is also the one
-to copy for a picture on a black background, for fur (what is painted in takes its grain
-from the fur beside it), for arms that swing across the front of the body, and for ears
-and fur that trail after the character on springs.
+`munchlax` is drawn by a script too, and is the one to copy for a character that should be
+a real solid, seen as an eye close to it would see it. Its script holds a model in three
+dimensions, made of parts that are each given by their cross-sections, and finds what each
+pixel shows by following a line of sight into it; so it can turn right round, open a mouth
+with an inside to it, and be lit with soft shadows, and the near side of it is seen larger
+than the far side. Its shape was fitted by a program to pictures of it from four places.
+It also shows how to keep such a character on the floor of the picture, and its feet from
+sliding, when it is not seen from the side.
 
 ## character.json (optional)
 

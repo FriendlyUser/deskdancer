@@ -1,218 +1,244 @@
 # How Munchlax was made
 
-Munchlax started as one picture, supplied by the owner of this project: a round blue
-creature covered in fur, with two tall pointed ears, big white eyes, a cream jaw with two
-teeth sticking up out of it, a cream patch on its belly, stubby arms, a ragged hem of fur
-and clawed cream feet. It is a cut-out puppet of that picture. `make_frames.py` cuts the
-picture into parts, paints in what each part hid, and builds every frame of every clip by
-moving, turning and bending those parts. Standing still (the first frame of the idle clip)
-it is the picture itself. What the picture does not have is painted by the script, in
-colours taken from the picture: the inside of its mouth, its eyelids, the sides of its body
-under its arms, the tops of its feet, the soles of its feet, and the things in its clips
-(an apple, stars, a glow, dust, a bubble).
+Munchlax is drawn by a script, like Piplup, but it is not drawn flat. The script holds a
+model of it in three dimensions, made of a handful of solids, and for every frame it works
+out what an eye standing in front of that model would see: a straight line is followed
+from the eye through each pixel until it meets the model, and the pixel is painted by what
+it met there and how the light falls on it. No picture is in the pack and none is read to
+build it, so every frame of every clip is drawn fresh, which is why Munchlax can turn right
+round, open its mouth, sit down and jump.
 
-The app never reads this folder (its name starts with `_`); it is here so the animations
-can be changed and rebuilt.
+Its shape was not drawn by eye. It was fitted to four pictures of Munchlax, from the front,
+the back, the side and three-quarters on: the model was drawn from each of those four
+places and laid over its picture, and its numbers were changed a little at a time, by a
+program, until the outlines and the cream and white parts inside them lay on top of each
+other as nearly as they would, which is about 95 parts in 100 of the outline in each of the
+four. What an outline cannot show (where an arm lies against the body, how big the feet
+under the hem are, the fingers) was measured on the pictures and set by hand. Its colours,
+and the way the light falls on it, were measured on the same pictures. The app never reads
+this folder (its name starts with `_`); it is here so the animations can be changed and
+rebuilt.
 
 | File | What it is |
 | --- | --- |
-| `original.jpg` | The picture as received (765 x 1024), on black, with a ring of light on the floor. |
-| `cut_out.py` | Takes it off the black background, and the light on the floor with it, and saves `cutout.png`. |
-| `cutout.png` | The result, the same size as the original, on a transparent background. |
-| `make_frames.py` | Builds every animation and `character.json` from `cutout.png`. |
+| `make_frames.py` | Draws Munchlax, and builds every animation and `character.json`. |
 
-## Rebuilding
-
-To change the animations, only the last step is needed:
+## Rebuilding the animations
 
 ```bash
-pip install numpy pillow opencv-python-headless
+pip install numpy pillow
 python3 make_frames.py
 ```
 
-It takes two or three minutes and overwrites the clips and `character.json` in the folder
-above. Then right-click the mate and choose **Character > Reload characters**. Running it
-twice gives the same frames.
+It takes about ten minutes on four cores, and overwrites the clips and
+`character.json` in the folder above. Then right-click the mate and choose **Character >
+Reload characters**. `python3 make_frames.py --sheet` also saves `sheet.png` with frames of
+every clip on one page, and `python3 make_frames.py dance_metronome walk` rebuilds only the
+clips named. Running it twice gives the same files, byte for byte. To look at a change
+quickly, `MUNCHLAX_SS=1 python3 make_frames.py walk` draws rougher edges several times
+faster; build without it before keeping the result.
 
-```bash
-python3 make_frames.py idle dance_metronome   # rebuilds only the clips named
-python3 make_frames.py --sheet                # also saves sheet.png: frames of every clip built
-python3 make_frames.py --parts                # saves parts.png: the puppet's pieces pulled apart, and the things
-python3 make_frames.py --check                # is it, standing still, the picture? (numbers)
-python3 make_frames.py --showcase             # draws docs/munchlax.png, its picture in the README
-```
-
-To redo `cutout.png` from the original as well:
-
-```bash
-python3 cut_out.py original.jpg cutout.png
-```
-
-The picture is big enough as it is (it is 850 pixels tall in it), so it is not enlarged
-first.
+`python3 make_frames.py --turn` saves `turn.png`, the model standing seen from eight sides,
+which is the quickest way to see what a change to its shape has done, and `python3
+make_frames.py --showcase` draws `docs/munchlax.png`, its picture in the README.
 
 ## How it works
 
-**Cut-out.** The picture is a render on black, so no model is needed. The black is filled
-in from the border of the picture through everything dark; dark places inside the figure
-are not reached and stay. On the floor round its feet the picture has a ring of grey light.
-It is grey and nothing of the figure is, so near the floor the fill also runs through
-anything dim with no colour in it. Along the edge, each pixel is part figure and part
-black, and on black the picture is the figure's colour times how much of the pixel it
-covers: so the cover is how bright the pixel is against the fur just inside it, and
-dividing by it gives the colour back. That keeps the fuzz of the fur and leaves no dark rim
-on a light desktop.
+**Solids given by their cross-sections.** Most of it is made of one kind of solid: a part
+has an axis, and at each place along the axis it is so wide, so deep in front of the axis
+and so deep behind. Its head, its body, its ears and its arms are all made that way, each
+from a short list of numbers near the top of the script. That is what lets the head be a
+wide bun, flat underneath; the body a bell that is fuller in front, at the belly, than
+behind; the ears fat and blunt; and the arms soft flippers, wider one way than the other.
 
-**Head.** Everything above the bottom of its cream jaw is one layer: ears, face and jaw.
-It tips and nods about a point on its neck. The cut runs along the dark line where the jaw
-lies on the body, and the top of the body is carried on up under it, darker the further
-under it goes, for when the head lifts.
+**How far is the nearest surface?** What the drawing needs to know about the model is one
+thing: for any point in the room, how far it is from the model's surface, and which part
+that is. For a solid of the kind above this is looked up, not worked out. Measured in
+"depths" instead of units, forwards and backwards, the solid is round, so how far a point
+is from it depends only on how far along the axis the point is and how far out; that is
+worked out once for every point of a fine grid, and kept. A line of sight is then followed
+by stepping along it by as far as the nearest surface is, which can never overstep, until
+it is on a surface. The frame is first gone over in blocks of pixels, to find the blocks
+that show nothing and to give the rest a head start. Where two parts meet they are run
+together a little, so an arm grows out of the shoulder and an ear out of the head with no
+seam.
 
-**Mouth.** In the picture its mouth is shut: it is the line where blue fur meets the cream
-jaw, which the script reads off the picture. To open it, the fur above the line is pushed
-up and the jaw below it is pressed down towards its lower edge, both most in the middle of
-its face and not at all at the corners, and the inside of the mouth is painted in between:
-deep red, darker under the upper lip, with a tongue lying on the jaw. Opened wide, the
-whole top of its head goes up with the lip, eyes and ears and all, which is how a mouth
-that size opens. A small mouth (`mouth_w` under 1) only moves the fur just above it. Its
-two teeth are lifted off the fur (which is painted in behind them) and stand on the jaw,
-so they go down with it. Something can be put in its mouth: it is drawn in front of the
-tongue and behind the lips and teeth.
+**Head and mouth.** The head is one such solid, cut in two all the way round by the line of
+its mouth: what is above the cut is teal and what is below it, the jaw, is a dusky cream,
+round the back of its head as well. With its mouth shut the two halves are one solid and
+the line is only painted on, dark at the front and no more than a change of colour at the
+back. To open it, the two halves turn apart about a line across the middle of the head,
+from side to side: the jaw drops, the top of the head tips back a little, the corners of
+the mouth are at the sides of the head, and behind them it stays whole. Between the halves
+are the roof and floor of its mouth and a tongue lying on the jaw. Its two teeth are flat
+points that stand on its jaw, against the lip above, cut off where they meet the line.
 
-**Eyes.** Each eye is found by its colour, lifted off with the dark rim round it, and the
-fur carried on underneath. The pupil is taken off the white by how much darker than the
-white the picture is there, so it can be moved about on the white, and made larger or
-smaller, without a patch showing. Lids are that fur again, a little darker, with a dark
-edge: the upper one comes down in a curve that starts as the top of the eye and ends as the
-bottom of it, which is a blink, a sleepy look or an eye shut; the lower one comes up the
-other way, which is a smile.
+**Eyes.** They are painted on the front of the head, which is why they go round with it and
+narrow as it turns away: a white oval that leans, a dark line round it, and a small dark
+pupil towards the nose, which can look about and change size. Lids are fur, the same as the
+fur round the eye, drawn over it from above (a blink, a sleepy look) or from below (a
+smile), with one dark line along the lid's edge. An eye shut from above is a curve that
+sags, and one shut from below an arch.
 
-**Ears.** They bend sideways above where they join the head, more the higher up, each on
-its own.
+**Ears.** Two blunt bullets standing on its head, nearly touching at their roots. Each can
+swing outwards and backwards. The cream spot on its head lies in the saddle between them,
+and shows from behind as well.
 
-**Arms.** Each arm is cut off along the crease where it lies against the body, and turns
-about the middle of that cut, its shoulder. The picture does not show the body under the
-arms, so each side of it is drawn in: a line for where the side runs, and fur painted in
-from there as far in as the arm's shadow reached, with its colours blended from the fur
-beside it and its grain taken from fur a little way off. While an arm is where the picture
-has it, a strip of the body beside it goes with it, so that standing still nothing has
-changed. Where a raised arm lies on the body its cut end is faded out, so it comes out of
-the fur instead of ending in an edge. An arm can also be swung across its front (`reach`):
-it is turned over like a card about its shoulder, which is what an arm coming towards you
-looks like, and throws a soft shadow on the fur behind it.
+**Body and hem.** The body is a bell, hidden at the top by the head. Towards its lower edge
+it flares, and the edge is cut into 23 points, not all of one length, which is its hem;
+underneath, it is hollow.
+The patch on its belly is a round of cream with a soft edge. When it crouches, or sits, it
+is the lower half of its body that squashes: its hem stays where it is and the rest of it
+comes down.
 
-**Feet.** Each foot is found by its colour under the hem of the fur and is a layer behind
-it. What the fur hid of it is painted in from what shows, darker the further up it goes,
-so a foot can be picked up, tipped, or let hang down when it is carried. Sitting, its feet
-are out in front of it with their soles towards us: the soles, and the claws standing up
-behind them, are painted from shapes in the feet's own colours.
+**Arms and paws.** Each arm is a soft flipper, oval across and wider from front to back
+than it is thick, which hangs from the shoulder a little out and forwards with its outer
+side turned partly to the front. It ends in a paw: four short flat points side by side,
+which are its fingers, and a thumb, one more such point, that lies along its front edge. An arm turns at the shoulder (out sideways, forwards,
+across its front and about its own length) and bends at the elbow.
 
-**Body.** Lean, squash and hops are all about the point between its feet. Its belly can be
-pushed in or out round its middle, for a smack on it or a gulp, and the hem of its fur
-swings sideways, more the lower it hangs.
+**Feet.** Each is the top half of an egg, flat on the floor, with three claws that point
+down at the floor in front of it. Standing, nearly all of a foot is under the hem: a claw
+or two show in the notches between the points, and the heels show from behind. They show
+when it walks, when it is carried, and when it sits, with its feet out in front and their
+soles towards us.
 
-**What trails after it.** Its ears and the hem of its fur are weights on springs. After a
-clip has been worked out, the script goes through it and finds how its head and its body
-are speeding up at each moment; the ears bend back from that and splay when it lands, and
-the hem swings. In a clip that repeats, the springs are run round it three times, so the
-end meets the beginning.
+**Where we look from.** The four pictures were taken from close to and a little above: rings
+that are level on the model, the line of its mouth and its hem, bow downwards in them, the
+hem a great deal. So the eye here is in the same place, nearly one and a half times its
+height in front of it, and what is nearer is seen larger. A more distant eye was tried and
+fitted the pictures worse.
 
-**Things.** The apple, the stars, the glow, the dust, the bubble and the rays a smack
-throws off are painted from shapes, once each, lit from the upper left like the picture,
-with no line round them.
+**Standing on the floor.** Seen from a little above, the lowest thing in the picture is not
+its feet but the front of its hem, so that is where the pack's anchor is, which the app
+puts on the floor of the desktop. Whenever it bows or rocks, the front of its hem would dip
+below that line or lift off it. So, after a clip has been worked out, each pose is stood on
+the floor (`stand`): its body rides up or down over its feet by as much as keeps the lowest
+point of its hem on the line, and when its feet are stuck out in front of it, as when it
+sits, the whole of it is lifted until its heels are on the line instead. A hop is on top of
+that. The flat things a clip has placed on it, a bubble at its mouth, go with it.
 
-Every clip is drawn on the same canvas with the feet in the same place, then trimmed to
-the part it uses. `character.json` records where the feet are in each clip (`anchor`), so
-nothing jumps between clips.
+**Light.** There are no lines and no hard edge between light and shade. The light comes
+from up and to the right of us and a little in front, and it is fixed to the picture, not
+to Munchlax, as it is in the pictures it was fitted to: when it turns round, the light
+stays where it was. A surface comes into the light gradually as it turns to it, and goes
+from its shade colour, which is bluer as well as darker, to its lit one; cream goes
+through a third colour on the way. A place that is shut in, in a crease or under its
+chin, goes to its shade colour too, and so does one in the shadow of another part. For the
+shadows a second line is followed, from each point towards the light. Then a warm light is
+laid over its edges: strongly over those that face upwards, as along the top of its head,
+and less over those that face sideways; a dim one over those on its upper left; and its
+very edge is darkened a little. Everything is drawn at three times the saved size and
+averaged down, which is where the smooth edges come from.
+
+**What trails after it.** Its ears, its arms and the hem of its fur are weights on springs.
+After a clip has been worked out, the script goes through it and finds how its head, its
+shoulders and its hips are speeding up at each moment: the ears trail behind a nod or a
+jerk of the head and splay when it lands, the arms float up as it drops and flop when it
+lands, and the hem swings. In a clip that repeats, the springs are run round it three times, so
+the end meets the beginning.
+
+**Things.** The apple is a solid like the rest of it, lit the same way. The stars, the
+glow, the bubble, the dust and the rays a smack throws off are painted flat on the
+finished frame, in front of it or behind.
 
 ## The clips
 
-| Clip | When the app shows it, and what is in it |
+| Clip | When the app shows it |
 | --- | --- |
-| `idle.webp` | Standing (the app adds the breathing). It blinks, looks one way and then the other, and flicks an ear. Its tummy rumbles: it looks down at it, gives it a pat, and is pleased. And it has a great yawn, eyes screwed shut and arms out, and smacks its lips after. It begins as the picture itself. |
-| `walk.webp` | Wandering along the floor: one stride of a waddle, tipping from foot to foot and picking each one up, arms out for balance, its ears and its fur swinging. The app adds no motion of its own to a walk clip. |
-| `sit.webp` | Sat down with its feet out in front, soles towards us. It blinks, wiggles its toes, looks about, and gives a contented sigh. |
-| `sleep.webp` | Asleep sitting up, its head sunk and its ears gone soft, breathing slowly, with a bubble at the corner of its mouth that grows as it breathes out. The app adds the Zs. |
-| `dance.webp` | During all 15 built-in dance moves, which add their own bounces, leans and spins, and which is when the app sends up its music notes. Its arms pump on each beat, its head rocks and its belly bounces; it beams on one beat and looks about on the next. Also listed as **Tummy Bop**. |
-| `dance_belly_drum.webp` | **Belly Drum**, eight beats. It drums on its belly, one hand and then the other, the belly bouncing back from each smack; the drumming doubles into a roll; then both hands come down at once and it jumps for joy in a burst of stars, and lands in a puff of dust. |
-| `dance_metronome.webp` | **Metronome**, eight beats. Both arms up, wagging from side to side, tick, tock, its head and eyes going with them, while a light gathers at each hand; then the light goes off in a flash and a ring of stars over its head. |
-| `dance_apple_toss.webp` | **Apple Toss**, eight beats. It takes an apple out from under its fur, tosses it from hand to hand over its head, watching it all the way, then throws it high, opens its mouth as wide as it goes and catches it: a munch, crumbs, a gulp that shows in its belly. |
-| `action_nod_off.webp` | **Nod Off**, under **Actions**, seven seconds. It yawns, its eyelids sink, its head nods lower each time, and it is asleep on its feet, tipping slowly over with a bubble growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head, and grins. |
-| `drag.webp` | Being carried: it hangs there stretched, eyes wide and its mouth a little "o", arms waving, feet paddling. |
-| `fall.webp` | Dropping through the air: arms flung up, mouth wide open, ears and fur streaming, feet kicking. |
+| `idle.webp` | Standing, turned a little to one side. It blinks; something catches its eye, and its eyes go there first and its head follows; its tummy rumbles, and it looks down and gives it a pat; it has a great yawn, arms out, smacks its lips and shifts its weight from one foot to the other. The app starts the clip again each time the mate comes back to standing, so the quiet things come first and the yawn is a treat. The app adds the breathing. |
+| `walk.webp` | Wandering: one stride of a waddle, turned to go. It gives as each foot comes down, its body rocks over the foot that is down, its head stays more upright than the rest of it, and each arm swings against the foot on its own side. A foot on the floor goes back exactly as fast as the app moves the mate forward, so it does not slide: the nearer foot looks larger than the farther one, so it takes shorter strides in the room to cover the same ground in the picture. |
+| `sit.webp` | Sat down, its feet out in front, resting on their heels with their soles towards us. It blinks, wiggles its toes, looks about, and gives a contented sigh. |
+| `sleep.webp` | Asleep sitting up, slumped, its head sunk to one side and its ears gone soft, with a bubble at the corner of its mouth that grows as it breathes out. An ear twitches. The app adds the breathing and the Zs. |
+| `dance.webp` | During all 15 built-in dance moves, which add their own body motion: it dips on each beat and turns its shoulders one way and then the other, arms flapping, beaming on one beat and looking about on the next. Also listed as **Tummy Bop**. |
+| `dance_belly_drum.webp` | **Belly Drum**, eight beats: it drums on its belly, one hand and then the other, the belly wobbling from each smack; the drumming doubles into a roll; then both hands come down at once, it crouches, and jumps for joy in a burst of stars, and lands in a puff of dust. |
+| `dance_metronome.webp` | **Metronome**, eight beats: both arms up, and the whole of it rocks from side to side, tick, tock, a foot coming off the floor each time and the hem of its fur trailing behind, while a light gathers at each hand; then it spins right round with a hop and the light goes off in a ring of stars. |
+| `dance_apple_toss.webp` | **Apple Toss**, eight beats: it brings an apple out from behind its back, tosses it from hand to hand over its head, its head and eyes following it all the way, then throws it high, tips its head back with its mouth as wide as it goes, and catches it as it comes down in front of its face: a chomp, a munch, crumbs, and a gulp. |
+| `action_nod_off.webp` | **Nod Off**, an action, played once through in seven and a half seconds: it yawns, its eyelids sink, its head nods lower each time, and it is asleep on its feet, tipping slowly over with a bubble growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head with its eyes screwed shut, and grins. |
+| `drag.webp` | Being carried: it hangs there, swinging a little, eyes wide and its mouth open, arms out, its feet hanging down below its hem and paddling up and down in turn. |
+| `fall.webp` | Dropping through the air: arms flung up and fluttering, mouth wide open, ears streaming back, feet kicking. |
 
-The app adds no motion of its own to a character's own dances or to an action, so the hops
-and jumps are in the frames. At the usual 120 BPM the eight-beat dances last four seconds.
+Clip dances get no motion from the app, so the hops, the jump and the spin are drawn in.
+Each starts and ends standing as the idle clip begins, and so does the action, whose last
+frame is that very pose. At the usual 120 BPM the three dances loop in four seconds and
+Tummy Bop in one.
 
-## Size and memory
-
-Frames are saved at just under half the picture's size (`OUT`), which is about as large as
-the mate is ever drawn. The app keeps every frame of a clip it is showing unpacked in
-memory, and drops a clip that has not been shown for a minute; the script prints what each
-clip comes to. Standing about, with only its idle clip, Munchlax takes about 63 MB, and the
-largest of its dances about 87 MB while it is being danced. Moments of a clip that are the
-same are saved as one frame held for longer, which is why the idle clip, most of which is
-standing still, is 94 frames and not 170.
-
-The clips are saved as WebP with their colours a little lossy (`QUALITY`, 92 of 100) and
-how see-through each pixel is exact.
-
-`HEIGHT` is how tall it stands on screen at 100%, in pixels (150, ears and all).
-`character.json`'s `height` is worked out from it, and comes out a little larger because
-the app draws the whole idle clip that tall, and in its yawn it stretches.
-
-Nothing the app draws can go outside the mate's window, which reaches one of the idle
-clip's heights to each side of the feet and 1.8 of them above. The script measures every
-clip when it builds and says so if one no longer fits, or if something has gone off the
-edge of the canvas it draws on.
+The app keeps every frame of a clip it is showing unpacked in memory. `make_frames.py`
+prints the total when it finishes: about 194 MB for every clip but the action at once,
+but standing about, Munchlax holds only its idle clip, 28 MB, and each of the others is
+read when it is needed and dropped a minute after it was last shown. The action is never
+unpacked at all: the app reads its frames from the file as it shows them. A frame is held
+for as long as nothing has moved, and each clip is cropped to what it uses. The walk and
+falling are drawn at 25 frames a second, the dances, the action and being carried at 20,
+standing and sitting at 12 and the nap at 10. Frames are saved at one pixel to a unit
+(`OUT`), which makes Munchlax about 300 pixels tall in them, twice the size the mate is
+usually shown. On disk the pack is about 6 MB: the colours are saved a little lossy
+(`QUALITY`, 94 of 100), and how see-through each pixel is, is kept exact.
 
 ## Changing things
 
-Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sit`, `sleep`,
-`bop`, `belly_drum`, `metronome`, `apple_toss`, `nod_off`, `dangle`, `falling`). It is given
-the time in seconds and returns a pose: only what differs from standing still as in the
-picture. `CLIPS` gives each clip its file, menu name, length, frames a second and whether
-it repeats. A pose can set:
+Each clip is a short function near the end of `make_frames.py` (`idle`, `walk`, `sit`,
+`sleep`, `bop`, `belly_drum`, `metronome`, `apple_toss`, `nod_off`, `dangle`, `falling`).
+It is given the time in seconds and returns a pose: only what differs from `BASE`, which
+lists every setting with a note beside it. A pose can set:
 
+- `yaw`: which way it faces, in degrees: 0 is straight at us, 90 is side on, facing right
+  (360 is once round). `x`, `y`, `z`: where it is, in units; `y` is a hop, up off the floor
+- `lean`, `tip`: the whole of it leant over and tipped forwards about a point `pivot` high;
+  `squash`: shorter and wider (positive), or taller and thinner
+- `sway`, `bow`, `twist`: what is above its feet leant to its own left, bowed forwards, and
+  turned on its hips; `rock`: leant to our right as we see it, whichever way it faces
+- `crouch`: sunk down over its feet, in units: the lower half of its body squashes and its
+  hem stays where it is (`sitting()` is the pose with it sat right down); `breath`,
+  `plump`: its body swollen with a breath, and squashed out fat
+- `head_yaw`, `head_nod`, `head_tilt`: its head turned to our right of its body, nodded
+  down, tipped to our right; `head_squash`: positive is shorter and wider
+- `mouth`: 0 is shut, 1 as wide as it goes
 - `eyes`: a pair, one for each eye, each itself a pair: how far the upper lid is down and
-  how far the lower lid is up, 0 to 1. `OPEN`, `SHUT` and `HAPPY` are ready made, and
-  `lids(upper, lower)` gives both eyes the same. `blink(t, ...)` gives the upper lids for
-  blinks at the times listed.
-- `look`: how far its pupils have moved, in pixels of `cutout.png` (about 8 each way is as
-  far as they go); `pupil`: how large they are (1 as drawn).
-- `mouth`: 0 shut, 1 as wide as it goes; `mouth_w`: how wide the opening is across its
-  face (1 all the way; 0.35 is a small "o"). `in_mouth`: things to draw inside it.
-- `ears`: a pair, how far each ear's tip is bent sideways, in pixels, added to what the
-  springs give. `still`: 1 stops the springs altogether.
-- `head`: degrees its head tips (positive is to our right); `head_dx`, `head_dy`: how far it
-  moves (negative `head_dy` is up); `head_squash`: positive is shorter and wider.
-- `arm`: a pair, degrees each arm is raised from where it hangs; over about 105 it goes
-  behind its head. `reach`: a pair, 1 at its side and -1 swung right across its front;
-  `stretch`: a pair, how long each arm is. `front`: a pair, `True` to draw that arm in
-  front of its head.
-- `lift`: a pair, how far each foot is raised, in pixels (negative lets it hang down);
-  `tip`: a pair, degrees each foot is tipped; `spread`: how far apart they are moved.
-- `crouch`: 0 to 1, how far it has sunk over its feet; `sit`: 1 shows the soles of its feet
-  in place of the feet it stands on; `soles`: a pair, degrees each sole is turned.
-- `lean` (degrees, positive tips the whole of it right), `squash` (positive is shorter and
-  wider), `dx`, `dy` (pixels; negative `dy` is up).
-- `belly`: positive pushes its belly in, negative swells it; `hem`: how far the hem of its
-  fur is swung sideways, added to what the springs give.
-- `flash`: 0 to 1, how far the whole of it is lit to white.
-- `fx`: a list of `(name, x, y, options)` for things to draw, in canvas pixels. The names
-  are `apple` (and `apple1` to `apple3`, with bites out of it), `star`, `glow`, `dust`,
-  `bubble`, `pom`, `crumb` and `heart`; the options are `scale`, `rot` (degrees), `alpha`,
-  and `back` to put it behind Munchlax. `rig.place(point, part, **pose)` says where a
-  point of the picture has got to in a pose, going with its `"head"`, its `"body"` or an
-  arm (`"arm_l"`, `"arm_r"`).
+  how far the lower lid is up, 0 to 1. `OPEN`, `SHUT` and `HAPPY` are ready made,
+  `lids(upper, lower)` gives both eyes the same, and `blink(t, ...)` gives the upper lids
+  for blinks at the times listed. `look`: where its pupils have gone to, in units right and
+  up (about 5 is as far as they go); `pupil`: how large they are
+- `ears`: a pair, each ear swung outwards and backwards, in degrees, added to what the
+  springs give; `still`, which is not in `BASE`: 1 stops the springs altogether
+- `arm_l`, `arm_r`: each made with `arm(raised, forward, across, bent, rolled)`, in
+  degrees: raised out sideways, swung forwards, brought across its front, bent at the
+  elbow, and rolled about its own length. `REST` is an arm hanging. `reach(side, point)`
+  finds how to hold an arm so that its paw is at a point, and `on_belly(side)` and
+  `HOLDING` are ready made
+- `foot_l`, `foot_r`: each foot moved out, up and forwards, in units; its toes tipped up,
+  and turned outwards, in degrees
+- `hem`: the hem of its fur swung to its left and forwards, added to what the springs give
+- `things`: solid things beside it, each `("apple", where, how big, turned, rolled)`, with
+  where it is in the room
+- `fx`: flat things painted over it, each `(name, x, y, options)`, with where it is on the
+  frame, in units across and up from the anchor. The names are `star`, `glow`, `bubble`,
+  `pop`, `dust`, `pom` and `crumb`; the options are `size`, `alpha`, `back` to put it
+  behind Munchlax, and `rot` (degrees) for `star`, `pom` and `crumb`. The function
+  `where(pose, part, point)` says where a point of one of its parts is in a pose, in the
+  room and on the frame, before the pose is stood on the floor; what is placed by it is
+  moved with the pose when it is stood
+- `flash`: 0 to 1, how far the whole of it is lit to white
 
-"Left" and "right" are as we look at the picture. A clip that repeats must end as it began.
-To add a dance, write another function and add a line to `CLIPS`; any key starting with
-`dance_` appears under **Dance move**, and any starting with `action_` under **Actions**.
-An action should start standing as in the idle clip; its last frame is made to be exactly
-that.
+Distances are in units: standing, Munchlax is about 275 tall to the tips of its ears (and
+about 300 on the frame, where flat things are placed, because the eye is close), and y = 0
+is the floor.
+"Left" and "right" are as we see them when it faces us. `CLIPS` lists each clip's file, its
+name in the menu, its length, how many frames a second to sample it at, whether it repeats,
+and whether it stands on the floor (being carried and falling do not). A clip that loops
+must end as it began. To add a dance, write another function and add a line to `CLIPS`; a
+key starting with `dance_` appears under **Dance move**, and one starting with `action_`
+under **Actions**.
 
-To move a cut, change its list of points near the top of `make_frames.py`; they are pixels
-of `cutout.png`. `--parts` shows the result, and `--check` says how far standing still is
-from the picture: a few hundred pixels along the cuts and round the feet differ, and
-nothing else should.
+`HEIGHT` is how tall it stands on screen at 100%, in pixels. `height` in `character.json`
+is worked out from it, and comes out a little larger, because the app makes the whole idle
+clip that tall, and the clip is at its tallest when Munchlax looks down at its tummy: its
+ears tip towards us and are seen higher. If the idle clip is changed so that it
+comes out taller or shorter, the script says so when it builds and gives the number to set
+`IDLE_TALL` to: the walk's stride is worked out from it, since the app moves a walking
+mate 0.55 of the idle clip's height a second. The script also measures every clip it
+builds against what the app will show of it (the mate's window, and the smaller box that
+Windows cuts a resting mate down to) and says so if one reaches outside.
+
+The sizes of its parts, the colours and the light are the constants at the top of the
+script, each with a note beside it.
