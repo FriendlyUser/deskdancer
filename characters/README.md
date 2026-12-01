@@ -164,9 +164,9 @@ a real solid, seen as an eye close to it would see it. Its script holds a model 
 dimensions, made of parts that are each given by their cross-sections, and finds what each
 pixel shows by following a line of sight into it; so it can turn right round, open a mouth
 with an inside to it, and be lit with soft shadows, and the near side of it is seen larger
-than the far side. Its shape was fitted by a program to pictures of it from four sides, and
-it is the one to copy for that as well. It also shows how to keep such a character on the
-floor of the picture, and its feet from sliding, when it is not seen from the side.
+than the far side. Its shape was fitted by a program to pictures of it from four places.
+It also shows how to keep such a character on the floor of the picture, and its feet from
+sliding, when it is not seen from the side.
 
 ## character.json (optional)
 

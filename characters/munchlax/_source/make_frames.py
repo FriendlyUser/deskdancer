@@ -48,7 +48,8 @@ F = np.float32
 
 # ---------------------------------------------------------------- sizes
 # Positions are in units. x is to our right, y is up from the floor and z is towards us;
-# x = 0, z = 0 is between its feet. Standing, Munchlax is about 320 units tall.
+# x = 0, z = 0 is between its feet. Standing, Munchlax is about 275 units tall to the tips
+# of its ears, and the top of its head is at about 215.
 
 # Both of these can be set from outside for a quick look at a change, which is rougher but
 # several times faster: MUNCHLAX_SS=1 python3 make_frames.py walk. Build without it to keep.
@@ -57,8 +58,8 @@ SS = int(os.environ.get("MUNCHLAX_SS", 3))                 # drawn this many tim
 X0, Y0, X1, Y1 = -300, -60, 300, 470     # the sheet it is drawn on, in units across and up from the anchor
 W, H = round((X1 - X0) * OUT), round((Y1 - Y0) * OUT)
 
-# The eye: close to it and a little above its mouth, as in the pictures it was fitted to,
-# so the near side of it is seen a little larger than the far side, and from above.
+# The eye: close to it and above its eyes, as in the pictures it was fitted to, so the
+# near side of it is seen a little larger than the far side, and from above.
 CAM_UP, CAM_FAR, CAM_DOWN = 190.0, 400.0, 8.0   # how high the eye is, how far from its middle, and how far it looks down (degrees)
 
 # The head: round as seen from above, wider than it is tall and flatter underneath, cut in
@@ -82,7 +83,8 @@ TOOTH_FLAT = 2.6                         # how many times thinner a tooth is fro
 EYE = (20.1, 15.2)                       # an eye: how far out from the middle, and above it
 EYE_A, EYE_B = 8.55, 13.8                # half as wide, half as tall
 EYE_LEAN = -9.0                           # degrees the top of each eye leans outwards
-EYE_RIM = 1.5                            # the dark line round it
+EYE_RIM = 0.9                            # the dark line round it
+LID_LINE = 1.5                           # and the one along the edge of a lid, which is all there is of a shut eye
 LID_DROOP = 0.14                         # how much lower a half-shut lid is at the outer end of the eye, for each unit across
 PUPIL = (1.25, 1.95)                       # half as wide, half as tall
 PUPIL_AT = (2.9, -0.6)                   # where it sits in the eye: towards the nose, and up
@@ -108,11 +110,14 @@ BODY_FRONT = (76.0, 76.2, 70.8, 64.7, 49.6, 32.4, 16.0)
 BODY_BACK = (74.2, 68.1, 62.5, 55.2, 45.5, 32.7, 16.0)
 HEM_POINTS, HEM_LOW = 23, 15.4           # the hem: how many points, and how high above the floor their tips are
 HEM_LONG, HEM_SPLAY = 16.0, 52.0         # how long a point is, and how far from straight down it points, in degrees
+# The points are not all one length: each is this share of HEM_LONG, going round from the front.
+HEM_VARY = (1.2, 0.89, 1.05, 0.98, 0.91, 0.95, 0.95, 1.0, 1.05, 1.12, 1.03, 1.13,
+            1.06, 1.02, 0.98, 0.9, 0.83, 1.0, 0.99, 1.04, 1.04, 0.87, 0.93)
 HEM_THICK = 2.5                          # the hem is a skirt this thick, hollow underneath
 HEM_EASE = 8.0                           # the splay comes on gradually, from this far above the notches, so no ridge shows there
 HIP = (0.0, 36.0, 0.0)                   # what is above its feet leans and bows about this
 PATCH = (0.0, 98.4, 31.3, 28.0)          # the cream patch on its belly: across, up, half as wide, half as tall
-SOFT = 4.4                               # how soft the edge of the patch is, in units
+SOFT = 3.3                               # how soft the edge of the patch is, in units
 
 # The arms: soft flippers, oval across, each ending in a paw with four short pointed
 # fingers and a thumb. Along each, from the shoulder to the end of the paw, it is so thick
@@ -128,8 +133,12 @@ ARM_THICK = (8.5, 14.2, 13.4, 9.9, 6.0)  # half as thick
 ARM_WIDE = (18.8, 25.6, 23.7, 22.0, 20.5)  # half as wide
 ARM_JOIN = 9.0                           # how far an arm runs into the body at the shoulder; lower down there is a crease between them
 PAW_SLANT = 0.12                         # the end of the paw slants: its front edge is this much shorter than its middle, for each unit forward
-FINGERS = (4, 10.4, 5.0, 1.5)             # its fingers, stubby cones side by side: how many, how far apart, how long, how thick at the tip
-THUMB = (0.66, 6.5, 4.6, 1.3)            # its thumb, on the front edge of the paw: how far along the arm, how long, how thick at the root and at the tip
+# Its fingers are flat points side by side on the end of the paw: how many, how far apart,
+# how long, and how wide at the tip. Its thumb is one more such point, on the front edge of
+# the paw: how far along the arm, how long, and how wide at the root and at the tip.
+FINGERS = (4, 10.4, 6.5, 0.5)
+THUMB = (0.72, 8.0, 4.6, 0.5)
+DIGIT_FLAT = 1.8                         # how many times thinner a finger is through the paw than it is wide
 ELBOW = 0.45                             # the share of the way along at which an arm bends
 
 # The feet: each the top half of an egg, flat on the floor, with three claws that point
@@ -139,7 +148,7 @@ FOOT_R = (18.0, 18.0, 34.0)              # half as wide, how tall, half as long
 FOOT_OUT = 14.0                          # degrees its toes are turned outwards
 # The claws, cones: how far apart they are, how thick at the root and at the tip, how far
 # forward along the foot each of those is, and how high the root is.
-CLAW = (11.0, 4.6, 1.2, 20.0, 30.0, 9.0)
+CLAW = (11.0, 6.0, 2.2, 24.0, 38.0, 10.0)
 
 # ---------------------------------------------------------------- colours
 # Each colour is two or three, 0..1: what it is where the light falls full on it, what it
@@ -174,19 +183,22 @@ DUST = rgb(236, 232, 224)
 # The light stays where it is as Munchlax turns: it is fixed to the picture, not to it.
 # These are directions as we see them: to our right, up, and towards us.
 LIGHT = (0.39, 0.66, 0.64)               # the way to the light
-TURN = (-0.25, 0.29, 0.42)               # a surface begins to be lit when it faces the light by the first of these and is
-                                         # by the second; after that it goes on getting lighter, from this share of full
-SHUT_IN = (0.30, 0.80)                   # how open to the light a place must be to be lit at all, and to be fully lit
-CREASE_TINT = (0.72, 0.80, 0.95)         # what is left of the light in a tight crease, which goes bluer as well as darker
+# A surface begins to be lit when it faces the light by the first of these, and is lit by
+# the second; after that it goes on getting lighter, from this share of full.
+TURN = (-0.25, 0.29, 0.42)
+SHUT_IN = (0.15, 0.60)                   # how open to the light a place must be to be lit at all, and to be fully lit
+CREASE_TINT = (0.86, 0.90, 0.98)         # what is left of the light in a tight crease, which goes bluer as well as darker
 CREASE_FROM = 0.35                       # and how shut in a place must be before that begins
-SHADOW = 0.55                            # how much of the light a shadow thrown by another part takes away
-RIM = (0.50, 0.66, 0.25, 0.80, 0.95)     # the warm light on its edges: how far a surface must be turned from us for it to
-                                         # begin and to be full, the same for how far it must face up and to the right, and how strong
+SHADOW = 0.40                            # how much of the light a shadow thrown by another part takes away
+# The warm light on its edges: how far a surface must be turned from us for it to begin and
+# to be full, the same for how far it must face up and to the right, and how strong it is.
+RIM = (0.50, 0.66, 0.25, 0.80, 0.95)
 RIM_WAY = (0.743, 0.669)                 # the way those edges face, as we see them: up and to the right
-RIM_TOP = (0.10, 0.65, 0.62, 0.14)       # it is for edges that face upwards, from the first of these to the second (how far up a
-                                         # surface faces, of 1); one that faces sideways has this share of it, this much nearer its edge
+# It is for edges that face upwards, from the first of these to the second (how far up a
+# surface faces, of 1); one that faces sideways has this share of it, this much nearer its edge.
+RIM_TOP = (0.10, 0.65, 0.62, 0.14)
 RIM_LIGHT = rgb(232, 166, 67)            # the warm light itself, laid over what is there as a screen
-RIM_LEFT = (0.58, 0.72, 0.86, 0.97, (-0.731, 0.682))      # a second, dim one on its upper left edges
+RIM_LEFT = (0.58, 0.72, 0.86, 0.97, (-0.731, 0.682))      # a second, dim one on its upper left edges, above its hem
 RIM_LEFT_LIGHT = rgb(108, 36, 26)
 OUTLINE = (0.13, 0.80)                   # its very edge is darker: where it is turned this far from us, by this much
 
@@ -273,8 +285,6 @@ class Lathe:
         self.square = square                                # how square it is seen from its end: 2 is an oval, more is squarer
         t = np.linspace(start, end, max(8, int(round((end - start) / (2 * cell))) + 1))
         w = np.maximum(np.asarray(wide(t), float), 0.0)
-        thick = np.maximum(w, 0.05 * w.max())
-        self.start, self.end = F(start), F(end)
         # How deep it is for its width, in front and behind, at each place along it.
         self.at0, self.per, self.count = F(start), F((len(t) - 1) / (end - start)), len(t)
         fat = np.nonzero(w >= 0.2 * w.max())[0]              # where it is too thin to say, it is as its nearest fat part
@@ -446,7 +456,7 @@ def arm_outline(values, end):
 
 
 def digits():
-    """Its fingers and its thumb: each a short cone, as (root, tip, how thick at each), in
+    """Its fingers and its thumb: each a short point, as (root, tip, how wide at each), in
     an arm's own measurements (its thickness, how far along it, its width). The fingers
     stand side by side on the end of the paw; the thumb lies along its front edge and
     points down it, and a little forwards."""
@@ -493,6 +503,7 @@ def shapes():
 # What a surface is: the numbers the painter is given for each pixel.
 BODY_M, HEM_M, CAP_M, JAW_M, ROOF_M, FLOOR_M, TONGUE_M, TOOTH_M, EAR_M, ARM_M, FOOT_M, CLAW_M, APPLE_M, STALK_M, LEAF_M = range(15)
 NOWHERE = F(1e5)
+HEM_SHARES = np.array(HEM_VARY, np.float32)
 
 
 class Model:
@@ -518,15 +529,14 @@ class Model:
         self.body = torso.then(np.diag([breath * (1 + 0.5 * fat), 1 - 0.3 * fat, breath * (1 + 0.5 * fat)]), t=(0, -p["crouch"], 0), about=HIP).ready()
         upper = torso.then(t=(0, -p["crouch"], 0))
         hs = p["head_squash"]
-        head = upper.then(ry(p["head_yaw"]) @ rz(-p["head_tilt"]) @ rx(p["head_nod"]), t=(p["head_dx"], p["head_dy"], p["head_dz"]), about=NECK)
+        head = upper.then(ry(p["head_yaw"]) @ rz(-p["head_tilt"]) @ rx(p["head_nod"]), about=NECK)
         head = head.then(t=HEAD).then(np.diag([1 + 0.5 * hs, 1 - hs, 1 + 0.5 * hs]))
         gape = p["mouth"] * GAPE
         hinge = (0.0, MOUTH_Y, 0.0)
         self.gape = gape
-        self.head, self.upper, self.root, self.ground = head, upper, root, ground
+        self.head, self.upper = head, upper
         self.cap = head.then(rx(-(1 - JAW_SHARE) * gape), about=hinge).ready()
         self.jaw = head.then(rx(JAW_SHARE * gape), about=hinge).ready()
-        size = float(np.cbrt(abs(np.linalg.det(root.M))))
 
         # The ears: each a frame at its root, its own axis upwards.
         self.ears = []
@@ -537,11 +547,11 @@ class Model:
         # The teeth: rods, each as (from, to, how thick at each end), in the jaw's own measurements.
         self.teeth = []
         for side in (-1, 1):
-            # Where the line of the mouth meets the front of the head, so far out from the middle.
             def front(y):
                 """How far forward the front of the head is at a height, so far out from the middle."""
                 across = float(head_outline(y))
                 return HEAD_FRONT * across * math.sqrt(max(0.0, 1 - (TOOTH[0] / (HEAD_RX * across)) ** 2))
+            # How high the line of the mouth is where it meets the front of the head, so far out from the middle.
             yb = MOUTH_Y + MOUTH_SMILE * (TOOTH[0] / HEAD_RX) ** 2
             for _ in range(3):
                 yb = MOUTH_Y + MOUTH_SLOPE * front(yb) + MOUTH_SMILE * (TOOTH[0] / HEAD_RX) ** 2
@@ -568,7 +578,6 @@ class Model:
             # The middle of its hand, on the side of it that is towards its body.
             self.palms.append(frame.at((-0.5 * ARM_THICK[3], -0.88 * ARM_LONG, bend * ((0.88 - ELBOW) * ARM_LONG) ** 2)))
             self.palm_ways.append(frame.way((-1.0, 0.0, 0.0)) / np.linalg.norm(frame.way((-1.0, 0.0, 0.0))))
-        self.shoulders = [upper.at((side * SHOULDER[0], SHOULDER[1], SHOULDER[2])) for side in (-1, 1)]
 
         self.feet = []
         for side, (out, up, fwd, toes, splay) in zip((-1, 1), (p["foot_l"], p["foot_r"])):
@@ -619,8 +628,10 @@ class Model:
         bell = solid.far(bx, by, bz, deep) * nearer
         under = np.maximum(bell + F(HEM_THICK), (by - F(notch + 14.0)) * tight)
         turn_ = np.arctan2(bx, bz / deep) * F(HEM_POINTS / (2 * math.pi)) + F(0.5)
-        saw = 2 * np.abs(turn_ - np.floor(turn_ + F(0.5)))
-        cut = (F(HEM_LOW) + F(notch - HEM_LOW) * saw - by) * F(0.5) * tight
+        which = np.floor(turn_ + F(0.5))                    # which point of the hem each place is on
+        saw = 2 * np.abs(turn_ - which)
+        tip = F(notch) - F(notch - HEM_LOW) * HEM_SHARES[which.astype(np.int32) % HEM_POINTS]
+        cut = (tip + (F(notch) - tip) * saw - by) * F(0.5) * tight
         inner = np.maximum(-under, cut)
         best = np.maximum(bell, inner) * self.body.shrink
         if what:
@@ -709,8 +720,8 @@ class Model:
             # The end of the paw slants, shorter at its front edge than at its back.
             t = t + F(PAW_SLANT) * az * glide((t - F(0.6 * ARM_LONG)) / F(0.4 * ARM_LONG))
             d = SOLIDS["arm"].far(ax, t, az)
-            for root, tip, thick, fine in self.digits:      # its fingers and its thumb grow out of the paw
-                d = melt(d, rod(ax, t, az, root, tip, thick, fine), 2.0)
+            for root, tip, thick, fine in self.digits:      # its fingers and its thumb grow out of the paw, and are flat as it is
+                d = melt(d, rod(ax * F(DIGIT_FLAT), t, az, root, tip, thick, fine) * F(1 / DIGIT_FLAT), 1.0)
             d = d * F(0.96)
             arms[near] = np.minimum(arms[near], d * frame.shrink)
             # At the shoulder the arm runs smoothly out of the body; further down there is a crease between them.
@@ -753,7 +764,7 @@ BASE = dict(
     ride=0.0,                            # lifted over its feet, in units. A clip does not set this: see `stand`
     breath=0.0, plump=0.0,               # its body swollen with a breath, and squashed out fat
     head_yaw=0.0, head_nod=0.0, head_tilt=0.0,   # its head turned to our right of its body, nodded down, tipped to our right
-    head_dx=0.0, head_dy=0.0, head_dz=0.0, head_squash=0.0,
+    head_squash=0.0,                     # its head squashed shorter and wider
     mouth=0.0,                           # how far its mouth is open, 0 to 1
     eyes=((0.0, 0.0), (0.0, 0.0)),       # for each eye, how far its upper lid is down and its lower lid up, 0 to 1
     look=(0.0, 0.0), pupil=1.0,          # where its pupils have gone to, in units right and up, and how big they are
@@ -765,8 +776,10 @@ BASE = dict(
     hem=(0.0, 0.0),                      # the hem of its fur swung to its left and forwards, in units
     things=(),                           # solid things beside it: (what, where, how big, turned, rolled)
     fx=(),                               # flat things drawn over it or behind it
-    flash=0.0,
+    flash=0.0,                           # how far the whole of it is lit to white, 0 to 1
 )
+# A clip may also set `still`: 1 stops the springs at that moment, and less slows them.
+# `springs` takes it out of the pose again.
 
 
 # ---------------------------------------------------------------- drawing
@@ -829,6 +842,7 @@ class Coat:
     def __init__(self, n):
         self.lit, self.mid, self.dark = (np.zeros((n, 3), np.float32) for _ in range(3))
         self.rim, self.ink = np.zeros(n, np.float32), np.zeros(n, np.float32)
+        self.left = np.ones(n, np.float32)                  # how much of the dim light on its upper left edges it takes
 
     def stops(self, colours):
         lit, dark = colours[0], colours[1]
@@ -880,7 +894,11 @@ def paint(model, x, y, z):
 
     # The patch on its belly: a round of cream, soft at its edge.
     bx, by, bz = model.body_at
-    on = (kind == BODY_M) & (bz > 0)
+    # The points of the hem splay, so the whole upper face of one is turned from us; the
+    # dim light on its upper left edges would turn them pink, and is kept for higher up.
+    body = kind == BODY_M
+    coat.left[body] = glide((by[body] - F(notches())) / F(32.0))
+    on = body & (bz > 0)
     if on.any():
         r = np.sqrt(((bx[on] - PATCH[0]) / PATCH[2]) ** 2 + ((by[on] - PATCH[1]) / PATCH[3]) ** 2)
         lay(on, edge((1 - r) * min(PATCH[2], PATCH[3]), SOFT), CREAM, 1.0)
@@ -899,11 +917,17 @@ def paint(model, x, y, z):
         r = np.sqrt(((hx[spot] - SPOT[0]) / SPOT[2]) ** 2 + ((hz[spot] - SPOT[1]) / SPOT[3]) ** 2)
         lay(spot, edge((1 - r) * min(SPOT[2], SPOT[3]), 2.2), CREAM, 1.0)
     if model.gape >= 0.01:
-        # Inside its mouth it gets darker the further back it goes.
+        # The mouth is in front of the line it opens about. Behind that line the two cut
+        # faces stick out past each other a little, and what shows of them there is the
+        # outside of its head: fur above, jaw below.
         jz = model.jaw_at[2]
-        inside = (kind == FLOOR_M) | (kind == ROOF_M) | (kind == TONGUE_M)
+        roof, floor_ = (kind == ROOF_M) & (hz >= 0), (kind == FLOOR_M) & (jz >= 0)
+        coat.fill((kind == ROOF_M) & ~roof, TEAL, 1.0)
+        coat.fill((kind == FLOOR_M) & ~floor_, JAW, 1.0)
+        # Inside its mouth it gets darker the further back it goes.
+        inside = roof | floor_ | (kind == TONGUE_M)
         deep[inside] = np.clip(0.42 + 0.58 * (jz[inside] + 30.0) / 80.0, 0.3, 1.0)
-        deep[kind == ROOF_M] *= 0.6
+        deep[roof] *= 0.6
     look, big = model.pose["look"], model.pose["pupil"]
     lean = math.radians(EYE_LEAN)
     for side, (upper, lower) in zip((-1, 1), model.pose["eyes"]):
@@ -938,7 +962,7 @@ def paint(model, x, y, z):
             uy = ey * own + (dy + F(LID_DROOP * side) * dx) * (1 - own)
             whole = edge(inside + F(EYE_RIM + 0.6), 0.9)
             lay(near, whole * np.maximum(edge(uy - top, 0.6), edge(low - ey, 0.6)), TEAL, 1.0)
-            thick = F(0.5) + F(0.75 * EYE_RIM) * np.clip(arc * 1.4, 0.0, 1.0)
+            thick = F(0.5) + F(0.75 * LID_LINE) * np.clip(arc * 1.4, 0.0, 1.0)
             line = np.maximum(edge(thick - np.abs(uy - top), 0.5), edge(thick - np.abs(ey - low), 0.5))
             lay(near, edge(inside + F(EYE_RIM + 0.9), 0.9) * line * np.clip(arc * 3.0, 0.0, 1.0), LINE)
     return coat, deep
@@ -1060,7 +1084,7 @@ def shade(coat, right, up, facing, towards, open_, sun):
     colour = 1 - (1 - colour) * (1 - RIM_LIGHT * warm[:, None])
     a0, a1, b0, b1, way = RIM_LEFT
     dim = glide((away - a0) / (a1 - a0)) * glide(((right * way[0] + up * way[1]) / flat - b0) / (b1 - b0)) * seen_
-    colour = 1 - (1 - colour) * (1 - RIM_LEFT_LIGHT * dim[:, None])
+    colour = 1 - (1 - colour) * (1 - RIM_LEFT_LIGHT * (dim * coat.left)[:, None])
     # Its very edge, darker.
     return colour * (1 - (1 - OUTLINE[1]) * glide((OUTLINE[0] - facing) / F(0.06) + F(0.5)) * (1 - warm) * (1 - coat.ink))[:, None]
 
@@ -1161,8 +1185,10 @@ def render(pose, ss=None, view=None):
 
 def kinds(pose, view, sheet):
     """What each pixel of a sheet shows, without the light: 0 nothing, 1 fur, 2 cream,
-    3 white (eyes, teeth and claws), 4 dark (pupils, the inside of its mouth). This is
-    what the model is compared with its pictures by."""
+    3 white (eyes, teeth and claws), 4 dark (pupils, the inside of its mouth). Nothing
+    here calls this. It is what the model was compared with its pictures by, from each
+    picture's own place, when its shape was fitted; the program that did the fitting is
+    not kept in the pack, since it is no use without the pictures."""
     model = Model(pose)
     rows, cols, (dx, dy, dz), t = meet(model, view, sheet)
     coat, _ = paint(model, F(view.at[0]) + dx * t, F(view.at[1]) + dy * t, F(view.at[2]) + dz * t)
@@ -1260,21 +1286,34 @@ def pom_(size, rot=0.0):
         for k in range(8):
             a, b = turned(u, v, rot + 45.0 * k)
             t = np.clip((a - 0.42 * size) / (0.58 * size), 0.02, 0.98)
-            wide = (0.075 if k % 2 == 0 else 0.05) * size * np.sin(np.pi * t) ** 0.6
+            wide = (0.15 if k % 2 == 0 else 0.10) * size * np.sin(np.pi * t) ** 0.6
             cover = np.maximum(cover, solid(wide - np.abs(b)) * (a > 0.42 * size) * (a < size))
         r = np.hypot(u, v) / size
         return SPARK + (SPARK_LIGHT - SPARK) * np.clip(1.7 - 1.5 * r, 0, 1)[..., None], cover
     return shade
 
 
-def crumb_(size, rot=0.0):
+def crumb_(size, rot=0.0, red=False):
+    """A bit of apple: of its skin, or of its flesh."""
     def shade(u, v):
         a, b = turned(u, v, rot)
-        return CREAM[0] * 0.98, solid(size - np.hypot(a * 0.85, b * 1.25))
+        return (RED[0] if red else WHITE[0]), solid(size - np.hypot(a * 0.85, b * 1.25))
     return shade
 
 
-FLAT = dict(star=star_, glow=glow_, bubble=bubble_, dust=dust_, pom=pom_, crumb=crumb_)
+def pop_(size, open_=0.0):
+    """A bubble bursting: its rim as a ring that opens out and breaks into eight pieces,
+    each of them shorter the further it has gone."""
+    def shade(u, v):
+        r = np.hypot(u, v)
+        ring = solid(1.7 - np.abs(r - size * (1 + 0.55 * open_)))
+        a = (np.arctan2(v, u) / (2 * np.pi) * 8) % 1.0 - 0.5
+        piece = solid((0.5 * (1 - 0.7 * open_) - np.abs(a)) * r * (2 * np.pi / 8))
+        return BUBBLE + (1 - BUBBLE) * F(0.5), ring * piece
+    return shade
+
+
+FLAT = dict(star=star_, glow=glow_, bubble=bubble_, dust=dust_, pom=pom_, crumb=crumb_, pop=pop_)
 
 
 def effects(img, model):
@@ -1282,7 +1321,7 @@ def effects(img, model):
         opts = dict(opts)
         alpha, back, size = opts.pop("alpha", 1.0), opts.pop("back", False), opts.pop("size", 10.0)
         if size > 0.2:
-            stamp(img, x, y, size * 1.25 + 2, FLAT[name](size, **opts), alpha, back)
+            stamp(img, x, y, size * (2.0 if name == "pop" else 1.25) + 2, FLAT[name](size, **opts), alpha, back)
     return img
 
 
@@ -1305,13 +1344,6 @@ def hold(t, start, end, fade=0.2):
     return ramp(t, start, fade) * (1 - ramp(t, end - fade, fade))
 
 
-def arrive(t, start, length, over=0.12):
-    """0 before start, 1 after: there quickly, a little past, and back. How something with
-    weight arrives where it is going."""
-    u = min(1.0, max(0.0, (t - start) / length))
-    return 1 - (1 - u) ** 3 * (1 + 3 * u) + over * math.sin(math.pi * u) ** 2 * math.sin(math.pi * min(1.0, u * 1.5))
-
-
 def settle(t, start, freq=3.2, decay=5.0):
     """A wobble that starts at `start` with a kick and dies away: for things that land."""
     u = t - start
@@ -1324,7 +1356,9 @@ def kick(t, start, decay=6.0):
 
 
 def blink(t, *starts):
-    """How far the lids are down for blinks that start at the times given."""
+    """How far the lids are down for blinks that start at the times given. A blink lasts a
+    quarter of whatever the times are in: seconds, or beats in a dance, where it is an
+    eighth of a second."""
     for s in starts:
         u = (t - s) / 0.25
         if 0 <= u < 1:
@@ -1350,7 +1384,9 @@ def mix(a, b, k):
 
 
 def where(pose, part, point):
-    """Where a point of one of its parts is in a pose: in the room, and on the sheet."""
+    """Where a point of one of its parts is in a pose: in the room, and on the sheet. That
+    is before the springs have swung anything and before the pose is stood on the floor;
+    flat things placed by it are moved with the pose when it is stood (see `stood`)."""
     m = Model(pose)
     at = getattr(m, part).at(point)
     return at, seen(at)
@@ -1365,6 +1401,7 @@ def belly(across=0.0, up=0.0):
 
 
 REACHES = {}
+SPRING_MOST = 2000.0                     # the hardest pull a spring is given, in units a second, a second
 
 
 def reach(side, target, rolled=0.0, bent=None):
@@ -1403,20 +1440,21 @@ def reach(side, target, rolled=0.0, bent=None):
 def low_points(model):
     """The points of it that could be the lowest thing we see: the tips of its hem, and
     the rest (the edges of its soles, the tips of its claws and its fingertips)."""
-    mid = BODY_AT[2]
-    y = mid - (mid - HEM_LOW) * (1 - 0.5 * model.settle)    # where the tips are in its body, squashed as it is
-    hang = min(1.2, max(0.0, (notches() + 30.0 - y) / (notches() + 30.0))) ** 2
-    reach = HEM_LONG * math.sin(math.radians(HEM_SPLAY))
+    mid, notch = BODY_AT[2], notches()
     hem, rest = [], []
     for k in range(HEM_POINTS):
         a = 2 * math.pi * (k + 0.5) / HEM_POINTS
+        low = notch - (notch - HEM_LOW) * HEM_VARY[(k + 1) % HEM_POINTS]       # how low this point's tip is, standing
+        reach = math.tan(math.radians(HEM_SPLAY)) * float(below(notch - low, HEM_EASE))
+        y = mid - (mid - low) * (1 - 0.5 * model.settle)    # and where it is in its body, squashed as it is
+        hang = min(1.2, max(0.0, (notch + 30.0 - y) / (notch + 30.0))) ** 2
         deep = (BODY_FRONT[0] if math.cos(a) > 0 else BODY_BACK[0]) + reach
         hem.append(model.body.at(((BODY_WIDE[0] + reach) * math.sin(a) + float(model.hem[0]) * hang, y, deep * math.cos(a) + float(model.hem[1]) * hang)))
     for foot in model.feet:
         rest += [foot.at((FOOT_R[0] * math.cos(a), 0.0, FOOT_R[2] * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
         rest += [foot.at((c, 0.0, CLAW[4] + CLAW[2])) for c in (-CLAW[0], 0.0, CLAW[0])]
-    for arm_ in model.arms:
-        rest += [arm_.at((tip[0], -tip[1], tip[2])) for _, tip, _, _ in model.digits[:-1]]
+    for arm_, bend in zip(model.arms, model.bends):
+        rest += [arm_.at((tip[0], -tip[1], tip[2] + float(bend) * max(tip[1] - ELBOW * ARM_LONG, 0.0) ** 2)) for _, tip, _, _ in model.digits[:-1]]
     return hem, rest
 
 
@@ -1442,6 +1480,17 @@ def stand(pose):
             break
         q["y"] -= low * deep / view.far
     q["ride"], q["y"] = round(q["ride"], 2), round(q["y"], 2) + pose.get("y", 0.0)
+    return q
+
+
+def stood(pose):
+    """A pose stood on the floor, and the flat things a clip has placed on it moved with it:
+    they were placed before it was stood, so they go by as far as standing it has moved
+    its shoulders in the picture. Dust is on the floor, and stays there."""
+    q = stand(pose)
+    if q.get("fx"):
+        a, b = seen(Model(pose).upper.at(NECK)), seen(Model(q).upper.at(NECK))
+        q["fx"] = [(name, x, y, opts) if name == "dust" else (name, x + b[0] - a[0], y + b[1] - a[1], opts) for name, x, y, opts in q["fx"]]
     return q
 
 
@@ -1472,21 +1521,23 @@ def neat(pose):
 def springs(poses, fps, loop):
     """Adds what trails after it to each pose. Its ears, its arms and the hem of its fur are
     weights on springs, pulled by how its head, its shoulders and its hips are speeding
-    up: the ears bend back from a turn of the head and splay when it lands, the arms
-    float up as it drops and flop when it lands, and the hem swings."""
+    up: the ears trail behind a nod or a jerk of the head and splay when it lands, the
+    arms float up as it drops and flop when it lands, and the hem swings."""
     n = len(poses)
     if n < 3:
         return poses
     models = [Model(p) for p in poses]
 
     def pull(points, frames):
-        """How each point is speeding up, in its own part's directions."""
+        """How each point is speeding up, in its own part's directions: from where it is
+        and where it has been, never from where it is going, so nothing stirs before
+        what sets it off."""
         points = np.array(points)
         if loop:
-            a = (np.roll(points, -1, axis=0) - 2 * points + np.roll(points, 1, axis=0)) * fps * fps
+            a = (points - 2 * np.roll(points, 1, axis=0) + np.roll(points, 2, axis=0)) * fps * fps
         else:
             a = np.zeros_like(points)
-            a[1:-1] = (points[2:] - 2 * points[1:-1] + points[:-2]) * fps * fps
+            a[2:] = (points[2:] - 2 * points[1:-1] + points[:-2]) * fps * fps
         out = []
         for acc, f in zip(a, frames):
             axes = f.M / np.maximum(np.linalg.norm(f.M, axis=0, keepdims=True), 1e-9)
@@ -1498,7 +1549,11 @@ def springs(poses, fps, loop):
     sub = 6
     dt = 1.0 / (fps * sub)
 
-    def run(drive, freq, damp, give, most):
+    def run(drive, freq, damp, give, most, least=None):
+        # A landing pulls ten times harder than anything else does. Were the spring given
+        # all of that it would only be thrown against its stop and stick there, so what
+        # drives it is limited; what comes out of it is limited too, but seldom has to be.
+        drive = np.clip(drive, -SPRING_MOST, SPRING_MOST)
         w = 2 * math.pi * freq
         x = v = 0.0
         out = np.zeros(n)
@@ -1508,8 +1563,9 @@ def springs(poses, fps, loop):
                     v += (-w * w * x - 2 * damp * w * v - give * w * w * drive[i]) * dt
                     x += v * dt
                 out[i] = x
-        return np.clip(out, -most, most)
-    ear_x, ear_y, ear_z = run(head[:, 0], 3.2, 0.26, 0.0036, 18), run(head[:, 1], 3.6, 0.30, 0.0022, 12), run(head[:, 2], 3.2, 0.26, 0.0036, 18)
+        return np.clip(out, -most if least is None else least, most)
+    # The ears may splay a good way, but come together only a little, or they close up into one.
+    ear_x, ear_y, ear_z = run(head[:, 0], 3.2, 0.26, 0.0036, 18), run(head[:, 1], 3.6, 0.30, 0.0022, 6, -12), run(head[:, 2], 3.2, 0.26, 0.0036, 18)
     arm_y, arm_z = run(chest[:, 1], 2.6, 0.30, 0.0036, 22), run(chest[:, 2], 2.4, 0.30, 0.0030, 16)
     hem_x, hem_z = run(hips[:, 0], 2.2, 0.24, 0.0048, 22), run(hips[:, 2], 2.2, 0.24, 0.0048, 22)
     done = []
@@ -1539,8 +1595,9 @@ def springs(poses, fps, loop):
 # lists every setting. "Left" and "right" are as we see them when it faces us.
 
 FACING = 20.0                            # how far round to our right it stands when it is doing nothing
-IDLE_TALL = 317.0                        # how tall the idle clip comes out, in units: the app walks it 0.55 of this a second
+IDLE_TALL = 321.0                        # how tall the idle clip comes out, in units: the app walks it 0.55 of this a second
 HOLDING = arm(2, 57, 50, 20, -130)       # an arm held out in front with its hand flat, palm up
+BUBBLE_AT = (-0.62, -0.30)               # where the middle of a bubble is from the corner of its mouth, as shares of the bubble's size
 
 
 def on_belly(side, lifted=0.0):
@@ -1549,7 +1606,20 @@ def on_belly(side, lifted=0.0):
     return reach(side, (x + side * 8.0 * lifted, y, z + 4.0 + 22.0 * lifted), bent=20.0)
 
 
-SOLES = (2.0, 31.0, 84.0, 68.0, 0.0)     # a foot stuck out in front as it sits, its heel on the floor and its sole towards us
+# A foot stuck out in front as it sits, its sole towards us: clear of its hem, with its
+# heel level with the tips of the hem, which in the picture is the floor it sits on.
+SOLES = (2.0, 46.0, 112.0, 68.0, 0.0)
+
+
+def on_heel(side, toes, splay):
+    """A foot stuck out in front as in SOLES, with its toes tipped up and turned out this
+    far instead: it turns about its heel, which stays where it is, as a foot resting on its
+    heel does. Turned about its middle, its heel would dip, and the whole of Munchlax would
+    be lifted to keep it on the floor."""
+    def heel(toes_, splay_):
+        return ry(side * (FOOT_OUT + splay_)) @ rx(-toes_) @ np.array([0.0, 0.0, -FOOT_R[2]])
+    d = heel(SOLES[3], SOLES[4]) - heel(toes, splay)
+    return (SOLES[0] + side * d[0], SOLES[1] + d[1], SOLES[2] + d[2], toes, splay)
 
 
 def sitting():
@@ -1572,7 +1642,7 @@ def idle(t):
     the mate comes back to standing, and it seldom stands for more than seven seconds, so
     the quiet things come first and the yawn is a treat."""
     p = dict(yaw=FACING)
-    up = blink(t, 1.2, 4.25)
+    up = blink(t, 1.2, 4.21)
     look, nod, turn_, tilt = [0.0, 0.0], 0.0, 0.0, 0.0
 
     # Its eyes go first, then its head follows them round, and its shoulders a little.
@@ -1586,13 +1656,15 @@ def idle(t):
 
     u = t - 4.5                          # its tummy rumbles
     if 0 <= u < 2.6:
-        rumble = math.sin(2 * math.pi * 9 * u) * hold(u, 0.0, 0.75, 0.12)
+        # The rumble and the pats go three times a second, a whole number of the frames
+        # the clip is sampled at, so each shake and each pat is drawn the same.
+        rumble = -math.sin(2 * math.pi * 3 * u) * hold(u, 0.0, 0.75, 0.12)
         down, pat = hold(u, 0.12, 2.3, 0.32), hold(u, 0.85, 2.3, 0.3)
-        taps = max(0.0, math.sin(2 * math.pi * 2.6 * (u - 1.2))) ** 2 * hold(u, 1.15, 2.1, 0.1)
+        taps = min(1.0, max(0.0, 1.6 * math.sin(2 * math.pi * 3 * (u - 1.125)))) * hold(u, 1.05, 2.1, 0.1)
         nod += 15 * down
         look[1] -= 3.5 * down * (1 - pat)
         tilt += 4 * pat
-        p.update(plump=0.03 * rumble + 0.03 * taps, x=0.8 * rumble, bow=3 * down,
+        p.update(plump=0.07 * rumble + 0.03 * taps, x=0.8 * rumble, bow=3 * down,
                  arm_l=mix(REST, mix(on_belly(-1, 1.0), on_belly(-1), taps), pat))
         if pat > 0.55:
             p["eyes"] = HAPPY
@@ -1642,29 +1714,32 @@ def walk(t):
             v = (u - 0.5) / 0.5
             along = mine * (-4 * v ** 3 + 6 * v * v - v - 0.5)
             up, toes = 13 * math.sin(math.pi * v) ** 1.2, 22 * math.sin(math.pi * v) * (1 - 1.6 * v)
-        p[key] = (side * along * c, up, along * s, toes, 0)
+        p[key] = (side * along * c, up, along * s, toes, -FOOT_OUT)       # its toes point the way it faces as it goes
     ph = 2 * math.pi * t / period
-    over = math.sin(ph + 0.5)            # which foot its weight is over: -1 the left, 1 the right
-    # It rises over each foot as it passes over it: its hem brushes the floor all the while.
-    p.update(rock=3.2 * over, crouch=-3.5 * abs(math.sin(ph + 0.5)) ** 1.3, twist=7 * math.cos(ph), head_tilt=-2.5 * over, head_nod=1.5 * math.cos(2 * ph),
-             bow=3.0, arm_l=arm(4 + 5 * max(0, -over), 18 * math.cos(ph), 0, 6), arm_r=arm(4 + 5 * max(0, over), -18 * math.cos(ph), 0, 6))
+    over = -math.sin(ph + 0.5)           # which foot its weight is over: -1 the left, which is down first, 1 the right
+    landed = (2 * t / period) % 1.0      # how long it is since a foot came down, as a share of a step
+    # It gives as each foot comes down, and rises over the foot as it passes over it; its
+    # hem brushes the floor all the while. Each arm swings against the foot on its own side.
+    p.update(rock=3.2 * over, crouch=2.5 * math.exp(-7 * landed) - 3.5 * abs(math.sin(ph)) ** 1.3, plump=0.03 * math.exp(-7 * landed),
+             twist=7 * math.cos(ph), head_tilt=-2.5 * over, head_nod=1.5 * math.cos(2 * ph), bow=3.0,
+             arm_l=arm(4 + 5 * max(0, -over), -32 * math.cos(ph), 0, 6), arm_r=arm(4 + 5 * max(0, over), 32 * math.cos(ph), 0, 6))
     return p
 
 
 def sit(t):
     """Sat down with its feet out in front of it, soles towards us. It blinks, wiggles its
     toes, looks about, and gives a contented sigh."""
-    p = dict(sitting(), eyes=lids(blink(t, 1.2, 3.9, 8.3)))
+    p = dict(sitting(), eyes=lids(blink(t, 1.2, 3.87, 8.55)))
     wig = hold(t, 2.0, 3.5, 0.25)
-    a, b = math.sin(2 * math.pi * 2.2 * t), math.sin(2 * math.pi * 2.2 * t + 2.2)
-    p["foot_l"] = SOLES[:3] + (SOLES[3] + 9 * a * wig, SOLES[4] + 6 * a * wig)
-    p["foot_r"] = SOLES[:3] + (SOLES[3] + 9 * b * wig, SOLES[4] + 6 * b * wig)
+    a, b = math.sin(2 * math.pi * 2.0 * t), math.sin(2 * math.pi * 2.0 * t + 2.2)
+    p["foot_l"] = on_heel(-1, SOLES[3] + 7 * a * wig, SOLES[4] + 6 * a * wig)
+    p["foot_r"] = on_heel(1, SOLES[3] + 7 * b * wig, SOLES[4] + 6 * b * wig)
     eyes, head = hold(t, 4.3, 6.3, 0.16), hold(t, 4.45, 6.5, 0.5)
     p.update(look=(4.5 * eyes * (1 - 0.8 * head), -3 * wig), head_yaw=30 * head, head_tilt=4 * head, head_nod=7 * wig)
     sigh = hold(t, 6.9, 8.2, 0.4)
     if sigh > 0:
         p.update(breath=1.6 * bump(t, 6.9, 0.8), plump=0.04 * ramp(t, 7.4, 0.5) * sigh, head_tilt=5 * sigh, head_nod=4 * sigh,
-                 mouth=0.12 * bump(t, 7.3, 0.7), eyes=HAPPY if sigh > 0.5 else lids(0, 0.5))
+                 mouth=0.12 * bump(t, 7.3, 0.7), eyes=HAPPY if sigh > 0.5 else lids(0, 0.3))
     return p
 
 
@@ -1673,14 +1748,14 @@ def sleep(t):
     belly goes out and in as it breathes, its mouth a little open, with a bubble at the
     corner of it that grows as it breathes out. An ear twitches as it dreams. The app adds
     the Zs."""
-    b = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)             # 0 breathed out, 1 breathed in
+    b = 0.5 + 0.5 * math.cos(2 * math.pi * t / 4.0)             # 0 breathed out, 1 breathed in, which is how the nap begins
     p = dict(sitting(), eyes=SHUT, bow=7.0 - 2.5 * b, head_nod=14.0 - 4 * b, head_tilt=9.0, head_yaw=-6.0, breath=2.4 * b, plump=0.03 * (1 - b),
              mouth=0.10 + 0.07 * (1 - b), arm_l=arm(-8 + 3 * b, -2, 0, 10), arm_r=arm(-8 + 3 * b, -2, 0, 10), still=1.0,
-             foot_l=SOLES[:3] + (60.0, 14.0), foot_r=SOLES[:3] + (56 + 10 * bump(t, 2.5, 0.3), 14.0),
+             foot_l=on_heel(-1, 60.0, 14.0), foot_r=on_heel(1, 56 + 10 * bump(t, 2.5, 0.3), 14.0),
              ears=((12.0 + 2 * b, 6.0), (14.0 + 2 * b - 12 * bump(t, 1.2, 0.22) - 7 * bump(t, 1.46, 0.2), 6.0)))
     _, (x, y, _) = where(p, "jaw", (-0.5 * HEAD_RX, MOUTH_Y + 3, 0.62 * HEAD_FRONT))
     size = 4.5 + 10.0 * (1 - b)
-    p["fx"] = [("bubble", x - 0.55 * size, y + 0.75 * size, dict(size=size))]
+    p["fx"] = [("bubble", x + BUBBLE_AT[0] * size, y + BUBBLE_AT[1] * size, dict(size=size))]
     return p
 
 
@@ -1703,7 +1778,10 @@ def belly_drum(t):
     it crouches, and jumps for joy in a burst of stars, and lands in a puff of dust. Clip
     dances get no motion from the app, so the bounces and the jump are drawn in."""
     b = t / 0.5
-    hits = [(0.5 * k, "lr"[k % 2]) for k in range(1, 8)] + [(4 + 0.25 * k, "lr"[k % 2]) for k in range(8)] + [(6.0, "l"), (6.0, "r")]
+    # When each paw lands, in beats. In the roll the paw on our right comes two frames after
+    # the one on our left, so that every smack falls on a frame.
+    hits = [(0.5 * k, "lr"[k % 2]) for k in range(1, 8)] + [(4 + 0.5 * k, "l") for k in range(4)] + [(4.2 + 0.5 * k, "r") for k in range(4)]
+    hits += [(6.0, "l"), (6.0, "r")]
     front = ramp(b, 0.0, 0.45) * (1 - ramp(b, 6.08, 0.25))     # how far its arms are brought round to its belly
     roll = hold(b, 4.0, 6.0, 0.3)
     pulse = beat_(b) if b < 6 else 0.0
@@ -1721,20 +1799,21 @@ def belly_drum(t):
         if after is not None:
             start = before if before is not None else after - 1.0
             u = (b - start) / (after - start)
-            up = math.sin(math.pi * min(1.0, u)) ** 0.7 * (1.0 if after - start > 0.6 else 0.6)
+            up = math.sin(math.pi * min(1.0, u)) ** 0.7
         elif before is not None:
             up = min(1.0, (b - before) * 3)
         p["arm_" + key] = mix(REST, mix(on_belly(way), on_belly(way, 1.0), up), front)
         for h in mine:
             age = (b - h) * 0.5
             if age >= 0:
-                strong = 1.0 if h == 6.0 else (0.55 if h < 4 else 0.4)
-                wobble += strong * math.exp(-11 * age) * math.cos(2 * math.pi * 5.5 * age)
+                # A wobble slow enough for the frames to show: out, back past where it was, and still.
+                strong = 0.6 if h == 6.0 else (0.55 if h < 4 else 0.4)
+                wobble += strong * math.exp(-5 * age) * math.cos(2 * math.pi * 3.2 * age)
                 if age < 0.13:
-                    _, (x, y, _) = where(p, "body", belly(way * 15.0, 4.0))
+                    _, (x, y, _) = where(p, "body", belly(way * 36.0, -8.0))
                     k = age / 0.13
                     fx.append(("pom", x, y, dict(size=(11 + 12 * k) * (1.35 if h == 6.0 else 1), alpha=1 - k * k, rot=30.0 * (key == "l") + 22.0 * h)))
-    p["plump"] = 0.035 * wobble
+    p["plump"] = 0.10 * wobble
     if b >= 6.0:
         # Down, up, over the top, and down again.
         leap0, land = 6.28, 7.2
@@ -1742,8 +1821,10 @@ def belly_drum(t):
         air = math.sin(math.pi * u) if 0 <= u <= 1 else 0.0
         thud = kick(b, land, 5.0) if b >= land else 0.0
         up = ramp(b, leap0 - 0.1, 0.3) * (1 - ramp(b, land, 0.6))
-        p.update(crouch=13 * bump(b, 5.95, 0.5) + 14 * thud * math.cos(2 * math.pi * 1.5 * (b - land)), squash=0.07 * bump(b, 5.95, 0.5) - 0.06 * air + 0.09 * thud,
+        p.update(crouch=13 * bump(b, 5.95, 0.5) + 14 * thud * math.cos(2 * math.pi * 1.5 * (b - land)),
+                 squash=0.07 * bump(b, 5.95, 0.5) - 0.06 * air + 0.09 * thud,
                  y=78 * air, twist=0.0, head_tilt=0.0, x=0.0, head_nod=-8 * up + 8 * thud, mouth=0.25 * (1 - ramp(b, 7.5, 0.4)) + 0.6 * up,
+                 plump=p["plump"] + (0.08 * math.exp(-10 * (b - land)) * math.cos(2 * math.pi * 1.6 * (b - land)) if b >= land else 0.0),
                  arm_l=mix(p["arm_l"], arm(104, -6, 0, 0), up), arm_r=mix(p["arm_r"], arm(96, -6, 0, 0), up),
                  foot_l=(2 * air, 0, 0, -22 * air, 8 * air), foot_r=(2 * air, 0, 0, -22 * air, 8 * air))
         if b > 7.7:
@@ -1775,18 +1856,17 @@ def metronome(t):
     up = ramp(b, 0.0, 0.8) * (1 - ramp(b, 7.25, 0.6))
 
     def tick(b):
-        """Which side it is over, -1 to 1: there quickly, a little past, and back."""
+        """Which side it is over, -1 to 1. Each beat it swings across in under half a beat,
+        gently at first, goes a little past and rocks back; and it comes upright as it
+        crouches for the hop."""
         if b < 1:
             return 0.0
+        if b >= go - 0.3:
+            return (1.0 if int(go - 1.001) % 2 == 0 else -1.0) * (1 - float(glide((b - go + 0.3) / 0.45)))
         k = int(b - 1)
-        u = b - 1 - k
         new = 1.0 if k % 2 == 0 else -1.0
         old = 0.0 if k == 0 else -new
-        if b >= go:
-            new, u = 0.0, (b - go) / 0.4
-        e = min(1.0, u / 0.5)
-        e = 1 + 2.2 * (e - 1) ** 3 + 1.2 * (e - 1) ** 2
-        return old + (new - old) * e
+        return old + (new - old) * float(glide((b - 1 - k) / 0.45)) + new * 0.15 * settle(b, k + 1.45, 2.0, 4.0)
     s, late = tick(b), tick(b - 0.12)
     u = (b - go - 0.15) / 1.05
     air = math.sin(math.pi * u) if 0 <= u <= 1 else 0.0
@@ -1794,13 +1874,19 @@ def metronome(t):
     thud = kick(b, go + 1.2, 5.5) if b >= go + 1.2 else 0.0
     throw = hold(b, go, 7.3, 0.3) if b >= go else 0.0
     on = ramp(b, 0.0, 0.6) * (1 - ramp(b, 7.4, 0.6))         # it starts and ends standing as it does in the idle clip
-    p = dict(yaw=FACING + (8.0 - FACING) * on + spin, rock=10.0 * s * up, head_tilt=6.5 * late * up, look=(4.0 * s * up * (1 - throw), 1.5 * up), twist=-4 * s * up,
+    # Its weight comes down on the foot it rocks on to, and it gives a little under it.
+    beat = (b - 1) % 1.0
+    dip = float(glide(beat / 0.42)) * math.exp(-4 * max(0.0, beat - 0.42)) * up if 1 <= b < go - 0.3 else 0.0
+    face = hold(b, go, 7.8, 0.35) if b >= go else 0.0      # its joy at the burst, which lasts until it has landed
+    p = dict(yaw=FACING + (8.0 - FACING) * on + spin, rock=10.0 * s * up, head_tilt=6.5 * late * up, twist=-4 * s * up,
+             look=(4.0 * s * up * (1 - throw), 1.5 * up),
              arm_l=arm(92 * up + 9 * s * up + 14 * throw, -4 * up, 0, 0), arm_r=arm(92 * up - 9 * s * up + 14 * throw, -4 * up, 0, 0),
-             foot_l=(0, 7 * max(0.0, s) * up * (b < go), 0, 10 * max(0.0, s) * up - 20 * air, 0),
-             foot_r=(0, 7 * max(0.0, -s) * up * (b < go), 0, 10 * max(0.0, -s) * up - 20 * air, 0),
-             y=52 * air, crouch=9 * bump(b, go - 0.3, 0.5) + 10 * thud * math.cos(2 * math.pi * 1.4 * (b - go - 1.2)),
-             squash=0.05 * bump(b, go - 0.3, 0.5) - 0.05 * air + 0.08 * thud,
-             mouth=0.16 * up * (b < go) + 0.8 * throw, head_nod=-6 * throw, eyes=HAPPY if throw > 0.4 else lids(blink(b, 7.55)),
+             foot_l=(0, 7 * max(0.0, s) * up, 0, 10 * max(0.0, s) * up - 20 * air, 0),
+             foot_r=(0, 7 * max(0.0, -s) * up, 0, 10 * max(0.0, -s) * up - 20 * air, 0),
+             y=52 * air, crouch=3.5 * dip + 9 * bump(b, go - 0.3, 0.5) + 10 * thud * math.cos(2 * math.pi * 1.4 * (b - go - 1.2)),
+             squash=0.02 * dip + 0.05 * bump(b, go - 0.3, 0.5) - 0.05 * air + 0.08 * thud,
+             hem=(6 * (tick(b - 0.3) - s) * up, 0.0),      # the hem of its fur trails behind each swing
+             mouth=max(0.16 * up * (1 - ramp(b, go, 0.3)), 0.8 * face), head_nod=-6 * throw, eyes=HAPPY if face > 0.5 else lids(blink(b, 7.6)),
              flash=0.5 * kick(b, go + 0.15, 9.0) if b >= go + 0.15 else 0.0)
     fx = []
     charge = min(1.0, max(0.0, (b - 0.8) / 5.0))
@@ -1825,7 +1911,8 @@ def metronome(t):
             a = 2 * math.pi * k / 12 + 0.2
             far = (45 + 115 * burst ** 0.55) * rnd.uniform(0.75, 1.1)
             fx.append(("star", cx + far * math.cos(a) * 1.2, cy + far * math.sin(a) * 0.7 - 50 * burst * burst,
-                       dict(size=rnd.uniform(10, 18) * (1 - 0.5 * burst), rot=rnd.uniform(0, 90) + 120 * burst, alpha=min(1.0, 3 * (1 - burst)), back=k % 3 == 0)))
+                       dict(size=rnd.uniform(10, 18) * (1 - 0.5 * burst), rot=rnd.uniform(0, 90) + 120 * burst,
+                            alpha=min(1.0, 3 * (1 - burst)), back=k % 3 == 0)))
     p["fx"] = fx
     return p
 
@@ -1839,7 +1926,7 @@ def apple_toss(t):
     tips its head back with its mouth as wide as it goes, and catches it: a chomp, a
     munch, crumbs, and a gulp."""
     b = t / 0.5
-    flights = [(1.2, 2.5, "l", "r"), (3.0, 4.3, "r", "l"), (4.9, 6.55, "l", "m")]      # leaves a hand, lands, from, to
+    flights = [(1.2, 2.5, "l", "r"), (3.0, 4.3, "r", "l"), (4.9, 6.5, "l", "m")]       # leaves a hand, lands, from, to
     p = dict(yaw=FACING + (10.0 - FACING) * ramp(b, 0.0, 0.5) * (1 - ramp(b, 7.5, 0.5)))     # it starts and ends standing as it does in the idle clip
     fetch = bump(b, 0.0, 0.9) if b < 0.45 else (1 - ramp(b, 0.45, 0.55))      # its hand goes behind its back for it
     busy = {"l": ramp(b, 0.5, 0.5) * (1 - ramp(b, 5.3, 0.7)), "r": ramp(b, 1.4, 0.6) * (1 - ramp(b, 3.5, 0.7))}
@@ -1847,13 +1934,20 @@ def apple_toss(t):
         a = mix(REST, HOLDING, busy[key])
         throw = sum(-0.5 * bump(b, s - 0.42, 0.42) + 1.0 * bump(b, s - 0.12, 0.5) for s, e, src, dst in flights if src == key)
         give = sum(bump(b, e - 0.05, 0.5) for s, e, src, dst in flights if dst == key)
-        p["arm_" + key] = (a[0] + 10 * throw, a[1] + 26 * throw - 12 * give, a[2], a[3] - 14 * throw + 10 * give, a[4])
+        p["arm_" + key] = (a[0] + 25 * throw, a[1] + 55 * throw - 12 * give, a[2], a[3] - 14 * throw + 10 * give, a[4])
     if b < 1.0:
         p["arm_l"] = mix(p["arm_l"], arm(6, -58, 0, 10), fetch)
         p["twist"] = -9 * fetch
-    gape = hold(b, 5.6, 6.72, 0.35)
+    gape = hold(b, 5.6, 6.74, 0.22)
     chew = b - 6.62
-    p.update(mouth=0.98 * gape, head_nod=-16 * gape, squash=-0.02 * gape)
+    # The whole of it takes part: it sinks as it winds up for a throw, rises with it, gives
+    # under a catch and rocks towards the paw that makes it, and leans back to wait, mouth
+    # wide, for the last one.
+    wind = sum(bump(b, s - 0.42, 0.42) for s, e, src, dst in flights)
+    rise = sum(bump(b, s - 0.12, 0.5) for s, e, src, dst in flights)
+    catch = sum((-1 if dst == "l" else 1) * bump(b, e - 0.05, 0.5) for s, e, src, dst in flights if dst != "m")
+    p.update(mouth=0.98 * gape, head_nod=-24 * gape, squash=0.02 * wind - 0.02 * rise - 0.02 * gape, bow=-4 * gape,
+             crouch=6 * wind - 3 * rise + 4 * abs(catch), rock=2.5 * catch)
 
     def hand(key, pose):
         m = Model(pose)
@@ -1864,16 +1958,22 @@ def apple_toss(t):
         if s <= b < e:
             u = (b - s) / (e - s)
             a0 = hand(src, p)
-            a1 = where(p, "jaw", (0, MOUTH_Y + 12, 0.5 * HEAD_FRONT))[0] if dst == "m" else hand(dst, p)
+            if dst == "m":               # in at its mouth: it comes down in front of its face, to the gap between its lips
+                lips = [where(p, part, (0, MOUTH_Y, 0.97 * HEAD_FRONT))[0] for part in ("cap", "jaw")]
+                a1 = 0.5 * (lips[0] + lips[1]) + np.array([0.0, 0.0, APPLE + 6.0])
+            else:
+                a1 = hand(dst, p)
             at = a0 + (a1 - a0) * u
             at[1] += (230.0 if dst == "m" else 200.0) * 4 * u * (1 - u) * (1 - 0.25 * u if dst == "m" else 1.0)
             apple = (at, 300 * u * (1 if dst == "r" else -1) * (1.6 if dst == "m" else 1))
-    if apple is None and b < 6.55:
+    if apple is None and b < flights[-1][0]:
         key = "l"
         for s, e, src, dst in flights:
             if b >= e and dst in "lr":
                 key = dst
         apple = (hand(key, p), 0.0)
+    elif apple is None and b < 6.62:     # caught: it lies on its tongue until its mouth shuts on it
+        apple = (where(p, "jaw", (0, MOUTH_Y + 14, 0.78 * HEAD_FRONT))[0], 0.0)
     if apple is not None and b >= 0.42:
         at, roll = apple
         x, y, _ = seen(at)
@@ -1891,6 +1991,7 @@ def apple_toss(t):
         munch = max(0.0, math.sin(2 * math.pi * 2.2 * (chew - 0.08))) * (0.08 < chew < 0.78)
         gulp = bump(chew, 0.78, 0.3)
         p.update(mouth=0.2 * munch, head_squash=0.07 * kick(chew, 0.0, 9.0) + 0.03 * munch, head_nod=5 * munch + 9 * gulp - 4 * bump(chew, 0.6, 0.25),
+                 crouch=2 * munch,
                  eyes=HAPPY, plump=0.05 * bump(chew, 0.9, 0.3), breath=1.5 * bump(chew, 0.85, 0.35), look=(0.0, 0.0), head_yaw=0.0,
                  head_tilt=3 * math.sin(2 * math.pi * 2.2 * chew) * (chew < 0.78))
         fx = []
@@ -1900,7 +2001,7 @@ def apple_toss(t):
             age = chew / 0.7
             if 0.03 < age < 1:
                 fx.append(("crumb", mx + rnd.uniform(-70, 70) * age ** 0.6, my + rnd.uniform(10, 45) * age - 130 * age * age,
-                           dict(size=rnd.uniform(1.8, 3.2), rot=rnd.uniform(0, 180) + 300 * age, alpha=1 - age ** 3)))
+                           dict(size=rnd.uniform(3.5, 5.5), rot=rnd.uniform(0, 180) + 300 * age, alpha=1 - age ** 3, red=k % 2 == 0)))
         p["fx"] = fx
         if chew > 1.08:
             p["eyes"] = lids(blink(chew, 1.1))
@@ -1908,17 +2009,18 @@ def apple_toss(t):
 
 
 def nod_off(t):
-    """An action, seven seconds. It yawns, its eyelids sink, its head nods lower each time
-    and it goes to sleep where it stands, tipping slowly over with a bubble growing at its
-    mouth. The bubble bursts; it starts awake with a hop, shakes its head, and grins. It
-    starts and ends standing as in the idle clip."""
+    """An action, seven and a half seconds. It yawns, its eyelids sink, its head nods lower
+    each time and it goes to sleep where it stands, tipping slowly over with a bubble
+    growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head,
+    and grins. It starts and ends standing as in the idle clip."""
     wake = 4.75
     p = dict(yaw=FACING)
     corner = (-0.52 * HEAD_RX, MOUTH_Y + 3, 0.6 * HEAD_FRONT)      # the corner of its mouth, where the bubble grows
     if t < 1.6:
         wide = ramp(t, 0.1, 0.65) * (1 - ramp(t, 1.15, 0.45))
         out = hold(t, 0.2, 1.55, 0.5)
-        p.update(mouth=0.92 * wide, head_nod=-12 * wide, squash=-0.03 * wide, arm_l=arm(48 * out, -8 * out, 0, 8 * out), arm_r=arm(56 * out, -8 * out, 0, 5 * out),
+        p.update(mouth=0.92 * wide, head_nod=-12 * wide, squash=-0.03 * wide,
+                 arm_l=arm(48 * out, -8 * out, 0, 8 * out), arm_r=arm(56 * out, -8 * out, 0, 5 * out),
                  eyes=lids(max(ramp(t, 0.15, 0.35) * (1 - ramp(t, 1.3, 0.3)), 0.25 * ramp(t, 1.3, 0.3))))
     elif t < wake:
         # Dropping off: each nod goes lower and its lids come back up less.
@@ -1927,7 +2029,8 @@ def nod_off(t):
         deep, asleep = ramp(u, 0.0, 1.8), ramp(u, 1.7, 0.4)
         breath = (0.5 - 0.5 * math.cos(2 * math.pi * (u - 1.9) / 1.3)) if u > 1.9 else 0.0
         over = ramp(u, 1.9, 1.25) ** 2
-        p.update(eyes=lids(min(1.0, 0.25 + 0.5 * deep + 0.45 * nod * (1 - asleep) + asleep)), head_nod=4 * deep + 15 * nod * deep * (1 - asleep) + 14 * asleep + 2 * breath,
+        p.update(eyes=lids(min(1.0, 0.25 + 0.5 * deep + 0.45 * nod * (1 - asleep) + asleep)),
+                 head_nod=4 * deep + 15 * nod * (0.5 + 0.5 * deep) * (1 - asleep) + 14 * asleep + 2 * breath,
                  head_tilt=6 * asleep + 2 * math.sin(2 * math.pi * u / 2.4) * (1 - asleep),
                  sway=1.6 * math.sin(2 * math.pi * u / 2.6) * (1 - asleep) + 7.0 * over, bow=2 * deep + 3 * asleep, breath=1.4 * breath,
                  mouth=0.12 * asleep + 0.05 * breath, arm_l=arm(-2 * asleep, 5 * asleep), arm_r=arm(-2 * asleep, 5 * asleep),
@@ -1935,23 +2038,30 @@ def nod_off(t):
         if asleep > 0.5:
             _, (x, y, _) = where(p, "jaw", corner)
             size = 4.0 + 13.0 * ramp(u, 2.0, 1.1) * (1 + 0.04 * math.sin(2 * math.pi * 3 * u))
-            p["fx"] = [("bubble", x - 0.5 * size, y + 0.8 * size, dict(size=size))]
+            burst = (t - wake + 0.15) / 0.2                 # it bursts on its sleeping face, just before it starts awake
+            if burst <= 0:
+                p["fx"] = [("bubble", x + BUBBLE_AT[0] * size, y + BUBBLE_AT[1] * size, dict(size=size))]
+            else:
+                p["fx"] = [("pop", x + BUBBLE_AT[0] * size, y + BUBBLE_AT[1] * size, dict(size=size, open_=burst, alpha=1 - burst * burst))]
     else:
         # Pop! Wide awake with a hop, a shake of the head, and a sheepish grin.
         u = t - wake
         hop = math.sin(math.pi * min(1.0, u / 0.38))
-        shake = math.sin(2 * math.pi * 4.6 * (u - 0.78)) * hold(u, 0.74, 1.45, 0.14)
-        grin = hold(u, 1.5, 2.15, 0.22)
+        # It shakes its head: four turns a second, dying away, its shoulders following a
+        # little and late, its ears flung out and trailing behind the turn, eyes screwed shut.
+        fade = ramp(u, 0.75, 0.1) * math.exp(-2.4 * max(0.0, u - 0.75)) * (1 - ramp(u, 1.4, 0.15))
+        shake = math.sin(2 * math.pi * 4.0 * (u - 0.75)) * fade
+        whip = math.cos(2 * math.pi * 4.0 * (u - 0.75)) * fade
+        late = math.sin(2 * math.pi * 4.0 * (u - 0.81)) * fade
+        grin = hold(u, 1.5, 2.65, 0.22)
         startled = u < 0.74
         fling = 1 - ramp(u, 0.22, 0.55)
+        shut = max(blink(u, 1.38), hold(u, 0.76, 1.5, 0.1)) if not startled else 0.0
         p.update(y=44 * hop, squash=-0.05 * hop + 0.09 * kick(u, 0.38, 7.0) * (u >= 0.38), sway=7.0 * (1 - ramp(u, 0.0, 0.18)),
                  arm_l=arm(58 * fling), arm_r=arm(58 * fling), foot_l=(0, 0, 0, -16 * hop, 0), foot_r=(0, 0, 0, -16 * hop, 0),
-                 pupil=0.66 if startled else 1.0, mouth=0.42 * (1 - ramp(u, 0.4, 0.3)) + 0.22 * grin, head_yaw=22 * shake, head_tilt=4 * grin,
-                 head_nod=-5 * hop + 3 * grin, eyes=HAPPY if grin > 0.5 else lids(blink(u, 1.38) if not startled else 0.0))
-        if u < 0.3:
-            _, (x, y, _) = where(dict(yaw=FACING, sway=7.0, head_nod=14, head_tilt=6, bow=5), "jaw", corner)
-            k = u / 0.3
-            p["fx"] = [("pom", x - 9, y + 12, dict(size=9 + 15 * k, alpha=1 - k * k, rot=15.0))]
+                 pupil=0.66 if startled else 1.0, mouth=0.42 * (1 - ramp(u, 0.4, 0.3)) + 0.22 * grin, head_yaw=30 * shake, twist=4 * late, head_tilt=4 * grin,
+                 ears=((7 * abs(whip), 11 * whip), (7 * abs(whip), -11 * whip)), head_nod=-5 * hop + 3 * grin,
+                 eyes=HAPPY if grin > 0.5 else lids(0, 0.5) if grin > 0.15 else lids(shut))
     return p
 
 
@@ -1962,7 +2072,8 @@ def dangle(t):
     s = math.sin(ph)
     return dict(yaw=14.0, pivot=300.0, lean=4.0 * s, squash=-0.05, pupil=0.72, mouth=0.22, head_nod=7.0, head_tilt=-3 * s, look=(0, -3),
                 arm_l=arm(46 + 9 * math.sin(ph + 0.6), 6), arm_r=arm(46 + 9 * math.sin(ph + 2.4), 6),
-                foot_l=(0, -9, 7 * math.sin(2 * ph), -26 + 12 * math.sin(2 * ph), 4), foot_r=(0, -9, -7 * math.sin(2 * ph), -26 - 12 * math.sin(2 * ph), 4))
+                foot_l=(0, -13 + 6 * math.sin(2 * ph), 0, -26 + 16 * math.sin(2 * ph), 4),
+                foot_r=(0, -13 - 6 * math.sin(2 * ph), 0, -26 - 16 * math.sin(2 * ph), 4))
 
 
 def falling(t):
@@ -1985,7 +2096,7 @@ CLIPS = {
     "dance_belly_drum": ("dance_belly_drum.webp", "Belly Drum", belly_drum, 4.0, 20, True, True),
     "dance_metronome": ("dance_metronome.webp", "Metronome", metronome, 4.0, 20, True, True),
     "dance_apple_toss": ("dance_apple_toss.webp", "Apple Toss", apple_toss, 4.0, 20, True, True),
-    "action_nod_off": ("action_nod_off.webp", "Nod Off", nod_off, 7.0, 20, False, True),
+    "action_nod_off": ("action_nod_off.webp", "Nod Off", nod_off, 7.5, 20, False, True),
     "drag": ("drag.webp", None, dangle, 0.8, 20, True, False),
     "fall": ("fall.webp", None, falling, 0.32, 25, True, False),
 }
@@ -1997,7 +2108,7 @@ SHOWCASE = [
     ("Tummy Bop", "dance", 0.1),
     ("Belly Drum", "dance_belly_drum", 1.3),
     ("Metronome", "dance_metronome", 2.2),
-    ("Apple Toss", "dance_apple_toss", 1.6),
+    ("Apple Toss", "dance_apple_toss", 1.8),
     ("Nod Off", "action_nod_off", 4.5),
     ("Napping", "sleep", 1.0),
 ]
@@ -2017,7 +2128,7 @@ def frames_of(key):
         # when the app goes back to that.
         poses[-1] = springs([idle(0.0)] * 3, fps, False)[0]
     if stands:
-        poses = [stand(pose) for pose in poses]
+        poses = [stood(pose) for pose in poses]
     frames = []
     for pose in map(neat, poses):
         if frames and frames[-1][0] == pose:
@@ -2082,7 +2193,7 @@ def showcase(path):
     frames = [im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) for im in frames]
     at = (ANCHOR[0] * k, ANCHOR[1] * k)
     shots = [(label, im, drawn([im])) for (label, _, _), im in zip(SHOWCASE, frames)]
-    widths = [int(max(232, box[2] - box[0] + 40, 2 * abs(at[0] - (box[0] + box[2]) / 2) + 200)) for _, _, box in shots]
+    widths = [int(max(260, box[2] - box[0] + 60, 2 * abs(at[0] - (box[0] + box[2]) / 2) + 240)) for _, _, box in shots]
     page = Image.new("RGBA", (sum(widths), height))
     top, bottom = np.array((27, 29, 58)), np.array((46, 42, 92))
     shade = np.linspace(0.0, 1.0, height)[:, None, None]
@@ -2127,7 +2238,7 @@ def check(built):
     the mate's window reaches at least 0.85 of one to each side of the anchor, 1.81 above
     it and 0.14 below; and while the mate stands, walks, sits or sleeps, Windows cuts the
     window down to a smaller box round it."""
-    if not built:
+    if not built or not ("idle" in built or (PACK / CLIPS["idle"][0]).exists()):
         return
     left, top, right, bottom = built["idle"][0] if "idle" in built else drawn(saved(PACK / CLIPS["idle"][0]))
     tall = bottom - top
@@ -2147,6 +2258,9 @@ def main():
     for name in only:
         if name not in CLIPS:
             sys.exit(f"no clip called {name}; there are: {', '.join(CLIPS)}")
+    for option in args:
+        if option.startswith("--") and option not in ("--sheet", "--turn", "--showcase"):
+            sys.exit(f"no option called {option}; there are --sheet, --turn and --showcase")
     if "--turn" in args:
         return turn_sheet(HERE / "turn.png")
     if "--showcase" in args:
@@ -2154,16 +2268,17 @@ def main():
 
     old = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
     manifest = {"name": "Munchlax", "height": old.get("height", HEIGHT), "facing": "right", "removeBackground": False, "clips": {}}
-    box = drawn([draw(stand(idle(0.0)))])
-    stands = box[3] - box[1]
     sheet_rows, built, unpacked = [], {}, {}
-    for key, (file, name, _, seconds, fps, loop, _) in CLIPS.items():
+    for key, (file, name, *_) in CLIPS.items():
         clip = {"file": file, "anchor": old.get("clips", {}).get(key, {}).get("anchor", [round(v, 1) for v in ANCHOR])}
         if name:
             clip["name"] = name
-        manifest["clips"][key] = clip
         if only and key not in only:
+            # A clip that is not built this time keeps the entry it had, and has none if it never had one.
+            if key in old.get("clips", {}):
+                manifest["clips"][key] = clip
             continue
+        manifest["clips"][key] = clip
         frames = frames_of(key)
         images = draw_all([pose for pose, _ in frames])
         # Keep only the part of the sheet the clip uses: the app unpacks every pixel of
@@ -2182,10 +2297,11 @@ def main():
             # `drawn` does: so that standing still it is HEIGHT tall, the number has to
             # allow for anything in the clip that reaches higher than that.
             high = built[key][0][3] - built[key][0][1]
-            manifest["height"] = int(round(HEIGHT * high / stands))
+            box = drawn([draw(stand(idle(0.0)))])
+            manifest["height"] = int(round(HEIGHT * high / (box[3] - box[1])))
             if abs(high / OUT - IDLE_TALL) > 0.01 * IDLE_TALL:
                 print(f"  the idle clip is {high / OUT:.1f} units tall: set IDLE_TALL to that and build the walk again, or its feet will slip")
-        # Whole 10 ms steps (what most viewers keep), rounded on the running total so a
+        # Whole 10 ms steps, rounded on the running total so a
         # clip stays exactly as long as it should be: on the beat.
         ends = np.round(np.cumsum([ms for _, ms in frames]) / 10) * 10
         durations = [int(max(20, d)) for d in np.diff(np.concatenate([[0], ends]))]

@@ -85,15 +85,16 @@ swing outwards and backwards. The cream spot on its head lies in the saddle betw
 and shows from behind as well.
 
 **Body and hem.** The body is a bell, hidden at the top by the head. Towards its lower edge
-it flares, and the edge is cut into 23 points, which is its hem; underneath, it is hollow.
+it flares, and the edge is cut into 23 points, not all of one length, which is its hem;
+underneath, it is hollow.
 The patch on its belly is a round of cream with a soft edge. When it crouches, or sits, it
 is the lower half of its body that squashes: its hem stays where it is and the rest of it
 comes down.
 
 **Arms and paws.** Each arm is a soft flipper, oval across and wider from front to back
 than it is thick, which hangs from the shoulder a little out and forwards with its outer
-side turned partly to the front. It ends in a paw: four stubby fingers side by side, and a
-thumb that lies along its front edge. An arm turns at the shoulder (out sideways, forwards,
+side turned partly to the front. It ends in a paw: four short flat points side by side,
+which are its fingers, and a thumb, one more such point, that lies along its front edge. An arm turns at the shoulder (out sideways, forwards,
 across its front and about its own length) and bends at the elbow.
 
 **Feet.** Each is the top half of an egg, flat on the floor, with three claws that point
@@ -104,7 +105,7 @@ soles towards us.
 
 **Where we look from.** The four pictures were taken from close to and a little above: rings
 that are level on the model, the line of its mouth and its hem, bow downwards in them, the
-hem a great deal. So the eye here is in the same place, about one and a quarter of its
+hem a great deal. So the eye here is in the same place, nearly one and a half times its
 height in front of it, and what is nearer is seen larger. A more distant eye was tried and
 fitted the pictures worse.
 
@@ -115,7 +116,7 @@ below that line or lift off it. So, after a clip has been worked out, each pose 
 the floor (`stand`): its body rides up or down over its feet by as much as keeps the lowest
 point of its hem on the line, and when its feet are stuck out in front of it, as when it
 sits, the whole of it is lifted until its heels are on the line instead. A hop is on top of
-that.
+that. The flat things a clip has placed on it, a bubble at its mouth, go with it.
 
 **Light.** There are no lines and no hard edge between light and shade. The light comes
 from up and to the right of us and a little in front, and it is fixed to the picture, not
@@ -132,9 +133,9 @@ averaged down, which is where the smooth edges come from.
 
 **What trails after it.** Its ears, its arms and the hem of its fur are weights on springs.
 After a clip has been worked out, the script goes through it and finds how its head, its
-shoulders and its hips are speeding up at each moment: the ears bend back from a turn of
-the head and splay when it lands, the arms float up as it drops and flop when it lands,
-and the hem swings. In a clip that repeats, the springs are run round it three times, so
+shoulders and its hips are speeding up at each moment: the ears trail behind a nod or a
+jerk of the head and splay when it lands, the arms float up as it drops and flop when it
+lands, and the hem swings. In a clip that repeats, the springs are run round it three times, so
 the end meets the beginning.
 
 **Things.** The apple is a solid like the rest of it, lit the same way. The stars, the
@@ -146,15 +147,15 @@ finished frame, in front of it or behind.
 | Clip | When the app shows it |
 | --- | --- |
 | `idle.webp` | Standing, turned a little to one side. It blinks; something catches its eye, and its eyes go there first and its head follows; its tummy rumbles, and it looks down and gives it a pat; it has a great yawn, arms out, smacks its lips and shifts its weight from one foot to the other. The app starts the clip again each time the mate comes back to standing, so the quiet things come first and the yawn is a treat. The app adds the breathing. |
-| `walk.webp` | Wandering: one stride of a waddle, turned to go. Its body rocks over the foot that is down, its head stays more upright than the rest of it, and its arms swing against its feet. A foot on the floor goes back exactly as fast as the app moves the mate forward, so it does not slide: the nearer foot looks larger than the farther one, so it takes shorter strides in the room to cover the same ground in the picture. |
-| `sit.webp` | Sat down, its feet out in front and their soles towards us. It blinks, wiggles its toes, looks about, and gives a contented sigh. |
+| `walk.webp` | Wandering: one stride of a waddle, turned to go. It gives as each foot comes down, its body rocks over the foot that is down, its head stays more upright than the rest of it, and each arm swings against the foot on its own side. A foot on the floor goes back exactly as fast as the app moves the mate forward, so it does not slide: the nearer foot looks larger than the farther one, so it takes shorter strides in the room to cover the same ground in the picture. |
+| `sit.webp` | Sat down, its feet out in front, resting on their heels with their soles towards us. It blinks, wiggles its toes, looks about, and gives a contented sigh. |
 | `sleep.webp` | Asleep sitting up, slumped, its head sunk to one side and its ears gone soft, with a bubble at the corner of its mouth that grows as it breathes out. An ear twitches. The app adds the breathing and the Zs. |
 | `dance.webp` | During all 15 built-in dance moves, which add their own body motion: it dips on each beat and turns its shoulders one way and then the other, arms flapping, beaming on one beat and looking about on the next. Also listed as **Tummy Bop**. |
 | `dance_belly_drum.webp` | **Belly Drum**, eight beats: it drums on its belly, one hand and then the other, the belly wobbling from each smack; the drumming doubles into a roll; then both hands come down at once, it crouches, and jumps for joy in a burst of stars, and lands in a puff of dust. |
-| `dance_metronome.webp` | **Metronome**, eight beats: both arms up, and the whole of it rocks from side to side, tick, tock, a foot coming off the floor each time, while a light gathers at each hand; then it spins right round with a hop and the light goes off in a ring of stars. |
-| `dance_apple_toss.webp` | **Apple Toss**, eight beats: it brings an apple out from behind its back, tosses it from hand to hand over its head, its head and eyes following it all the way, then throws it high, tips its head back with its mouth as wide as it goes, and catches it: a chomp, a munch, crumbs, and a gulp. |
-| `action_nod_off.webp` | **Nod Off**, an action, played once through in seven seconds: it yawns, its eyelids sink, its head nods lower each time, and it is asleep on its feet, tipping slowly over with a bubble growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head, and grins. |
-| `drag.webp` | Being carried: it hangs there, swinging a little, eyes wide and its mouth open, arms out, its feet hanging down below its hem and paddling. |
+| `dance_metronome.webp` | **Metronome**, eight beats: both arms up, and the whole of it rocks from side to side, tick, tock, a foot coming off the floor each time and the hem of its fur trailing behind, while a light gathers at each hand; then it spins right round with a hop and the light goes off in a ring of stars. |
+| `dance_apple_toss.webp` | **Apple Toss**, eight beats: it brings an apple out from behind its back, tosses it from hand to hand over its head, its head and eyes following it all the way, then throws it high, tips its head back with its mouth as wide as it goes, and catches it as it comes down in front of its face: a chomp, a munch, crumbs, and a gulp. |
+| `action_nod_off.webp` | **Nod Off**, an action, played once through in seven and a half seconds: it yawns, its eyelids sink, its head nods lower each time, and it is asleep on its feet, tipping slowly over with a bubble growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head with its eyes screwed shut, and grins. |
+| `drag.webp` | Being carried: it hangs there, swinging a little, eyes wide and its mouth open, arms out, its feet hanging down below its hem and paddling up and down in turn. |
 | `fall.webp` | Dropping through the air: arms flung up and fluttering, mouth wide open, ears streaming back, feet kicking. |
 
 Clip dances get no motion from the app, so the hops, the jump and the spin are drawn in.
@@ -163,14 +164,14 @@ frame is that very pose. At the usual 120 BPM the three dances loop in four seco
 Tummy Bop in one.
 
 The app keeps every frame of a clip it is showing unpacked in memory. `make_frames.py`
-prints the total when it finishes: about 188 MB for every clip but the action at once,
-but standing about, Munchlax holds only its idle clip, 27 MB, and each of the others is
+prints the total when it finishes: about 194 MB for every clip but the action at once,
+but standing about, Munchlax holds only its idle clip, 28 MB, and each of the others is
 read when it is needed and dropped a minute after it was last shown. The action is never
 unpacked at all: the app reads its frames from the file as it shows them. A frame is held
 for as long as nothing has moved, and each clip is cropped to what it uses. The walk and
 falling are drawn at 25 frames a second, the dances, the action and being carried at 20,
 standing and sitting at 12 and the nap at 10. Frames are saved at one pixel to a unit
-(`OUT`), which makes Munchlax about 320 pixels tall in them, twice the size the mate is
+(`OUT`), which makes Munchlax about 300 pixels tall in them, twice the size the mate is
 usually shown. On disk the pack is about 6 MB: the colours are saved a little lossy
 (`QUALITY`, 94 of 100), and how see-through each pixel is, is kept exact.
 
@@ -199,7 +200,7 @@ lists every setting with a note beside it. A pose can set:
   for blinks at the times listed. `look`: where its pupils have gone to, in units right and
   up (about 5 is as far as they go); `pupil`: how large they are
 - `ears`: a pair, each ear swung outwards and backwards, in degrees, added to what the
-  springs give; `still`: 1 stops the springs altogether
+  springs give; `still`, which is not in `BASE`: 1 stops the springs altogether
 - `arm_l`, `arm_r`: each made with `arm(raised, forward, across, bent, rolled)`, in
   degrees: raised out sideways, swung forwards, brought across its front, bent at the
   elbow, and rolled about its own length. `REST` is an arm hanging. `reach(side, point)`
@@ -212,12 +213,16 @@ lists every setting with a note beside it. A pose can set:
   where it is in the room
 - `fx`: flat things painted over it, each `(name, x, y, options)`, with where it is on the
   frame, in units across and up from the anchor. The names are `star`, `glow`, `bubble`,
-  `dust`, `pom` and `crumb`; the options are `size`, `rot` (degrees), `alpha`, and `back`
-  to put it behind Munchlax. `where(pose, part, point)` says where a point of one of its
-  parts is in a pose, in the room and on the frame
+  `pop`, `dust`, `pom` and `crumb`; the options are `size`, `alpha`, `back` to put it
+  behind Munchlax, and `rot` (degrees) for `star`, `pom` and `crumb`. The function
+  `where(pose, part, point)` says where a point of one of its parts is in a pose, in the
+  room and on the frame, before the pose is stood on the floor; what is placed by it is
+  moved with the pose when it is stood
 - `flash`: 0 to 1, how far the whole of it is lit to white
 
-Distances are in units: standing, Munchlax is about 320 tall, and y = 0 is the floor.
+Distances are in units: standing, Munchlax is about 275 tall to the tips of its ears (and
+about 300 on the frame, where flat things are placed, because the eye is close), and y = 0
+is the floor.
 "Left" and "right" are as we see them when it faces us. `CLIPS` lists each clip's file, its
 name in the menu, its length, how many frames a second to sample it at, whether it repeats,
 and whether it stands on the floor (being carried and falling do not). A clip that loops
@@ -227,7 +232,8 @@ under **Actions**.
 
 `HEIGHT` is how tall it stands on screen at 100%, in pixels. `height` in `character.json`
 is worked out from it, and comes out a little larger, because the app makes the whole idle
-clip that tall and in its yawn Munchlax stretches. If the idle clip is changed so that it
+clip that tall, and the clip is at its tallest when Munchlax looks down at its tummy: its
+ears tip towards us and are seen higher. If the idle clip is changed so that it
 comes out taller or shorter, the script says so when it builds and gives the number to set
 `IDLE_TALL` to: the walk's stride is worked out from it, since the app moves a walking
 mate 0.55 of the idle clip's height a second. The script also measures every clip it
