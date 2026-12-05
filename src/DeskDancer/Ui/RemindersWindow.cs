@@ -57,6 +57,8 @@ public sealed class RemindersWindow : Window
     public long? SelectedDay { get; private set; }
     /// <summary>What "Coming up" lists just now.</summary>
     public List<Occurrence> Listed { get; private set; } = [];
+    /// <summary>The heading over that list: "Coming up", or the day that was clicked.</summary>
+    public string ComingHeading => _comingTitle.Text ?? "";
 
     public ToggleSwitch MasterSwitch { get; } = new() { OnContent = null, OffContent = null, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
     public TextBlock MonthLabel { get; } = new() { Foreground = ReminderLook.Ink, FontSize = 16, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -345,7 +347,7 @@ public sealed class RemindersWindow : Window
         // What is coming up, or what is on the day that was clicked.
         if (SelectedDay is { } picked)
         {
-            _comingTitle.Text = $"On {ReminderWords.Day(picked * IcsReader.Day, now)}";
+            _comingTitle.Text = ReminderWords.Day(picked * IcsReader.Day, now);
             Listed = Book.Occurrences(picked * IcsReader.Day, (picked + 1) * IcsReader.Day, MostListed);
         }
         else

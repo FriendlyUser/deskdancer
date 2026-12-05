@@ -1054,6 +1054,10 @@ public static class SmokeTest
                     RemindersFail("the month does not show December 2046 with the holiday on it");
                 window.SelectDay(eve);
                 if (window.Listed is not [{ Title: "Holiday", AllDay: true }] || window.SelectedDay != eve) RemindersFail("clicking a day does not list what is on it");
+                if (!window.ComingHeading.StartsWith("Mon 24 December")) RemindersFail("the heading over a clicked day should be the day alone: " + window.ComingHeading);
+                window.SelectDay(today);
+                if (window.ComingHeading != "Today") RemindersFail("the heading over today should be \"Today\": " + window.ComingHeading);
+                window.SelectDay(eve);
                 // And one from a web address, which calendar apps write as webcal://.
                 keeper.Fetcher = address => Task.FromResult(address == "https://example.com/team.ics" ? ("", calendarText.Replace("Work\\, mostly", "Team")) : ("not_fetched", ""));
                 window.AddressBox.Text = " webcal://example.com/team.ics ";
