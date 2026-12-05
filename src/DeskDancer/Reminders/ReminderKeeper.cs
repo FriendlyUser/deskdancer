@@ -4,8 +4,9 @@ using DeskDancer.Ui;
 namespace DeskDancer.Reminders;
 
 /// <summary>
-/// REMINDERS: when a timer runs out or a date comes up, a mate hops, holds up a note saying
-/// what it is, and waits for an answer.
+/// REMINDERS: when a timer runs out or a date comes up, a mate catches the eye (with a hop,
+/// unless the user chose a dance or an action for it), holds up a note saying what it is, and
+/// waits for an answer.
 /// <para>
 /// What there is to be reminded of is kept in the <see cref="ReminderBook"/>
 /// (<see cref="Book"/>): the user's own timers and dates, and the events of the calendars
@@ -22,6 +23,13 @@ namespace DeskDancer.Reminders;
 /// note whose reminder or calendar is removed or switched off meanwhile is put away.) A link
 /// is only ever opened when the user presses "Open the link", and only a web address (http or
 /// https): a calendar file from elsewhere cannot start a program.
+/// </para>
+/// <para>
+/// Which mate, and what it does: the first mate out, with a hop, unless the user chose
+/// otherwise on the Reminders window (<see cref="ReminderBook.Teller"/> and
+/// <see cref="ReminderBook.Alert"/>; see <see cref="Teller"/>, <see cref="TellerChoices"/> and
+/// <see cref="AlertChoices"/>). The mate does it when the note opens, and again every
+/// <see cref="NudgeSeconds"/> while the note is left unanswered.
 /// </para>
 /// <para>
 /// Calendars from the web are fetched again every <see cref="RefreshSeconds"/>, and a
@@ -42,7 +50,7 @@ public sealed class ReminderKeeper
     public const long RefreshSeconds = 6 * 3600, RetrySeconds = 30 * 60;
     /// <summary>How often the computer's time zone is looked at again, in seconds.</summary>
     public const long ZoneSeconds = 300;
-    /// <summary>How often the mate hops again while its note is left unanswered, in seconds.</summary>
+    /// <summary>How often the mate catches the eye again while its note is left unanswered, in seconds.</summary>
     public const long NudgeSeconds = 180;
 
     readonly App _app;
@@ -53,12 +61,16 @@ public sealed class ReminderKeeper
     /// <summary>The note that is open, or null, and the mate holding it.</summary>
     public ReminderNote? Note { get; private set; }
     public MateWindow? Holder { get; private set; }
+    /// <summary>What the mate holding the note last did to catch the eye: "hop", "dance" or "action"; "" before the first note.</summary>
+    public string LastAlert { get; private set; } = "";
     /// <summary>For the checks: called instead of fetching from the web, with the address; answers with the problem ("" for none) and the text.</summary>
     public Func<string, Task<(string Problem, string Text)>>? Fetcher;
     /// <summary>For the checks: called with the link instead of opening it in the browser.</summary>
     public Action<string>? Opener;
 
     List<Occurrence> _due = [];
+    /// <summary>The character the holder was when its note opened: the note names it.</summary>
+    string _holderIs = "";
     int _seenVersion = -1;
     long _lookAt, _nudgeAt;
     /// <summary>The book goes by the computer's own time zone (not one a test gave it), so a change to it is followed.</summary>
@@ -192,17 +204,18 @@ public sealed class ReminderKeeper
                 CloseNote();
                 _seenVersion = -1;
             }
-            else if (Holder != null && _app.Mates.Contains(Holder))
+            else if (Holder != null && Holder == Teller() && Holder.Character.Id == _holderIs)
             {
                 if (now >= _nudgeAt)
                 {
-                    // Left unanswered (the user may have been away): the mate hops again.
+                    // Left unanswered (the user may have been away): the mate catches the eye again.
                     _nudgeAt = now + NudgeSeconds;
-                    Holder.Brain.Nudge();
+                    LastAlert = Holder.Brain.Alert(Book.Alert);
                 }
                 return;
             }
-            // The mate holding the note was removed: the note comes back with another.
+            // The mate holding the note was removed or became another character, or another
+            // mate was chosen to hold the notes: the note comes back with the one that holds them now.
             else CloseNote();
         }
         if (Book.Version != _seenVersion || now >= _lookAt)
@@ -212,8 +225,66 @@ public sealed class ReminderKeeper
             long next = Book.NextDue(now, LookSeconds);
             _lookAt = next >= 0 ? next : now + LookSeconds;
         }
-        if (_due.Count > 0 && _app.Mates.FirstOrDefault() is { } mate) OpenNote(_due[0], mate, now);
+        if (_due.Count > 0 && Teller() is { } mate) OpenNote(_due[0], mate, now);
     }
+
+    // ---- Which mate, and what it does ----
+
+    static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The mate that holds up the notes: the first one out that is the character the user
+    /// chose (<see cref="ReminderBook.Teller"/>), and the first mate out when none was chosen
+    /// or that character is not out. Null with no mate out.
+    /// </summary>
+    public MateWindow? Teller() =>
+        (Book.Teller == "" ? null : _app.Mates.FirstOrDefault(mate => Same(mate.Character.Id, Book.Teller))) ?? _app.Mates.FirstOrDefault();
+
+    /// <summary>
+    /// The mates to choose from, as the Reminders window lists them: "" for the first mate
+    /// out (what a new book has), then each character that is out, once, by its id and name;
+    /// and the character that was chosen, when it is not out just now.
+    /// </summary>
+    public List<(string Id, string Name)> TellerChoices()
+    {
+        var choices = new List<(string Id, string Name)> { ("", "The first mate out") };
+        foreach (var mate in _app.Mates)
+            if (!choices.Any(choice => Same(choice.Id, mate.Character.Id))) choices.Add((mate.Character.Id, mate.Character.DisplayName));
+        if (!choices.Any(choice => Same(choice.Id, Book.Teller)))
+        {
+            string name = _app.Library.Available.FirstOrDefault(known => Same(known.Id, Book.Teller))?.Name ?? Book.Teller;
+            choices.Add((Book.Teller, $"{name} (not out just now)"));
+        }
+        return choices;
+    }
+
+    /// <summary>
+    /// What the mate can do to catch the eye, as the Reminders window lists it, each with the
+    /// word it is saved as: a hop (what a new book has), a dance picked at random, one of its
+    /// own actions (if it has any), and then each action and each dance of the mate that
+    /// holds the notes, by name. What was chosen is always among them, even when this mate
+    /// cannot do it (it hops instead).
+    /// </summary>
+    public List<(string Key, string Name)> AlertChoices()
+    {
+        var choices = new List<(string Key, string Name)> { (ReminderBook.AlertHop, "A little hop"), (ReminderBook.AlertDance, "A dance, picked at random") };
+        if (Teller() is { } mate)
+        {
+            if (mate.Brain.AllActions().Count > 0) choices.Add((ReminderBook.AlertAction, "One of its own actions"));
+            foreach (var action in mate.Brain.AllActions()) choices.Add((mate.Brain.KeyOf(action), $"Action: {action.Name}"));
+            foreach (var move in mate.Brain.AllMoves()) choices.Add((mate.Brain.KeyOf(move), $"Dance: {move.Name}"));
+        }
+        if (!choices.Any(choice => Same(choice.Key, Book.Alert)))
+            choices.Add((Book.Alert, Book.Alert == ReminderBook.AlertAction ? "One of its own actions (it has none: a hop instead)" : "Another mate's own (a hop instead)"));
+        return choices;
+    }
+
+    /// <summary>
+    /// Has the mate that holds the notes do now what it does to catch the eye, as the
+    /// Reminders window's "Show me" asks. Returns what it did ("hop", "dance" or "action"),
+    /// or "" with no mate out.
+    /// </summary>
+    public string ShowAlert() => Teller() is { } mate ? LastAlert = mate.Brain.Alert(Book.Alert) : "";
 
     // ---- The note ----
 
@@ -222,11 +293,12 @@ public sealed class ReminderKeeper
         CloseNote(tell: false);
         Showing = what;
         Holder = mate;
+        _holderIs = mate.Character.Id;
         Note = new ReminderNote(mate, Answer);
         Note.Fill(what, mate.Character.DisplayName, now, _due.Count - 1, Book.SnoozeMinutes);
         Note.Show();
         _nudgeAt = now + NudgeSeconds;
-        mate.Brain.Nudge();
+        LastAlert = mate.Brain.Alert(Book.Alert);
         // (What it says is the user's own business: only the kind goes in the log.)
         Log.Info($"A reminder is showing ({what.Kind})");
         NoteChanged?.Invoke();

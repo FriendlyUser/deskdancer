@@ -940,6 +940,112 @@ public static class SmokeTest
             new(0.6572, "reminder checks", () =>
                 Note($"reminders: {ReminderChecks.Run(outDir)} checks of calendar files, repeating, time zones, the reminder book and its words passed")),
             // Then the real thing: a timer that is up, and the note the first mate holds up for it.
+            // What a mate does to catch the eye for a reminder (MateBrain.Alert), on brains of
+            // their own and a clock of their own, as the checks of an action are.
+            new(0.6574, "catching the eye", () =>
+            {
+                double now = 0;
+                var clock = new BeatClock { TimeSource = () => now };
+                var conductor = new Conductor(clock);
+                var settings = new Settings { Persist = false, Wander = false, AutoDance = false, AutoActions = false };
+                MateBrain Of(ICharacter character)
+                {
+                    var brain = new MateBrain(clock, conductor, settings, character, new Random(3)) { H = 150, Left = 0, Right = 1600, Top = 0, Floor = 900 };
+                    brain.Place(800, 900);
+                    return brain;
+                }
+                void Run(MateBrain brain, double seconds)
+                {
+                    for (double t = 0; t < seconds; t += 1.0 / 60)
+                    {
+                        now += 1.0 / 60;
+                        brain.Update(1.0 / 60);
+                    }
+                }
+                void Fail(string why) => throw new InvalidOperationException("Catching the eye: " + why);
+
+                // A hop: the mate goes up and comes down, and does nothing else.
+                var b = Of(app.Library.BuiltIn);
+                Run(b, 0.3);
+                double resting = b.Body.Y;
+                if (b.Alert(ReminderBook.AlertHop) != "hop" || b.State != MateState.Idle) Fail("a hop should be a hop, and leave the mate standing");
+                Run(b, 0.19);
+                if (b.Body.Y < resting + 0.05) Fail($"the mate did not hop (it is {b.Body.Y - resting:0.###} of its height up)");
+                Run(b, 1.0);
+                if (b.Alert("") != "hop" || b.State != MateState.Idle) Fail("no choice at all should be a hop");
+                // Asleep or sitting, it gets up for it.
+                b.Sleep();
+                if (b.Alert(ReminderBook.AlertHop) != "hop" || b.State != MateState.Idle) Fail("a mate that is asleep should wake up for a reminder");
+                b.Sit();
+                if (b.Alert(ReminderBook.AlertHop) != "hop" || b.State != MateState.Idle) Fail("a mate that is sitting should stand up for a reminder");
+
+                // A dance, picked at random: one of those switched on, and never one that goes off across the screen.
+                var seen = new HashSet<string>();
+                for (int i = 0; i < 60; i++)
+                {
+                    if (i % 2 == 0) b.Sleep();
+                    if (b.Alert(ReminderBook.AlertDance) != "dance" || !b.IsDancing || b.CurrentMoveName is not { } name) Fail("a dance was chosen, and the mate did not dance");
+                    else seen.Add(name);
+                    Run(b, 0.1);
+                }
+                var onTheSpot = Moves.All.Where(m => !m.Travels).Select(m => m.Name).ToList();
+                if (seen.Count < 4 || seen.Any(name => !onTheSpot.Contains(name))) Fail("a dance picked at random should be one that stays on the spot: " + string.Join(", ", seen));
+                settings.SetMoveEnabled("twirl", false);
+                seen.Clear();
+                for (int i = 0; i < 80; i++)
+                {
+                    b.Alert(ReminderBook.AlertDance);
+                    seen.Add(b.CurrentMoveName ?? "");
+                }
+                if (seen.Contains("Twirl") || seen.Count < 4) Fail("a dance picked at random should not be one that is switched off");
+                // One dance by name is done whether it is switched on or not, and wherever it goes.
+                if (b.Alert("twirl") != "dance" || b.CurrentMoveName != "Twirl" || b.Alert("MOONWALK") != "dance" || b.CurrentMoveName != "Moonwalk")
+                    Fail("a dance chosen by name was not danced: " + b.CurrentMoveName);
+                settings.SetMoveEnabled("twirl", true);
+                // With nothing to dance on the spot, a hop.
+                foreach (var move in Moves.All.Where(m => !m.Travels)) settings.SetMoveEnabled(move.Id, false);
+                b.StopDance();
+                if (b.Alert(ReminderBook.AlertDance) != "hop" || b.IsDancing) Fail("with every dance on the spot switched off, the mate should hop");
+                foreach (var move in Moves.All) settings.SetMoveEnabled(move.Id, true);
+                // What this character cannot do: a hop.
+                if (b.Alert("nobody/dance_of_theirs") != "hop" || b.IsDancing || b.IsActing) Fail("another character's own dance should be a hop");
+                if (app.Library.BuiltIn.ActionClips.Count == 0 && (b.Alert(ReminderBook.AlertAction) != "hop" || b.IsActing)) Fail("a character with no actions should hop");
+                // In the hand or in the air it only hops, and stays there.
+                b.BeginDrag();
+                if (b.Alert(ReminderBook.AlertDance) != "hop" || b.Alert("twirl") != "hop" || b.State != MateState.Drag) Fail("a mate in the hand should only hop");
+                b.EndDrag();
+                b.Place(800, 300);
+                b.Drop();
+                if (b.State != MateState.Fall || b.Alert(ReminderBook.AlertDance) != "hop" || b.Alert(ReminderBook.AlertAction) != "hop" || b.State != MateState.Fall)
+                    Fail("a mate in the air should only hop");
+
+                // A character with dances and actions of its own does those too.
+                string? id = packs.FirstOrDefault(p => app.Library.Load(p).ActionClips.Count > 0);
+                string own = "no installed character has an action, so those were not tried";
+                if (id != null)
+                {
+                    var character = app.Library.Load(id);
+                    var actor = Of(character);
+                    var action = character.ActionClips[0];
+                    if (actor.Alert(ReminderBook.AlertAction) != "action" || !actor.IsActing) Fail($"{character.DisplayName} has actions, and did none");
+                    actor.Sit();
+                    if (actor.Alert(actor.KeyOf(action).ToUpperInvariant()) != "action" || actor.CurrentActionName != action.Name) Fail($"{character.DisplayName}'s {action.Name} was chosen by name, and not done");
+                    var onlooker = Of(app.Library.BuiltIn);
+                    if (onlooker.Alert(actor.KeyOf(action)) != "hop" || onlooker.IsActing) Fail("another character's action should be a hop");
+                    foreach (var one in character.ActionClips) settings.SetMoveEnabled(actor.KeyOf(one), false);
+                    actor.Sit();
+                    if (actor.Alert(ReminderBook.AlertAction) != "hop" || actor.IsActing) Fail("with every action switched off, the mate should hop");
+                    if (actor.Alert(actor.KeyOf(action)) != "action") Fail("an action chosen by name should be done though it is switched off");
+                    foreach (var one in character.ActionClips) settings.SetMoveEnabled(actor.KeyOf(one), true);
+                    own = $"{character.DisplayName} does its {action.Name}";
+                    if (actor.AllMoves().FirstOrDefault(m => m.Clip != null) is { } dance)
+                    {
+                        if (actor.Alert(actor.KeyOf(dance)) != "dance" || actor.CurrentMoveName != dance.Name) Fail($"{character.DisplayName}'s own {dance.Name} was chosen by name, and not danced");
+                        own += $" and its own {dance.Name}";
+                    }
+                }
+                Note($"to catch the eye a mate hops, dances on the spot ({seen.Count} of the dances seen) or does one dance by name; in the hand or in the air it only hops; {own}");
+            }),
             new(0.6576, "a reminder is due", () =>
             {
                 var keeper = app.Reminders ?? throw new InvalidOperationException("Reminders: there is no keeper of them");
@@ -1023,6 +1129,82 @@ public static class SmokeTest
                 if (keeper.Showing != null || keeper.Note != null || keeper.Book.Reminders.Count > 0) RemindersFail("the note of a reminder that was removed stayed up");
                 Note("a timer that is up opens a note above the mate; \"In 10 min\", \"Open the link\", \"Done\" and \"Turn reminders off\" each do what they say");
             }, WaitingFor: () => app.Reminders?.Note is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtNote > 4 ? null : "the reminder's note did not open"),
+            // Which mate holds up the note, and what it does to catch the eye: the user's
+            // choice (the Reminders window's "Who tells you").
+            new(0.6582, "who tells you", () =>
+            {
+                var keeper = app.Reminders!;
+                var book = keeper.Book;
+                var first = First();
+                var other = app.Mates.FirstOrDefault(mate => !Same(mate.Character.Id, first.Character.Id));
+                if (book is not { Teller: "", Alert: ReminderBook.AlertHop } || keeper.Teller() != first)
+                    RemindersFail("to begin with, the first mate out should hold the notes, with a hop");
+                // What there is to choose from: the first mate out and each character that is
+                // out; a hop, a dance, and what that mate has of its own.
+                var ids = new List<string> { "" };
+                foreach (var mate in app.Mates)
+                    if (!ids.Any(id => Same(id, mate.Character.Id))) ids.Add(mate.Character.Id);
+                var who = keeper.TellerChoices();
+                if (!who.Select(choice => choice.Id).SequenceEqual(ids) || who[0].Name != "The first mate out" || who[1].Name != first.Character.DisplayName)
+                    RemindersFail("the mates to choose from should be the first one out, and each character that is out: " + string.Join(", ", who.Select(choice => choice.Name)));
+                List<string> KeysOf(MateWindow mate)
+                {
+                    var keys = new List<string> { ReminderBook.AlertHop, ReminderBook.AlertDance };
+                    if (mate.Brain.AllActions().Count > 0) keys.Add(ReminderBook.AlertAction);
+                    keys.AddRange(mate.Brain.AllActions().Select(mate.Brain.KeyOf));
+                    keys.AddRange(mate.Brain.AllMoves().Select(mate.Brain.KeyOf));
+                    return keys;
+                }
+                var what = keeper.AlertChoices();
+                if (!what.Select(choice => choice.Key).SequenceEqual(KeysOf(first)) || what[0].Name != "A little hop" || what[1].Name != "A dance, picked at random"
+                    || !what.Contains(("twirl", "Dance: Twirl")))
+                    RemindersFail("what a mate can do should be a hop, a dance, and each dance and action it has: " + string.Join(", ", what.Select(choice => choice.Name)));
+
+                // A reminder: the first mate holds it up, with a hop.
+                string timer = book.AddTimer("Who tells", 1, false, book.Now() - 60).Id;
+                long at = book.Now() + 2;
+                keeper.Tick(at);
+                if (keeper.Holder != first || keeper.LastAlert != "hop" || keeper.Note is not { } firstNote || keeper.Showing is not { Title: "Who tells" })
+                    RemindersFail("the first mate out did not hold up the note with a hop");
+                string told = first.Character.DisplayName;
+                if (other != null)
+                {
+                    // Another mate is chosen: the note goes over to it, and what it can do is its own.
+                    book.SetOptions(teller: other.Character.Id.ToUpperInvariant());
+                    book.Save();
+                    keeper.Tick(at);
+                    if (keeper.Teller() != other || keeper.Holder != other || keeper.Note is not { } moved || moved == firstNote || keeper.Showing is not { Title: "Who tells" }
+                        || moved.NameLine.Text != $"{other.Character.DisplayName} reminds you")
+                        RemindersFail("choosing another mate did not give it the note");
+                    if (!keeper.AlertChoices().Select(choice => choice.Key).SequenceEqual(KeysOf(other))) RemindersFail("what the mate that was chosen can do should be listed");
+                    told += $", then {other.Character.DisplayName}";
+                }
+                // A character that is not out: the first mate holds the note meanwhile, and the choice is kept.
+                book.SetOptions(teller: "nobody-by-this-name");
+                book.Save();
+                keeper.Tick(at);
+                if (keeper.Teller() != first || keeper.Holder != first || keeper.TellerChoices()[^1] != ("nobody-by-this-name", "nobody-by-this-name (not out just now)")
+                    || keeper.TellerChoices().Count != ids.Count + 1 || book.Teller != "nobody-by-this-name")
+                    RemindersFail("with the mate that was chosen not out, the first mate should hold the note");
+                // Left unanswered, the mate does it again every few minutes: a dance, once that is chosen.
+                book.SetOptions(teller: "", alert: ReminderBook.AlertDance);
+                book.Save();
+                var held = keeper.Note;
+                keeper.Tick(at + ReminderKeeper.NudgeSeconds - 1);
+                if (keeper.LastAlert != "hop" || keeper.Note != held) RemindersFail("the mate should leave it at that until the note has been up a while");
+                keeper.Tick(at + ReminderKeeper.NudgeSeconds + 1);
+                if (keeper.LastAlert != "dance" || !first.Brain.IsDancing || keeper.Note != held || keeper.Holder != first)
+                    RemindersFail($"left unanswered, the mate did not dance to catch the eye ({keeper.LastAlert}, {first.Brain.State})");
+                // What it cannot do is a hop, and is still listed as what was chosen.
+                book.SetOptions(alert: "nobody/dance_of_theirs");
+                if (keeper.ShowAlert() != "hop" || keeper.AlertChoices()[^1] != ("nobody/dance_of_theirs", "Another mate's own (a hop instead)")) RemindersFail("another mate's own dance should be a hop");
+                first.Brain.StopDance();
+                book.SetOptions(teller: "", alert: "");
+                book.Remove(timer);
+                keeper.Tick();
+                if (keeper.Showing != null || keeper.Note != null || book is not { Teller: "", Alert: ReminderBook.AlertHop }) RemindersFail("the note stayed up, or the choices did not go back");
+                Note($"the note is held by the mate that is chosen ({told}), and by the first mate while that one is not out; unanswered, the mate catches the eye again, with the dance that was chosen");
+            }, WaitingFor: () => app.Mates.Select(NotOnTheFloor).FirstOrDefault(where => where != null) is { } where ? "a mate is not on the floor: " + where : null),
             // The Reminders window, opened as the menu's "Reminders and calendar..." opens it.
             new(0.6584, "reminders window", () =>
             {
@@ -1102,7 +1284,9 @@ public static class SmokeTest
                     || review.At != (today + 1) * IcsReader.Day + 9 * 3600 + 30 * 60 || window.FormDay != today + 1)
                     RemindersFail("the form did not make a date on the day that was clicked: " + window.FormStatus);
                 window.Refresh();
-                if (window.Listed is not [{ Title: "Weekly review", Kind: "date", Repeats: true }]) RemindersFail("the new date is not listed on its day");
+                // (Late in the evening the timer, 45 minutes from now, is on that day too.)
+                if (window.Listed.Where(one => one.Kind != "timer").ToList() is not [{ Title: "Weekly review", Kind: "date", Repeats: true }]
+                    || window.Listed.Count > 2) RemindersFail("the new date is not listed on its day");
 
                 // The options are the book's, and the calendar's weeks start on the day chosen.
                 window.WeekBox.SelectedIndex = 0;
@@ -1120,7 +1304,34 @@ public static class SmokeTest
                 if (window.SelectedDay != null || window.FormDay != today || window.MonthLabel.Text != ReminderWords.Month(window.ShownYear, window.ShownMonth)
                     || IcsReader.DateOfDay(today) is var (year, month, _) && (year != window.ShownYear || month != window.ShownMonth))
                     RemindersFail("\"Today\" did not go back to this month");
-            }),
+
+                // Who tells you: the lists are the keeper's, and what is chosen from them is the book's.
+                var holder = First();
+                if (!window.TellerIds.SequenceEqual(keeper.TellerChoices().Select(choice => choice.Id)) || window.TellerBox.ItemCount != window.TellerIds.Count
+                    || window.TellerBox.SelectedIndex != 0 || window.TellerBox.Items[0] as string != "The first mate out"
+                    || !window.AlertKeys.SequenceEqual(keeper.AlertChoices().Select(choice => choice.Key)) || window.AlertBox.ItemCount != window.AlertKeys.Count
+                    || window.AlertBox.SelectedIndex != 0 || window.AlertBox.Items[0] as string != "A little hop")
+                    RemindersFail("the window should list the mates and what they can do, with the first mate out and a hop chosen");
+                window.TellerBox.SelectedIndex = 1;
+                if (!Same(book.Teller, holder.Character.Id) || keeper.Teller() != holder) RemindersFail("choosing a mate did not change who holds the notes");
+                window.AlertBox.SelectedIndex = window.AlertKeys.IndexOf("twirl");
+                if (book.Alert != "twirl") RemindersFail("choosing what the mate does did not change it");
+                // "Show me": the mate does it there and then, and the window says who did.
+                if (window.ShowAlert() != "dance" || holder.Brain.CurrentMoveName != "Twirl" || window.AlertStatus != $"{holder.Character.DisplayName} shows you.")
+                    RemindersFail($"\"Show me\" did not have the mate do what was chosen: {window.AlertStatus} ({holder.Brain.State})");
+                holder.Brain.StopDance();
+                book.SetOptions(alert: "nobody/dance_of_theirs");
+                window.Refresh();
+                if (window.AlertBox.SelectedIndex != window.AlertKeys.Count - 1 || window.AlertBox.Items[^1] as string != "Another mate's own (a hop instead)"
+                    || window.ShowAlert() != "hop" || !window.AlertStatus.Contains("hops instead"))
+                    RemindersFail("what the mate cannot do should be listed as a hop, and be one: " + window.AlertStatus);
+                window.AlertBox.SelectedIndex = 0;
+                window.TellerBox.SelectedIndex = 0;
+                window.Refresh();
+                if (book is not { Teller: "", Alert: ReminderBook.AlertHop } || window.AlertBox.ItemCount != window.AlertKeys.Count || window.AlertKeys.Contains("nobody/dance_of_theirs"))
+                    RemindersFail("choosing the first mate out and a hop again did not put them back");
+                if (window.AlertStatus != "") RemindersFail("what \"Show me\" said should go when something else is chosen: " + window.AlertStatus);
+            }, WaitingFor: () => NotOnTheFloor(First()) is { } where ? "the first mate is not on the floor: " + where : null),
             // A moment later, once the window has laid itself out: what it is showing.
             new(0.6588, "reminders window shown", () =>
             {
@@ -1155,7 +1366,12 @@ public static class SmokeTest
                 Note($"the Reminders window ({window.Bounds.Width:0}x{window.Bounds.Height:0}) takes calendar files and web addresses, shows the month and what is coming up, and makes timers and dates");
                 keeper.Fetcher = null;
                 keeper.Opener = null;
-                book.SetOptions(lead: 10, allDayAt: 9 * 60, snooze: 10, weekStart: 1);
+                book.SetOptions(lead: 10, allDayAt: 9 * 60, snooze: 10, weekStart: 1, teller: "", alert: "");
+                // (The foot of the page, with "When to say it" and "Who tells you" on it.)
+                window.Refresh();
+                window.GetLogicalDescendants().OfType<ScrollViewer>().First().ScrollToEnd();
+                window.UpdateLayout();
+                window.Snapshot(Path.Combine(outDir, "6-reminders-who-tells-you.png"));
                 window.Close();
             }, WaitingFor: () => app.RemindersWindow is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtReminders > 4 ? null : "the Reminders window did not open"),
             new(0.6592, "reminders closed", () =>

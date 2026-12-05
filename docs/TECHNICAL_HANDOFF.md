@@ -256,10 +256,11 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
 
 - `ReminderKeeper` (one, owned by `App`, made once the mates are spawned) ticks once a second
   on the UI thread. It asks the book what is due only when the book changed or something is
-  due (`Book.Version`, `NextDue`), opens a `ReminderNote` above `App.Mates.First()`, and
-  takes the note's answers (`Answer("open" | "done" | "snooze" | "off")`). It puts a note
-  away when its reminder or calendar was removed or switched off, and moves it to another
-  mate when its own is removed. Calendar files are parsed with `Task.Run`; web calendars are
+  due (`Book.Version`, `NextDue`), opens a `ReminderNote` above the mate that holds the
+  notes (`Teller()`, below), and takes the note's answers
+  (`Answer("open" | "done" | "snooze" | "off")`). It puts a note away when its reminder or
+  calendar was removed or switched off, and moves it to another mate when its own is
+  removed, becomes another character, or is no longer the one chosen. Calendar files are parsed with `Task.Run`; web calendars are
   fetched with one static `HttpClient` (30 s, 20 MB at most) every 6 h, and 30 min after a
   failure. The address is never logged.
 - `ReminderBook` is the model. It is saved as `<ConfigDir>/reminders.json`, with a copy of
@@ -287,8 +288,19 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
 - A link (from a calendar file, or typed by the user) is opened only when the user presses
   **Open the link**, and only if it is `http://` or `https://`. Keep it that way: a calendar
   file comes from someone else.
-- Nothing in `Reminders/` is compiled into Android. `Settings.Reminders` (the one switch) and
-  `MateBrain.Nudge()` (the hop) are, and are plain C#.
+- Which mate, and what it does to catch the eye, are two options of the book: `Teller` (a
+  character id, or `""` for the first mate out) and `Alert` (`"hop"`, `"dance"`, `"action"`,
+  or the key of one dance or action, as `Moves.KeyOf` names it for the settings'
+  `DisabledMoves`). `ReminderKeeper.Teller()` is the first mate out that is that character,
+  or the first mate when it is not out. `MateBrain.Alert(how)` does it, when the note opens
+  and every `NudgeSeconds` after, and answers with what it did; whatever it cannot do is a
+  hop. `TellerChoices()` and `AlertChoices()` are what the reminders window's **Who tells
+  you** card lists, and `ShowAlert()` is its **Show me**. Both options default to what the
+  app did before they existed, and a book saved before then reads as that.
+- Nothing in `Reminders/` is compiled into Android. `Settings.Reminders` (the one switch),
+  `MateBrain.Nudge()` (the hop) and `MateBrain.Alert()` are, and are plain C#: keep
+  `Engine/` free of anything from `Reminders/` (the three words `Alert` goes by are
+  constants of `MateBrain`, which the book repeats).
 
 ## 3. The character format
 
@@ -421,10 +433,14 @@ There are **no unit test projects** and no `dotnet test` step. Testing is end-to
   parties, menus, drag and throw, disabled moves, actions (including Apple Tree with and
   without room), collisions, gatherings, clip loading and releasing, and decoding every clip
   of every pack. On Windows and macOS it also reads screen pixels to check transparency and
-  click-through. For the reminders it runs `Tools/ReminderChecks.cs` (94 checks of the
+  click-through. For the reminders it runs `Tools/ReminderChecks.cs` (99 checks of the
   reader, the book and their words, at fixed times and in zones of its own), lets a timer run
   out and presses each answer on the note, and adds a date and a calendar file through the
-  reminders window. `SettingsWindow.Switches` is flipped by reflection in the Settings step,
+  reminders window. It tries each way a mate catches the eye (`MateBrain.Alert`) on brains of
+  their own, chooses another mate while a note is up, and chooses from the window's **Who
+  tells you** lists and presses **Show me**. (One of its steps makes a timer of 45 minutes
+  and then looks at tomorrow's list: late in the evening that timer is on it too, and the
+  check allows for it.) `SettingsWindow.Switches` is flipped by reflection in the Settings step,
   which also counts that window's drop-down lists: a new switch there needs no test change,
   a new drop-down does.
 - `.github/update-test.sh`: installs a 0.0.1 build, offers the same build as 0.0.2 from a

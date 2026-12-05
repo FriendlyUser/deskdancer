@@ -371,6 +371,52 @@ public sealed class MateBrain
         else if (State == MateState.Sit) SetState(MateState.Idle, RandomIdle(), 0.3);
     }
 
+    /// <summary>Ways to catch the eye (see <see cref="Alert"/>): a hop, a dance picked at random, or one of the character's own actions.</summary>
+    public const string AlertHop = "hop", AlertDance = "dance", AlertAction = "action";
+
+    /// <summary>
+    /// Catches the eye for a reminder the way the user chose: <see cref="AlertHop"/>, the hop
+    /// of <see cref="Nudge"/>; <see cref="AlertDance"/>, one of the dances that are switched
+    /// on, picked at random from those that stay on the spot; <see cref="AlertAction"/>, one
+    /// of the character's actions that are switched on; or one dance or action by its key
+    /// (<see cref="KeyOf(DanceMove)"/>), which was asked for by name and so is done whether it
+    /// is switched on or not. A mate that is asleep or sitting gets up for any of them. A mate
+    /// that cannot do what was chosen (its character has no such dance or action, or it is in
+    /// the hand or in the air) hops instead. Returns what it did: "hop", "dance" or "action".
+    /// (The reminders are the desktop's alone, and this knows nothing of them.)
+    /// </summary>
+    public string Alert(string how)
+    {
+        if (State is not (MateState.Drag or MateState.Fall))
+        {
+            if (how == AlertDance)
+            {
+                var pool = AvailableMoves().Where(m => !m.Travels).ToList();
+                if (pool.Count > 0)
+                {
+                    StartDance([pool[_rng.Next(pool.Count)]]);
+                    return AlertDance;
+                }
+            }
+            else if (how == AlertAction)
+            {
+                if (StartRandomAction()) return AlertAction;
+            }
+            else if (how is not ("" or AlertHop))
+            {
+                if (AllMoves().FirstOrDefault(m => string.Equals(KeyOf(m), how, StringComparison.OrdinalIgnoreCase)) is { } move)
+                {
+                    StartDance([move]);
+                    return AlertDance;
+                }
+                var action = AllActions().FirstOrDefault(a => string.Equals(KeyOf(a), how, StringComparison.OrdinalIgnoreCase));
+                if (action.Id != null && DoAction(action.Id)) return AlertAction;
+            }
+        }
+        Nudge();
+        return AlertHop;
+    }
+
     public void SetHover(bool hover, double lookX = 0, double lookY = 0)
     {
         _hover = hover;

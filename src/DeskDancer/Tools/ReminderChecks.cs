@@ -454,6 +454,16 @@ public static class ReminderChecks
         check(book is { Lead: 30, AllDayAt: 480, SnoozeMinutes: 10, WeekStart: 0 } && book.Due(At(2026, 12, 8, 8, 30)).Count == 1,
             "how long before is the user's choice (and only the choices offered are taken)");
         book.SetOptions(lead: 10, allDayAt: 9 * 60, weekStart: 1);
+        // Which mate holds up the note, and what it does to catch the eye.
+        check(book is { Teller: "", Alert: ReminderBook.AlertHop }, "a new book has the first mate out hold the note, with a hop");
+        book.SetOptions(teller: "kori", alert: "kori/dance_spin");
+        check(book is { Teller: "kori", Alert: "kori/dance_spin", Lead: 10, WeekStart: 1 }, "which mate, and what it does, are the user's choice");
+        book.SetOptions(teller: "two\nlines", alert: new string('x', ReminderBook.MostChoice + 1));
+        book.SetOptions(teller: " padded ", alert: "tab\there");
+        book.SetOptions();
+        check(book is { Teller: "kori", Alert: "kori/dance_spin" }, "(a choice that is no short line of text is not taken, and one left out stays)");
+        book.SetOptions(teller: "", alert: "");
+        check(book is { Teller: "", Alert: ReminderBook.AlertHop }, "and both go back to what they were: no choice of what it does is a hop");
         var holidayDue = book.Due(At(2026, 12, 24, 9));
         check(book.Due(At(2026, 12, 24, 8, 59)).Count == 0 && holidayDue is [{ AllDay: true }] && holidayDue[0].End == At(2026, 12, 27)
               && book.Due(At(2026, 12, 24, 23, 59)).Count == 1 && book.Due(At(2026, 12, 25)).Count == 0, "an all-day event is said at nine on its first day, and only that day");
@@ -496,7 +506,7 @@ public static class ReminderChecks
         string keptTimer = kept.AddTimer("Stretch", 30, true, saturday).Id;
         kept.AddDate("Dentist", At(2027, 1, 14, 15, 30), "none", saturday, "https://example.com/dentist");
         string keptCalendar = kept.AddCalendar(CalendarFile, "work", true, "https://example.com/work.ics", saturday).Id;
-        kept.SetOptions(lead: 15, weekStart: 0);
+        kept.SetOptions(lead: 15, weekStart: 0, teller: "blue", alert: ReminderBook.AlertDance);
         var lunch = kept.Occurrences(At(2026, 12, 8), At(2026, 12, 9)).First(one => one.Title == "Lunch");
         kept.Snooze(lunch, At(2026, 12, 8, 12, 15));
         kept.Done(kept.Occurrences(At(2026, 12, 8), At(2026, 12, 9)).First(one => one.Title == "Every hour"), At(2026, 12, 8, 12, 15));
@@ -505,7 +515,7 @@ public static class ReminderChecks
         var back = ReminderBook.Load(path: file);
         check(back.Reminders.Count == 2 && back.Find(keptTimer) is { Minutes: 30, Again: true, IsTimer: true } && back.Reminders[1] is { Link: "https://example.com/dentist", IsTimer: false }
               && back.Reminders[1].At == At(2027, 1, 14, 15, 30) && back.Calendars is [{ FromWeb: true, Source: "https://example.com/work.ics", Content.Events.Count: 9 }]
-              && back is { Lead: 15, WeekStart: 0 } && back.Snoozed.Count == 1 && back.Snoozed.Values.First().What == lunch && back.Handled.Count == 1
+              && back is { Lead: 15, WeekStart: 0, Teller: "blue", Alert: ReminderBook.AlertDance } && back.Snoozed.Count == 1 && back.Snoozed.Values.First().What == lunch && back.Handled.Count == 1
               && back.ToJson() == kept.ToJson(), "and read back whole");
         string next = back.AddTimer("Another", 5, false, saturday).Id;
         check(next != keptTimer && back.Find(next) is { Title: "Another" } && back.Reminders.Count == 3 && next != keptCalendar.Replace('c', 'r'),
@@ -518,7 +528,7 @@ public static class ReminderChecks
             "a calendar that is removed takes its file, and what was put off or answered for it, with it");
         var junk = ScratchBook();
         junk.Apply((JsonObject)JsonNode.Parse("""
-            {"next_id": "x", "options": {"lead": 7, "snooze": "soon"},
+            {"next_id": "x", "options": {"lead": 7, "snooze": "soon", "teller": 5, "alert": "a\nb"},
              "reminders": [5, {"id": "r1"}, {"id": "r3", "kind": "timer", "title": "ok", "minutes": 5, "due": 9}, {"id": "r3", "kind": "timer", "title": "twin", "minutes": 5, "due": 9},
                            {"id": "r4", "kind": "timer", "title": "x", "minutes": "5", "due": 1}, {"id": "../x", "kind": "timer", "title": "x", "minutes": 5, "due": 1},
                            {"id": "r5", "kind": "song", "title": "x"}, {"id": "r6", "kind": "date", "title": " A\nB ", "at": 5.0, "repeat": "hourly", "link": "file:///x", "on": "no"}],
@@ -527,7 +537,12 @@ public static class ReminderChecks
             """)!);
         check(junk.Reminders is [{ Title: "ok" }, { Id: "r6", Title: "A B", On: true, Link: "", At: 5, Repeat: "none", Made: 5, IsTimer: false }]
               && junk.Calendars is [{ Id: "c7", Name: "", On: true }] && junk.Handled is { Count: 1 } && junk.Handled["c@1"] == 5 && junk.Snoozed.Count == 0 && junk.Lead == 10
+              && junk is { Teller: "", Alert: ReminderBook.AlertHop }
               && junk.AddTimer("new", 1, false, 0).Id == "r8", "a file written by hand is taken as far as it makes sense, and made safe");
+        var older = ScratchBook();
+        older.Apply((JsonObject)JsonNode.Parse("""{"options": {"lead": 15, "all_day": 480, "snooze": 5, "week_start": 0}}""")!);
+        check(older is { Lead: 15, SnoozeMinutes: 5, Teller: "", Alert: ReminderBook.AlertHop },
+            "a book saved before there was a choice of mate has the first mate out hold the note, with a hop, as it did then");
         File.WriteAllText(file, "{ this is not json");
         var complaints = new List<string>();
         var fresh = ReminderBook.Load(path: file, complain: complaints.Add);
