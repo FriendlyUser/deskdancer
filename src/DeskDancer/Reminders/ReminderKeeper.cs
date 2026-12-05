@@ -1,0 +1,447 @@
+using Avalonia.Threading;
+using DeskDancer.Ui;
+
+namespace DeskDancer.Reminders;
+
+/// <summary>
+/// REMINDERS: when a timer runs out or a date comes up, a mate hops, holds up a note saying
+/// what it is, and waits for an answer.
+/// <para>
+/// What there is to be reminded of is kept in the <see cref="ReminderBook"/>
+/// (<see cref="Book"/>): the user's own timers and dates, and the events of the calendars
+/// (.ics files) they added. The keeper looks at it once a second (<see cref="Tick"/>) and
+/// shows what is due, one thing at a time, in a <see cref="ReminderNote"/> above a mate. The
+/// note stays until it is answered (<see cref="Answer"/>): done, again in a few minutes, open
+/// the link, or switch reminders off.
+/// </para>
+/// <para>
+/// When a note opens: only when reminders are switched on (<see cref="Settings.Reminders"/>;
+/// they are switched off from a mate's menu, the Settings window, the Reminders window, or the
+/// note itself); something is due (see <see cref="ReminderBook.Due"/> for what is, and what is
+/// too old); and no other note is open: the next one opens when this one is answered. (A
+/// note whose reminder or calendar is removed or switched off meanwhile is put away.) A link
+/// is only ever opened when the user presses "Open the link", and only a web address (http or
+/// https): a calendar file from elsewhere cannot start a program.
+/// </para>
+/// <para>
+/// Calendars from the web are fetched again every <see cref="RefreshSeconds"/>, and a
+/// calendar file that changed on disk is read again when the program starts.
+/// </para>
+/// </summary>
+public sealed class ReminderKeeper
+{
+    /// <summary>The note opened or closed, or what is waiting changed.</summary>
+    public event Action? NoteChanged;
+
+    /// <summary>
+    /// How often, at the least, the book is asked what is due, in seconds. (It is asked at
+    /// once when the book changes, and at the moment the next thing is known to be due.)
+    /// </summary>
+    public const long LookSeconds = 30;
+    /// <summary>How often a calendar from the web is fetched again, and how long after a fetch that failed it is tried again, in seconds.</summary>
+    public const long RefreshSeconds = 6 * 3600, RetrySeconds = 30 * 60;
+    /// <summary>How often the computer's time zone is looked at again, in seconds.</summary>
+    public const long ZoneSeconds = 300;
+    /// <summary>How often the mate hops again while its note is left unanswered, in seconds.</summary>
+    public const long NudgeSeconds = 180;
+
+    readonly App _app;
+    /// <summary>What there is to be reminded of.</summary>
+    public ReminderBook Book { get; }
+    /// <summary>What the note that is open is about (one of <see cref="ReminderBook.Due"/>); null when none is.</summary>
+    public Occurrence? Showing { get; private set; }
+    /// <summary>The note that is open, or null, and the mate holding it.</summary>
+    public ReminderNote? Note { get; private set; }
+    public MateWindow? Holder { get; private set; }
+    /// <summary>For the checks: called instead of fetching from the web, with the address; answers with the problem ("" for none) and the text.</summary>
+    public Func<string, Task<(string Problem, string Text)>>? Fetcher;
+    /// <summary>For the checks: called with the link instead of opening it in the browser.</summary>
+    public Action<string>? Opener;
+
+    List<Occurrence> _due = [];
+    int _seenVersion = -1;
+    long _lookAt, _nudgeAt;
+    /// <summary>The book goes by the computer's own time zone (not one a test gave it), so a change to it is followed.</summary>
+    readonly bool _followsZone;
+    long _zoneLookAt;
+    bool _wasOn;
+    readonly HashSet<string> _fetching = [];
+    readonly Dictionary<string, long> _tried = [];     // calendar id -> when it was last fetched or tried (UTC)
+    DispatcherTimer? _timer;
+    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = ReminderBook.MostFileBytes };
+
+    /// <summary>
+    /// Opens the saved book, or, for a throwaway run that must not touch it, an empty one
+    /// that is never written. The calendars' files are read in the background: a big one
+    /// takes a moment.
+    /// </summary>
+    public ReminderKeeper(App app, bool persist)
+    {
+        _app = app;
+        Book = persist ? ReminderBook.Load(readCalendars: false) : new ReminderBook { Persist = false };
+        _followsZone = persist;
+        foreach (var calendar in Book.Calendars.ToList()) _ = ReadInBackground(calendar.Id);
+    }
+
+    async Task ReadInBackground(string id)
+    {
+        try
+        {
+            string text = Book.CalendarText(id);
+            var read = await Task.Run(() => IcsReader.Read(text));
+            if (Book.FindCalendar(id) is not { } calendar) return;
+            Book.TakeRead(calendar, read);
+            // A calendar file that changed since it was read (the user saved it again from
+            // their calendar app) is read again.
+            if (!calendar.FromWeb && File.Exists(calendar.Source) && StampOf(calendar.Source) != calendar.Stamp) await ReadAgain(id);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not read a calendar", ex);
+        }
+    }
+
+    static long StampOf(string path) => new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeSeconds();
+
+    /// <summary>Starts looking at the book once a second.</summary>
+    public void Start()
+    {
+        if (_timer != null) return;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _timer.Tick += (_, _) =>
+        {
+            try
+            {
+                Tick();
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Looking at the reminders failed", ex);
+            }
+        };
+        _timer.Start();
+    }
+
+    /// <summary>True while reminders are switched on.</summary>
+    public bool IsOn => _app.Settings.Reminders;
+
+    /// <summary>Switches every reminder on or off, and remembers it.</summary>
+    public void SetOn(bool on)
+    {
+        if (_app.Settings.Reminders == on) return;
+        _app.Settings.Reminders = on;
+        _app.Settings.Save();
+        Tick();
+        _app.SettingsWindow?.Refresh();
+        NoteChanged?.Invoke();
+    }
+
+    /// <summary>How many things are due and not answered yet (the one on the note among them).</summary>
+    public int Waiting => _due.Count;
+
+    /// <summary>
+    /// Looks at what is due at <paramref name="atTime"/> (now, when left out), and shows it.
+    /// Called once a second; the checks call it by hand.
+    /// </summary>
+    public void Tick(long atTime = -1)
+    {
+        if (atTime < 0)
+        {
+            long utc = ReminderBook.UtcNow();
+            if (_followsZone && utc >= _zoneLookAt)
+            {
+                // .NET reads the computer's time zone once and keeps it. A mate can be left on
+                // the desktop for weeks, and the computer taken to another zone meanwhile.
+                _zoneLookAt = utc + ZoneSeconds;
+                try
+                {
+                    TimeZoneInfo.ClearCachedData();
+                    Book.UseZone(TimeZoneInfo.Local);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Could not read the computer's time zone", ex);
+                }
+            }
+            Book.ClockBias = Book.Bias(utc);
+        }
+        long now = atTime >= 0 ? atTime : Book.Now();
+        bool on = IsOn;
+        if (on != _wasOn)
+        {
+            _wasOn = on;
+            if (on)
+            {
+                // (Just started, or switched on again: a new start for the timers that repeat.)
+                Book.Wake(now);
+                _seenVersion = -1;
+            }
+            else
+            {
+                _due = [];
+                CloseNote();
+            }
+        }
+        if (!on) return;
+        FetchWhatIsOld(now - Book.ClockBias);
+        if (Showing != null)
+        {
+            if (!Book.StillWanted(Showing))
+            {
+                // What the note is about was removed or switched off meanwhile: nothing to answer.
+                CloseNote();
+                _seenVersion = -1;
+            }
+            else if (Holder != null && _app.Mates.Contains(Holder))
+            {
+                if (now >= _nudgeAt)
+                {
+                    // Left unanswered (the user may have been away): the mate hops again.
+                    _nudgeAt = now + NudgeSeconds;
+                    Holder.Brain.Nudge();
+                }
+                return;
+            }
+            // The mate holding the note was removed: the note comes back with another.
+            else CloseNote();
+        }
+        if (Book.Version != _seenVersion || now >= _lookAt)
+        {
+            _seenVersion = Book.Version;
+            _due = Book.Due(now);
+            long next = Book.NextDue(now, LookSeconds);
+            _lookAt = next >= 0 ? next : now + LookSeconds;
+        }
+        if (_due.Count > 0 && _app.Mates.FirstOrDefault() is { } mate) OpenNote(_due[0], mate, now);
+    }
+
+    // ---- The note ----
+
+    void OpenNote(Occurrence what, MateWindow mate, long now)
+    {
+        CloseNote(tell: false);
+        Showing = what;
+        Holder = mate;
+        Note = new ReminderNote(mate, Answer);
+        Note.Fill(what, mate.Character.DisplayName, now, _due.Count - 1, Book.SnoozeMinutes);
+        Note.Show();
+        _nudgeAt = now + NudgeSeconds;
+        mate.Brain.Nudge();
+        // (What it says is the user's own business: only the kind goes in the log.)
+        Log.Info($"A reminder is showing ({what.Kind})");
+        NoteChanged?.Invoke();
+    }
+
+    void CloseNote(bool tell = true)
+    {
+        bool wasOpen = Showing != null;
+        Showing = null;
+        Holder = null;
+        var note = Note;
+        Note = null;
+        note?.Close();
+        if (wasOpen && tell) NoteChanged?.Invoke();
+    }
+
+    /// <summary>Closes the note without answering it, as when the program quits.</summary>
+    public void Stop()
+    {
+        _timer?.Stop();
+        _timer = null;
+        CloseNote(tell: false);
+    }
+
+    /// <summary>
+    /// The user's answer to the note that is open: "done", "snooze", "open" (opens the link,
+    /// and is done) or "off" (switches every reminder off; this one comes back when they are
+    /// on again). <paramref name="atTime"/> is now, when left out.
+    /// </summary>
+    public void Answer(string what) => Answer(what, -1);
+
+    public void Answer(string what, long atTime)
+    {
+        if (Showing is not { } about) return;
+        long now = atTime >= 0 ? atTime : Book.Now();
+        CloseNote(tell: false);
+        switch (what)
+        {
+            case "open":
+                OpenLink(about.Link);
+                Book.Done(about, now);
+                break;
+            case "done":
+                Book.Done(about, now);
+                break;
+            case "snooze":
+                Book.Snooze(about, now);
+                break;
+            case "off":
+                SetOn(false);
+                break;
+            default:
+                return;
+        }
+        _due = [];
+        _seenVersion = -1;
+        Log.Info($"A reminder was answered: {what}");
+        NoteChanged?.Invoke();
+        if (what != "off") Tick(atTime);    // (the next one that is waiting, straight away)
+    }
+
+    /// <summary>
+    /// Opens a web address in the browser. Anything that is not one (http or https) is not
+    /// opened. Returns true if it was handed to the system.
+    /// </summary>
+    public bool OpenLink(string link)
+    {
+        string safe = IcsReader.WebLink(link);
+        if (safe == "" || safe != link.Trim() || !Uri.TryCreate(safe, UriKind.Absolute, out var address)
+            || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+            return false;
+        if (Opener != null)
+        {
+            Opener(safe);
+            return true;
+        }
+        return _app.OpenPage(address.AbsoluteUri) == null;
+    }
+
+    // ---- Calendars ----
+
+    /// <summary>
+    /// Adds the calendar file at <paramref name="path"/> to the book. Returns what
+    /// <see cref="ReminderBook.AddCalendar"/> does; the problem can also be "no_file".
+    /// </summary>
+    public (string Problem, string Id, int Events) AddFile(string path, long atTime = -1)
+    {
+        string text;
+        long stamp;
+        try
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists) return ("no_file", "", 0);
+            if (file.Length > ReminderBook.MostFileBytes) return ("too_big", "", 0);
+            text = File.ReadAllText(path);
+            stamp = StampOf(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not read a calendar file", ex);
+            return ("no_file", "", 0);
+        }
+        var result = Book.AddCalendar(text, Path.GetFileNameWithoutExtension(path), false, Path.GetFullPath(path), atTime >= 0 ? atTime : Book.Now());
+        if (result.Problem == "" && Book.FindCalendar(result.Id) is { } calendar)
+        {
+            calendar.Stamp = stamp;
+            Book.Save();
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// A web address a calendar can be fetched from, made from what the user typed
+    /// ("webcal://" is what calendar apps call "https://"), or "" if it is not one.
+    /// </summary>
+    public static string WebAddress(string? typed)
+    {
+        string text = (typed ?? "").Trim();
+        if (text.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) text = "https://" + text[9..];
+        else if (text.StartsWith("webcals://", StringComparison.OrdinalIgnoreCase)) text = "https://" + text[10..];
+        return text != "" && IcsReader.WebLink(text) == text && Uri.TryCreate(text, UriKind.Absolute, out _) ? text : "";
+    }
+
+    /// <summary>
+    /// Fetches the calendar at the web address <paramref name="typed"/> and adds it to the
+    /// book. The problem can also be "bad_address" or "not_fetched".
+    /// </summary>
+    public async Task<(string Problem, string Id, int Events)> AddWeb(string typed, long atTime = -1)
+    {
+        string address = WebAddress(typed);
+        if (address == "") return ("bad_address", "", 0);
+        var (problem, text) = await Fetch(address);
+        if (problem != "") return (problem, "", 0);
+        long now = atTime >= 0 ? atTime : Book.Now();
+        var result = Book.AddCalendar(text, "Web calendar", true, address, now);
+        if (result.Problem == "") _tried[result.Id] = now - Book.ClockBias;
+        return result;
+    }
+
+    /// <summary>
+    /// Reads a calendar again from where it came from: its file, or its web address. The
+    /// problem can also be "no_calendar", "no_file" or "not_fetched".
+    /// </summary>
+    public async Task<(string Problem, string Id, int Events)> ReadAgain(string id, long atTime = -1)
+    {
+        if (Book.FindCalendar(id) is not { } calendar) return ("no_calendar", id, 0);
+        long now = atTime >= 0 ? atTime : Book.Now();
+        if (!calendar.FromWeb)
+        {
+            try
+            {
+                var file = new FileInfo(calendar.Source);
+                if (!file.Exists) return ("no_file", id, calendar.Content.Events.Count);
+                if (file.Length > ReminderBook.MostFileBytes) return ("too_big", id, calendar.Content.Events.Count);
+                long stamp = StampOf(calendar.Source);
+                var result = Book.ReadAgain(id, File.ReadAllText(calendar.Source), now);
+                if (result.Problem == "")
+                {
+                    calendar.Stamp = stamp;
+                    Book.Save();
+                }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not read a calendar file again", ex);
+                return ("no_file", id, calendar.Content.Events.Count);
+            }
+        }
+        if (!_fetching.Add(id)) return ("", id, calendar.Content.Events.Count);    // (it is being fetched already)
+        _tried[id] = now - Book.ClockBias;
+        (string Problem, string Id, int Events) fetched;
+        try
+        {
+            var (problem, text) = await Fetch(calendar.Source);
+            fetched = problem != "" ? (problem, id, 0) : Book.ReadAgain(id, text, now);
+        }
+        finally
+        {
+            _fetching.Remove(id);
+        }
+        if (fetched.Problem != "") Log.Info($"A calendar could not be read again ({fetched.Problem})");
+        return fetched;
+    }
+
+    /// <summary>Fetches the calendars from the web that were last read long enough ago, one at a time.</summary>
+    void FetchWhatIsOld(long utc)
+    {
+        if (_fetching.Count > 0) return;
+        foreach (var calendar in Book.Calendars)
+        {
+            if (!calendar.FromWeb || !calendar.On) continue;
+            if (utc - calendar.Read >= RefreshSeconds && utc - _tried.GetValueOrDefault(calendar.Id, -RefreshSeconds) >= RetrySeconds)
+            {
+                _ = ReadAgain(calendar.Id, utc + Book.ClockBias);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Fetches the text at a web address: the problem is "" or "not_fetched".</summary>
+    async Task<(string Problem, string Text)> Fetch(string address)
+    {
+        if (Fetcher != null) return await Fetcher(address);
+        try
+        {
+            using var response = await Web.GetAsync(address);
+            if (!response.IsSuccessStatusCode) return ("not_fetched", "");
+            return ("", await response.Content.ReadAsStringAsync());
+        }
+        catch (Exception ex)
+        {
+            // (The address can hold a private key, so it is kept out of the log.)
+            Log.Info($"A calendar could not be fetched: {ex.GetType().Name}");
+            return ("not_fetched", "");
+        }
+    }
+}

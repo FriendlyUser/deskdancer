@@ -287,6 +287,19 @@ public sealed class MateWindow : Window
     /// <summary>The rectangle of the window, in pixels, that holds the character and its shadow.</summary>
     public PixelRect? SolidArea => _solidArea;
 
+    /// <summary>Where the mate's body is on the screen, from its head to its feet, in the units screens are measured in.</summary>
+    public PixelRect BodyOnScreen
+    {
+        get
+        {
+            int left = (int)Math.Round(Brain.FootX - Brain.HalfWidth), top = (int)Math.Round(Brain.FootY - Brain.H);
+            return new PixelRect(left, top, Math.Max(1, (int)Math.Round(2 * Brain.HalfWidth)), Math.Max(1, (int)Math.Round(Brain.H)));
+        }
+    }
+
+    /// <summary>The work area of the screen the mate is on, in the same units.</summary>
+    public PixelRect ScreenArea => WorkArea();
+
     /// <summary>
     /// Keeps clicks on the empty part of the stage from being swallowed. Where narrowing the
     /// clickable area would also clip drawing, it is only narrowed while the character is
@@ -449,6 +462,9 @@ public sealed class MateWindow : Window
 
     // ---- Right-click menu ----
 
+    /// <summary>Fills the right-click menu in as it would be if it were opened now, without opening it.</summary>
+    public void RefreshMenu() => RebuildMenu();
+
     static MenuItem Item(string header, Action action)
     {
         var item = new MenuItem { Header = header };
@@ -509,6 +525,15 @@ public sealed class MateWindow : Window
         FillDances();
 
         menu.Items.Clear();
+        // While a mate holds up a reminder, every mate's menu starts with the answers to it.
+        if (_app.Reminders is { Showing: { } due } keeper)
+        {
+            string about = due.Title == "" ? "(no name)" : due.Title.Length > 40 ? due.Title[..40].TrimEnd() + "..." : due.Title;
+            menu.Items.Add(Item($"Done: {about}", () => keeper.Answer("done")));
+            if (due.Link != "") menu.Items.Add(Item("Open the link", () => keeper.Answer("open")));
+            menu.Items.Add(Item($"Remind me again in {keeper.Book.SnoozeMinutes} min", () => keeper.Answer("snooze")));
+            menu.Items.Add(new Separator());
+        }
         menu.Items.Add(Item(Brain.IsDancing ? "Stop dancing" : "Dance!", ToggleDance));
         menu.Items.Add(moveMenu);
         menu.Items.Add(routineMenu);
@@ -556,6 +581,8 @@ public sealed class MateWindow : Window
         // A newer version that has been downloaded goes in by itself when the mates are at rest; this is for now.
         if (_app.Updater is { State: UpdateState.Ready, NewVersion: { } newer })
             menu.Items.Add(Item($"Restart to update to {newer}", _app.RestartToUpdate));
+        menu.Items.Add(Check("Reminders", settings.Reminders, _app.SetReminders));
+        menu.Items.Add(Item("Reminders and calendar...", () => _app.OpenReminders()));
         menu.Items.Add(Item("Settings...", () => _app.OpenSettings(this)));
         menu.Items.Add(Item("Quit", () => _app.Quit()));
     }

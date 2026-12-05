@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
+using DeskDancer.Reminders;
 using DeskDancer.Tools;
 using DeskDancer.Ui;
 using DeskDancer.Updates;
@@ -30,6 +31,13 @@ public sealed class App : Application
     public List<MateWindow> Mates { get; } = [];
     /// <summary>The Settings window while it is open.</summary>
     public SettingsWindow? SettingsWindow { get; private set; }
+    /// <summary>
+    /// The timers, dates and calendars a mate reminds the user of; see
+    /// <see cref="ReminderKeeper"/>. Null until the mates are on the desktop, and in a tool run.
+    /// </summary>
+    public ReminderKeeper? Reminders { get; private set; }
+    /// <summary>The Reminders window, with the calendar, while it is open.</summary>
+    public RemindersWindow? RemindersWindow { get; private set; }
 
     Updater? _updater;
     /// <summary>Keeps the program up to date from its releases; see <see cref="Updates.Updater"/>.</summary>
@@ -95,6 +103,10 @@ public sealed class App : Application
             int index = 0, count = Settings.Mates.Count;
             foreach (var mate in Settings.Mates.ToList())
                 Spawn(mate, count > 1 ? (index++ + 1.0) / (count + 1) : null);
+
+            // A test run starts with no reminders and never writes to the user's own.
+            Reminders = new ReminderKeeper(this, persist: !Options.SmokeTest && !Options.Fresh);
+            Reminders.Start();
 
             if (Options.SmokeTest)
             {
@@ -167,6 +179,38 @@ public sealed class App : Application
     {
         if (Math.Abs(Clock.Bpm - Math.Clamp(Settings.Bpm, 40, 240)) > 0.001) Clock.Bpm = Settings.Bpm;
         foreach (var mate in Mates) mate.Topmost = Settings.AlwaysOnTop;
+        // Reminders switched off put their note away at once; switched on, say what is due.
+        Reminders?.Tick();
+    }
+
+    /// <summary>Switches every reminder on or off, as the mates' menu and the note itself do.</summary>
+    public void SetReminders(bool on)
+    {
+        if (Reminders != null) Reminders.SetOn(on);
+        else
+        {
+            Settings.Reminders = on;
+            Settings.Save();
+        }
+    }
+
+    /// <summary>
+    /// Opens the Reminders window (the calendar, what is coming up, the user's own timers and
+    /// dates, and their calendars), or brings it to the front. Null where there are no reminders.
+    /// </summary>
+    public RemindersWindow? OpenReminders()
+    {
+        if (Reminders == null) return null;
+        if (RemindersWindow is { } open)
+        {
+            open.Activate();
+            return open;
+        }
+        var window = new RemindersWindow(this, Reminders);
+        window.Closed += (_, _) => RemindersWindow = null;
+        RemindersWindow = window;
+        window.Show();
+        return window;
     }
 
     /// <summary>
@@ -324,6 +368,7 @@ public sealed class App : Application
     public void Quit(int exitCode = 0)
     {
         Settings.Save();
+        Reminders?.Stop();
         _desktop?.Shutdown(exitCode);
     }
 }

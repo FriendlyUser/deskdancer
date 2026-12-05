@@ -19,6 +19,8 @@ namespace DeskDancer.Ui;
 /// <item>This mate: which character it is and how big.</item>
 /// <item>What the mates do: wandering, dancing and acting on their own, gravity, sparkles, the tempo.</item>
 /// <item>On the desktop: always on top, click-through.</item>
+/// <item>Reminders and calendar: the switch for every reminder at once, and a button that
+/// opens the Reminders window (see <see cref="RemindersWindow"/>).</item>
 /// <item>Your characters: where they are kept, with buttons to open that folder, copy its
 /// path, choose another one and look for characters again.</item>
 /// <item>Saving: whether changes are saved as they are made, Save now, Reset to defaults,
@@ -116,6 +118,13 @@ public sealed class SettingsWindow : Window
         desktop.Children.Add(Switch("Always on top", nameof(Settings.AlwaysOnTop), () => settings.AlwaysOnTop, on => settings.AlwaysOnTop = on));
         if (ClickThrough.Supported)
             desktop.Children.Add(Switch("Click through empty space", nameof(Settings.ClickThrough), () => settings.ClickThrough, on => settings.ClickThrough = on));
+
+        // Reminders and the calendar.
+        var reminders = Card(left, "Reminders and calendar", out _);
+        reminders.Children.Add(Switch("Reminders", nameof(Settings.Reminders), () => settings.Reminders, on => settings.Reminders = on));
+        reminders.Children.Add(Note("A mate hops and holds up a note when one of your timers or dates is due, or an event of a calendar you added. " +
+                                    "Switched off, nothing is said until you switch it on again."));
+        reminders.Children.Add(Buttons(Press("Reminders and calendar...", () => _app.OpenReminders())));
 
         // Your characters.
         var characters = Card(right, "Your characters", out _);
