@@ -356,8 +356,17 @@ public sealed class MateBrain
     /// <summary>A single click: a happy little hop.</summary>
     public void Poke()
     {
-        _pokeT = 0;
         Emit(Fx.Hearts);
+        Nudge();
+    }
+
+    /// <summary>
+    /// A hop to catch the eye, as when the mate has a reminder to hold up. A mate that is
+    /// asleep wakes up for it, and one that is sitting stands up.
+    /// </summary>
+    public void Nudge()
+    {
+        _pokeT = 0;
         if (State == MateState.Sleep) Wake();
         else if (State == MateState.Sit) SetState(MateState.Idle, RandomIdle(), 0.3);
     }

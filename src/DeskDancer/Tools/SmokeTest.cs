@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -8,6 +9,7 @@ using Avalonia.Threading;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
 using DeskDancer.Platform;
+using DeskDancer.Reminders;
 using DeskDancer.Ui;
 using DeskDancer.Updates;
 
@@ -135,6 +137,16 @@ public static class SmokeTest
 
         // Ticks of the run's timer spent waiting for the Settings window to draw what it was last told.
         int looksAtSettings = 0;
+        // The reminders' steps: the links a reminder asked to have opened, and a few looks for
+        // the note and the window to lay themselves out.
+        int looksAtNote = 0, looksAtReminders = 0;
+        var linksOpened = new List<string>();
+        void RemindersFail(string why) => throw new InvalidOperationException("Reminders: " + why);
+        // Presses a button as a click on it would.
+        void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // True if the day (a day number) has a dot on it in the Reminders window's month.
+        bool HasDot(RemindersWindow window, long day) =>
+            window.DayButtons.FirstOrDefault(button => button.Tag is long shown && shown == day) is { Content: StackPanel { Children: [_, { Opacity: > 0.5 }] } };
         // Where the first mate's floor and its window were before the floor was raised.
         double lowFloor = 0;
         int lowWindow = 0;
@@ -923,6 +935,229 @@ public static class SmokeTest
             }, WaitingFor: () => ++looksAtSettings > 4 ? null : "the Settings window is laying itself out"),
             new(0.657, "settings closed", () => { },
                 WaitingFor: () => app.SettingsWindow == null ? null : "the Settings window did not close"),
+            // Reminders. First everything that needs no window: calendar files (.ics), what
+            // repeats when, time zones, the book and its file, and the words (ReminderChecks).
+            new(0.6572, "reminder checks", () =>
+                Note($"reminders: {ReminderChecks.Run(outDir)} checks of calendar files, repeating, time zones, the reminder book and its words passed")),
+            // Then the real thing: a timer that is up, and the note the first mate holds up for it.
+            new(0.6576, "a reminder is due", () =>
+            {
+                var keeper = app.Reminders ?? throw new InvalidOperationException("Reminders: there is no keeper of them");
+                if (!keeper.IsOn || keeper.Showing != null || keeper.Note != null || keeper.Book.Persist || keeper.Book.Reminders.Count > 0 || keeper.Book.Calendars.Count > 0)
+                    RemindersFail("a test run should start with reminders on, none to say, and a book that is never saved");
+                keeper.Opener = linksOpened.Add;
+                // (A timer of one minute, started a minute ago: up now.)
+                var made = keeper.Book.AddTimer("Smoke reminder", 1, false, keeper.Book.Now() - 60, "https://example.com/smoke");
+                if (made.Problem != "") RemindersFail("a timer could not be made: " + made.Problem);
+                keeper.Tick();
+                if (keeper.Showing is not { Title: "Smoke reminder", Kind: "timer" } || keeper.Note == null || keeper.Holder != First() || keeper.Waiting != 1)
+                    RemindersFail("a timer that is up did not open a note above the first mate");
+            }),
+            new(0.658, "the reminder's note", () =>
+            {
+                var keeper = app.Reminders!;
+                var note = keeper.Note!;
+                var mate = First();
+                // On top, never taking the keyboard, out of the taskbar; and it says what it is about.
+                if (!note.Topmost || note.ShowActivated || note.ShowInTaskbar || note.IsActive) RemindersFail("the note should be on top, and never take the keyboard");
+                if (note.TitleLine.Text != "Smoke reminder" || note.NameLine.Text != $"{mate.Character.DisplayName} reminds you" || note.WhenLine.Text != "Your timer is up"
+                    || !note.OpenButton.IsVisible || note.SnoozeButton.Content as string != "In 10 min" || note.MoreLine.IsVisible)
+                    RemindersFail($"the note does not say what it is about: \"{note.NameLine.Text}\", \"{note.TitleLine.Text}\", \"{note.WhenLine.Text}\"");
+                // Clear of the mate, and whole on the screen the mate is on.
+                var size = note.SizeOnScreen;
+                var at = new PixelRect(note.Position, size);
+                var body = mate.BodyOnScreen;
+                var screen = mate.ScreenArea;
+                Note($"the note is at {note.Position}, {size.Width}x{size.Height}; the mate's body is {body}; the screen's work area is {screen}");
+                if (size.Width < 200 || size.Height < 60) RemindersFail("the note has not been laid out");
+                if (at.Intersects(body)) RemindersFail("the note covers the mate that holds it");
+                if (at.X < screen.X - 2 || at.Y < screen.Y - 2 || at.Right > screen.Right + 2 || at.Bottom > screen.Bottom + 2) RemindersFail("the note is not whole on the screen");
+                note.Snapshot(Path.Combine(outDir, "4-reminder-note.png"));
+                // Every mate's menu starts with the same answers.
+                app.Mates[1].RefreshMenu();
+                var answers = app.Mates[1].ContextMenu!.Items.OfType<MenuItem>().Take(3).Select(item => item.Header as string).ToList();
+                if (!answers.SequenceEqual(["Done: Smoke reminder", "Open the link", "Remind me again in 10 min"]))
+                    RemindersFail("the mates' menu does not start with the answers to the note: " + string.Join(", ", answers));
+                var entries = app.Mates[1].ContextMenu!.Items.OfType<MenuItem>().ToList();
+                if (entries.FirstOrDefault(item => item.Header as string == "Reminders") is not { IsChecked: true } || !entries.Any(item => item.Header as string == "Reminders and calendar..."))
+                    RemindersFail("the mates' menu has no switch for reminders, or no way to the Reminders window");
+
+                // "In 10 min": the note goes away, and the timer counts ten minutes from now.
+                Press(note.SnoozeButton);
+                if (keeper.Showing != null || keeper.Note != null || keeper.Book.Reminders is not [{ Title: "Smoke reminder" } snoozed]
+                    || Math.Abs(snoozed.Due - (ReminderBook.UtcNow() + 600)) > 5 || keeper.Book.Due(keeper.Book.Now()).Count > 0)
+                    RemindersFail("pressing \"In 10 min\" did not put the note away for ten minutes");
+                app.Mates[1].RefreshMenu();
+                if (app.Mates[1].ContextMenu!.Items.OfType<MenuItem>().First().Header as string == "Done: Smoke reminder")
+                    RemindersFail("the mates' menu still offers answers with no note up");
+                // Ten minutes later it is back; "Open the link" opens it, and the reminder is done.
+                keeper.Tick(keeper.Book.Now() + 10 * 60 + 1);
+                if (keeper.Showing is not { Title: "Smoke reminder" } || keeper.Note is not { } again || again == note) RemindersFail("ten minutes later the note did not come back");
+                Press(keeper.Note!.OpenButton);
+                if (keeper.Showing != null || !linksOpened.SequenceEqual(["https://example.com/smoke"]) || keeper.Book.Reminders.Count > 0)
+                    RemindersFail("pressing \"Open the link\" did not open it and finish the reminder");
+                // Nothing but a web address is ever opened.
+                foreach (string unsafeLink in new[] { "file:///etc/passwd", "javascript:alert(1)", "C:\\Windows\\System32\\calc.exe", "https://example.com/a b", "", "example.com" })
+                    if (keeper.OpenLink(unsafeLink)) RemindersFail($"\"{unsafeLink}\" was taken for a link to open");
+                if (linksOpened.Count != 1) RemindersFail("something that is no web address was opened");
+
+                // "Turn reminders off" on the note switches every reminder off at once...
+                keeper.Book.AddTimer("Another", 1, false, keeper.Book.Now() - 60);
+                keeper.Book.AddDate("And one more", keeper.Book.Now() + 1, "none", keeper.Book.Now());
+                keeper.Tick(keeper.Book.Now() + 2);
+                if (keeper.Showing is not { Title: "Another" } || keeper.Note is not { MoreLine.IsVisible: true, OpenButton.IsVisible: false } || keeper.Waiting != 2)
+                    RemindersFail("the next reminder did not open a note of its own, saying one more is waiting");
+                Press(keeper.Note!.OffButton);
+                if (app.Settings.Reminders || keeper.IsOn || keeper.Showing != null || keeper.Note != null) RemindersFail("pressing \"Turn reminders off\" did not switch them off");
+                keeper.Tick(keeper.Book.Now() + 2);
+                if (keeper.Showing != null || keeper.Waiting != 0) RemindersFail("a reminder was said while reminders are off");
+                // ...and switched on again (as the menu does), what was not answered is said, one after the other.
+                app.SetReminders(true);
+                keeper.Tick(keeper.Book.Now() + 2);
+                if (!app.Settings.Reminders || keeper.Showing is not { Title: "Another" }) RemindersFail("switched on again, what was not answered was not said");
+                keeper.Answer("done", keeper.Book.Now() + 2);
+                if (keeper.Showing is not { Title: "And one more", Kind: "date" } || keeper.Book.Reminders.Count != 1) RemindersFail("the one that was waiting did not follow");
+                // A reminder that is removed while its note is up takes the note with it.
+                keeper.Book.Remove(keeper.Showing!.Id);
+                keeper.Tick();
+                if (keeper.Showing != null || keeper.Note != null || keeper.Book.Reminders.Count > 0) RemindersFail("the note of a reminder that was removed stayed up");
+                Note("a timer that is up opens a note above the mate; \"In 10 min\", \"Open the link\", \"Done\" and \"Turn reminders off\" each do what they say");
+            }, WaitingFor: () => app.Reminders?.Note is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtNote > 4 ? null : "the reminder's note did not open"),
+            // The Reminders window, opened as the menu's "Reminders and calendar..." opens it.
+            new(0.6584, "reminders window", () =>
+            {
+                var keeper = app.Reminders!;
+                var book = keeper.Book;
+                var window = app.OpenReminders() ?? throw new InvalidOperationException("Reminders: the window did not open");
+                if (app.OpenReminders() != window) RemindersFail("asking for the window again should bring the same one to the front");
+                long today = IcsReader.DayOf(book.Now());
+
+                // A calendar file is pulled in. (Its events are moved twenty years on, so that
+                // none of them comes due while this runs.)
+                string calendarText = ReminderChecks.CalendarFile.Replace(":2026", ":2046").Replace(":2027", ":2047");
+                string calendarFile = Path.Combine(outDir, "smoke-calendar.ics");
+                File.WriteAllText(calendarFile, calendarText);
+                window.AddFiles([calendarFile]);
+                if (book.Calendars is not [{ Name: "Work, mostly", FromWeb: false, On: true, Content.Events.Count: 9 } fromFile] || fromFile.Source != Path.GetFullPath(calendarFile)
+                    || !window.CalendarStatus.StartsWith("The calendar was read. Events: 9.", StringComparison.Ordinal) || !window.CalendarStatus.Contains("Mars/Olympus"))
+                    RemindersFail("a calendar file was not added: " + window.CalendarStatus);
+                window.AddFiles([Path.Combine(outDir, "no-such-calendar.ics")]);
+                if (book.Calendars.Count != 1 || !window.CalendarStatus.Contains("could not be read")) RemindersFail("a file that is not there should be refused: " + window.CalendarStatus);
+                File.WriteAllText(Path.Combine(outDir, "not-a-calendar.ics"), "Dear diary");
+                window.AddFiles([Path.Combine(outDir, "not-a-calendar.ics")]);
+                if (book.Calendars.Count != 1 || !window.CalendarStatus.Contains("not a calendar file")) RemindersFail("a file that is no calendar should be refused: " + window.CalendarStatus);
+                // Its events are in the calendar: Christmas Eve 2046 has the holiday on it, and so have the two days after.
+                window.ShowMonth(2046, 12);
+                long eve = IcsReader.DayNumber(2046, 12, 24);
+                if (window.MonthLabel.Text != "December 2046" || window.DayButtons.Count != 42 || window.DayButtons.Select(button => button.Tag).OfType<long>().ToList() is not { Count: 42 } shown
+                    || shown[0] != IcsReader.DayNumber(2046, 11, 26) || shown[41] != shown[0] + 41 || !HasDot(window, eve) || !HasDot(window, eve + 2) || HasDot(window, eve + 3))
+                    RemindersFail("the month does not show December 2046 with the holiday on it");
+                window.SelectDay(eve);
+                if (window.Listed is not [{ Title: "Holiday", AllDay: true }] || window.SelectedDay != eve) RemindersFail("clicking a day does not list what is on it");
+                // And one from a web address, which calendar apps write as webcal://.
+                keeper.Fetcher = address => Task.FromResult(address == "https://example.com/team.ics" ? ("", calendarText.Replace("Work\\, mostly", "Team")) : ("not_fetched", ""));
+                window.AddressBox.Text = " webcal://example.com/team.ics ";
+                var fetched = window.AddFromAddress();
+                if (!fetched.IsCompletedSuccessfully || fetched.Result != "" || book.Calendars is not [_, { Name: "Team", FromWeb: true, Source: "https://example.com/team.ics", Content.Events.Count: 9 }]
+                    || window.AddressBox.Text != "")
+                    RemindersFail("a calendar was not added from a web address: " + window.CalendarStatus);
+                window.AddressBox.Text = "https://example.com/gone.ics";
+                if (window.AddFromAddress() is not { IsCompletedSuccessfully: true, Result: "not_fetched" } || book.Calendars.Count != 2) RemindersFail("an address that gives nothing should be refused");
+                window.AddressBox.Text = "my calendar";
+                if (window.AddFromAddress() is not { IsCompletedSuccessfully: true, Result: "bad_address" }) RemindersFail("what is no web address should be refused");
+                window.AddressBox.Text = "";
+                book.SetCalendarOn(book.Calendars[1].Id, false, book.Now());
+                window.Refresh();
+                if (window.Listed.Count != 1) RemindersFail("a calendar that is switched off still shows its events");
+
+                // The form: a timer that goes round, and a date that repeats; and what it refuses.
+                window.TitleBox.Text = "Stretch";
+                window.KindBox.SelectedIndex = 1;
+                window.MinutesBox.Value = 45;
+                if (window.AddFromForm() != "" || book.Reminders is not [{ Title: "Stretch", IsTimer: true, Again: true, Minutes: 45, On: true }] || window.TitleBox.Text != "")
+                    RemindersFail("the form did not make a timer: " + window.FormStatus);
+                if (window.AddFromForm() != "no_title") RemindersFail("a reminder with no name should be refused");
+                window.TitleBox.Text = "Read";
+                window.LinkBox.Text = "not a link";
+                if (window.AddFromForm() != "bad_link") RemindersFail("a link that is no web address should be refused");
+                window.LinkBox.Text = "";
+                window.MinutesBox.Value = null;
+                if (window.AddFromForm() != "bad_minutes" || book.Reminders.Count != 1) RemindersFail("a timer with no minutes should be refused");
+                window.MinutesBox.Value = 25;
+                window.KindBox.SelectedIndex = 2;
+                window.SelectDay(today - 1);
+                window.RepeatBox.SelectedIndex = 0;
+                if (window.AddFromForm() != "in_the_past" || book.Reminders.Count != 1) RemindersFail("a date that has gone by should be refused");
+                window.SelectDay(today + 1);
+                window.TitleBox.Text = "Weekly review";
+                window.HourBox.SelectedIndex = 9;
+                window.MinuteBox.SelectedIndex = 30;
+                window.RepeatBox.SelectedIndex = Array.IndexOf(ReminderBook.Repeats, "weekly");
+                window.LinkBox.Text = "https://example.com/review";
+                if (window.AddFromForm() != "" || book.Reminders is not [_, { Title: "Weekly review", IsTimer: false, Repeat: "weekly", Link: "https://example.com/review" } review]
+                    || review.At != (today + 1) * IcsReader.Day + 9 * 3600 + 30 * 60 || window.FormDay != today + 1)
+                    RemindersFail("the form did not make a date on the day that was clicked: " + window.FormStatus);
+                window.Refresh();
+                if (window.Listed is not [{ Title: "Weekly review", Kind: "date", Repeats: true }]) RemindersFail("the new date is not listed on its day");
+
+                // The options are the book's, and the calendar's weeks start on the day chosen.
+                window.WeekBox.SelectedIndex = 0;
+                window.LeadBox.SelectedIndex = Array.IndexOf(ReminderBook.Leads, 15);
+                window.SnoozeBox.SelectedIndex = Array.IndexOf(ReminderBook.Snoozes, 5);
+                window.AllDayBox.SelectedIndex = 7;
+                if (book is not { WeekStart: 0, Lead: 15, SnoozeMinutes: 5, AllDayAt: 7 * 60 }) RemindersFail("choosing an option did not change it");
+                window.ShowMonth(2027, 2);
+                if (window.MonthLabel.Text != "February 2027" || window.DayButtons[0].Tag is not long first || first != IcsReader.DayNumber(2027, 1, 31) || window.ShownMonth != 2)
+                    RemindersFail("with weeks starting on Sunday, February 2027 should start on Sunday 31 January");
+                window.WeekBox.SelectedIndex = 1;
+                window.Refresh();
+                if (window.DayButtons[0].Tag is not long monday || monday != IcsReader.DayNumber(2027, 2, 1)) RemindersFail("with weeks starting on Monday, February 2027 should start on Monday 1 February");
+                window.ShowToday();
+                if (window.SelectedDay != null || window.FormDay != today || window.MonthLabel.Text != ReminderWords.Month(window.ShownYear, window.ShownMonth)
+                    || IcsReader.DateOfDay(today) is var (year, month, _) && (year != window.ShownYear || month != window.ShownMonth))
+                    RemindersFail("\"Today\" did not go back to this month");
+            }),
+            // A moment later, once the window has laid itself out: what it is showing.
+            new(0.6588, "reminders window shown", () =>
+            {
+                var keeper = app.Reminders!;
+                var book = keeper.Book;
+                var window = app.RemindersWindow!;
+                // (As it stands on the screen, before anything here touches it.)
+                window.Snapshot(Path.Combine(outDir, "5-reminders.png"));
+                window.Refresh();
+                // Coming up: the timer, in 45 minutes, and the weekly date, tomorrow at 09:30 and the
+                // four weeks after it that fall within the thirty days.
+                if (window.Listed.Select(one => one.Title).ToList() is not ["Stretch", "Weekly review", "Weekly review", "Weekly review", "Weekly review", "Weekly review"]
+                    || window.Listed[5].Start - window.Listed[1].Start != 28 * IcsReader.Day || window.ComingList.Children.Count != 6 || window.OwnList.Children.Count != 2
+                    || window.CalendarList.Children.Count != 2 || window.MasterSwitch.IsChecked != true)
+                    RemindersFail("the window does not show what is coming up, the two reminders and the two calendars: " + string.Join(", ", window.Listed.Select(one => one.Title)));
+                long tomorrow = IcsReader.DayOf(book.Now()) + 1;
+                if (!HasDot(window, tomorrow) || !HasDot(window, IcsReader.DayOf(book.WallOf(book.Reminders[0].Due)))) RemindersFail("the days with something on them have no dot");
+                // Its switch is the same switch as the menu's and the Settings window's.
+                window.MasterSwitch.IsChecked = false;
+                if (app.Settings.Reminders || keeper.IsOn) RemindersFail("the window's switch did not switch reminders off");
+                window.MasterSwitch.IsChecked = true;
+                if (!app.Settings.Reminders) RemindersFail("the window's switch did not switch reminders on again");
+                // Each reminder and each calendar has a switch and a Remove button of its own.
+                var rows = window.OwnList.GetLogicalDescendants().OfType<ToggleSwitch>().ToList();
+                if (rows.Count != 2 || rows[0].IsChecked != true) RemindersFail("each reminder should have a switch");
+                rows[0].IsChecked = false;
+                if (book.Reminders[0].On || book.Upcoming(book.Now()).Any(one => one.Title == "Stretch")) RemindersFail("a reminder's switch did not switch it off");
+                foreach (var remove in window.OwnList.GetLogicalDescendants().OfType<Button>().Where(button => button.Content as string == "Remove").ToList()) Press(remove);
+                foreach (var remove in window.CalendarList.GetLogicalDescendants().OfType<Button>().Where(button => button.Content as string == "Remove").ToList()) Press(remove);
+                if (book.Reminders.Count > 0 || book.Calendars.Count > 0 || book.Snoozed.Count > 0 || book.Occurrences(0, IcsReader.At(2100, 1, 1)).Count > 0)
+                    RemindersFail("the Remove buttons did not remove everything");
+                Note($"the Reminders window ({window.Bounds.Width:0}x{window.Bounds.Height:0}) takes calendar files and web addresses, shows the month and what is coming up, and makes timers and dates");
+                keeper.Fetcher = null;
+                keeper.Opener = null;
+                book.SetOptions(lead: 10, allDayAt: 9 * 60, snooze: 10, weekStart: 1);
+                window.Close();
+            }, WaitingFor: () => app.RemindersWindow is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtReminders > 4 ? null : "the Reminders window did not open"),
+            new(0.6592, "reminders closed", () =>
+            {
+                if (app.Reminders is not { Showing: null, Note: null, IsOn: true }) throw new InvalidOperationException("Reminders: something was left showing");
+            }, WaitingFor: () => app.RemindersWindow == null ? null : "the Reminders window did not close"),
             new(0.66, "drag and throw", () =>
             {
                 var b = First().Brain;

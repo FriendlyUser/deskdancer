@@ -251,6 +251,8 @@ The right-click menu has everything else:
 - **Character / Size / Add another mate**: switch character, resize from 50% to 300%,
   or put several mates on screen at once. With more than one, they bump into each other
   and meet up to dance: see [More than one mate](#more-than-one-mate) below.
+- **Reminders** and **Reminders and calendar...**: have a mate remind you of things. See
+  [Reminders and a calendar](#reminders-and-a-calendar) below.
 - **Always on top**, **Click through empty space**, **Settings...**, **Quit**.
 
 ### Settings
@@ -263,6 +265,7 @@ change, on one page. Every change takes effect straight away.
 | **This mate** | The character and the size of the mate whose menu you opened it from. |
 | **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, and the tempo. |
 | **On the desktop** | Always on top, and click through empty space. |
+| **Reminders and calendar** | The **Reminders** switch, and a button that opens the [reminders window](#reminders-and-a-calendar). |
 | **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; switched off, changes last until you quit unless you press **Save now**), **Reset to defaults** (the tempo, the switches and the moves; your mates and characters are kept), and where the settings file is, with **Open folder**. |
 | **Updates** | Which version this is, **Update automatically** (on to begin with), **Check now**, **Restart to update** once a newer version has been downloaded, and **Downloads page**. See [Updates](#updates). |
@@ -307,6 +310,97 @@ Two things to know:
   may show an app it has just downloaded a read-only copy of itself. A Linux AppImage
   should be kept in a folder of yours; in a folder only an administrator can write to, it
   asks for the password every time it updates.
+
+### Reminders and a calendar
+
+A mate can remind you of things. When something is due, it hops and holds up a note beside
+it that says what, and when. The note has up to four buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Open the link** | Opens the reminder's web link in your browser and counts it as done. Only there for a reminder or an event that has a link. |
+| **Done** | Puts the note away. |
+| **In 10 min** | Puts the note away and brings it back in ten minutes (or as long as you chose). |
+| **Turn reminders off** | Switches every reminder off. The one on the note is kept, and comes back when you switch them on again. |
+
+The note stays until you answer it, and the mate hops again every three minutes while it
+waits. While a note is up, the mate's right-click menu starts with the same answers. If
+several things are due at once, they come one after the other, and the note says how many
+are waiting.
+
+**Reminders and calendar...** in the right-click menu, or on the Settings window, opens the
+window where all of this is set up:
+
+| Card | What is on it |
+| --- | --- |
+| **Reminders** | The switch for all of it. |
+| **Calendar** | A month, with a dot on each day that has something on it. Click a day to see what is on it, and to put a new date on it. |
+| **Coming up** | What is due in the next 30 days, soonest first; or what is on the day you clicked. |
+| **Your reminders** | The ones you made, each with a switch and **Remove**, and the form for a new one. |
+| **Calendars** | The calendar files you added, each with a switch, **Read again** and **Remove**. |
+| **When to say it** | How long before a calendar event the mate says it (10 minutes, to begin with), at what time of day it says an all-day event (09:00), how long **Remind me again** waits, and the day weeks start on. |
+
+A reminder of your own is one of three kinds:
+
+- **Once, in so many minutes**: a timer, from 1 minute to a week. It is gone once answered.
+- **Again and again, every so many minutes**: a timer that starts over each time it is
+  answered, for a glass of water or a stretch. If its time went by while DeskDancer was
+  closed, or while reminders were switched off, it starts over from then instead of going
+  off at once.
+- **On a day, at a time**: once, or every day, every weekday, every week, month or year.
+  One that comes around on the 31st skips the months that have no 31st.
+
+Any of them can have a web link, which is what **Open the link** opens. To change a
+reminder, remove it and make it again.
+
+**Calendars.** **Add a calendar file...** takes an `.ics` file, which every calendar app
+can save or export. **Add from this address** takes the web address a calendar gives for
+subscribing to it (Google Calendar calls it the "secret address in iCal format"; `webcal://`
+addresses work too). A calendar added from an address is fetched again every six hours, and
+whenever you press **Read again**. A file you save again in the same place is read again the
+next time DeskDancer starts, or when you press **Read again**. A calendar's events show in the month and under **Coming up**, and
+the mate says each one before it starts. DeskDancer only reads a calendar: it never changes
+one, and it sends nothing anywhere but the request for that address.
+
+Events that repeat are followed (every day, week, month or year, on given weekdays, "the
+last Friday of the month", with their exceptions and moved dates), and so are time zones:
+an event at 09:30 in New York is shown at the time your own clock will show then. An event
+that was cancelled is left out. A reminder set inside the calendar file itself (an alarm) is
+not used: the time on the **When to say it** card goes for every event. A repeat DeskDancer
+does not know (every so many hours, say) is shown on its first day only, and the calendar's
+line on the **Calendars** card says how many of those there were.
+
+**When a note opens.** Only while reminders are switched on, and only while a mate is on
+the screen: a note is always held up by a mate. Nothing from before a calendar was added,
+or a reminder made, is ever said. Of what came due while DeskDancer was closed, a timer
+that runs once and a date that happens once are said when it starts, however late. A date
+that repeats is said for an hour after its time, and a calendar event for an hour after it
+starts or for as long as it goes on (an all-day one, through its first day); after that
+they are let go. A note about a reminder or a calendar you remove or switch off meanwhile
+is put away. Nothing is opened in your browser unless you press **Open the link**, and only
+web addresses (`https://` and `http://`) can be opened that way.
+
+**Switching it off.** Any of these does it, and each takes effect straight away: **Turn
+reminders off** on a note, **Reminders** in a mate's right-click menu, the **Reminders**
+switch on the Settings window, or the one at the top of the reminders window. Switched off,
+nothing is said and no calendar is fetched. Everything is kept, and switching reminders on
+again is like starting DeskDancer: see above for what is still said then. A single reminder
+or calendar can be switched off by itself, with the switch on its line.
+
+Your reminders and calendars are kept in `reminders.json`, with a copy of each calendar
+file in a `calendars` folder, next to `settings.json` (the **Saving** card on the Settings
+window opens that folder). The web address of a calendar is kept there as it is, and such
+an address is all anyone needs to read that calendar, so treat the file as private.
+**Reset to defaults** switches reminders back on and leaves what you made alone. The
+Android app has no reminders.
+
+The month on the **Calendar** card is laid out the way
+[calendar-library](https://github.com/peterhoglund/calendar-library) by Peter Höglund (MIT
+licence) lays its months out: six weeks of seven days, starting on the day you chose, with
+the last days of the month before and the first of the month after filling the corners.
+That library is written for Godot and is what DeskDancer's sister app,
+[DeskPet](https://github.com/FriendlyUser/deskpet_godot), uses; here the same grid is
+written in C#.
 
 ### The floor
 
@@ -550,10 +644,16 @@ src/DeskDancer/
     MateBrain.cs    Idle / walk / sit / sleep / dance / drag / fall state machine
     Conductor.cs    Beat clock and the shared session behind the dance party
   Characters/   Remix (drawn in code) and the loader for image packs
-  Ui/           The transparent window, its menu and the renderer, and the Settings window
+  Ui/           The transparent window, its menu and the renderer, the Settings window, the
+                reminders window and the note a mate holds up
   Platform/     Click-through for Windows, X11 and macOS; the units each system measures
                 the screen in; getting freed memory back on Linux
   Updates/      Keeping the program up to date from its GitHub releases, with Velopack
+  Reminders/    Reminders and calendars. No UI code in here either.
+    IcsReader.cs       Reads calendar files (.ics): events, repeats, time zones
+    ReminderBook.cs    The reminders and calendars, what is due, and saving them
+    ReminderKeeper.cs  Watches the clock, has a mate hold up the note, fetches web calendars
+    ReminderWords.cs   Times, days and problems in words
   Tools/        Smoke test, contact sheets and the example pack exporter
 src/DeskDancer.Android/
                 The Android app: the same engine, characters and renderer, compiled in
@@ -584,7 +684,13 @@ and without, and checks that the mate goes where the action says, the right way 
 and has a mate do it on the screen. It has mates step apart, throws one at another, pushes
 and bats one with another, and has two meet and dance in step. It checks that a pack holds only
 the animations its mates have shown, that they come back after being taken away, and
-that every animation of every pack can be read. On Windows and macOS it also reads
+that every animation of every pack can be read. For the reminders it runs some ninety
+checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats and time
+zones, the hours a clock skips or shows twice, what is due and when, saving and reading
+back. Then it lets a timer run out in the app, and checks that a mate holds up the note,
+that the note is on the screen beside the mate, and that each of its answers does what it
+says; and it opens the reminders window, adds a date and a calendar file through it, and
+checks they are listed on their days. On Windows and macOS it also reads
 pixels back off the screen to confirm that the window is see-through and the character
 is visible, checks that clicks pass through the empty part of the window, and saves
 pictures of the desktop as artifacts. On macOS, where what a click lands on depends on

@@ -96,6 +96,15 @@ public sealed class Settings
     public bool AutoUpdate { get; set; } = true;
 
     /// <summary>
+    /// Reminders: a mate hops and holds up a note when one of the user's timers or dates is
+    /// due, or an event of a calendar they added. Switched off (from a mate's menu, the
+    /// Settings window, the Reminders window or the note itself), nothing is said until it is
+    /// switched on again. What there is to be reminded of is kept beside the settings, in
+    /// reminders.json.
+    /// </summary>
+    public bool Reminders { get; set; } = true;
+
+    /// <summary>
     /// A folder of the user's own choosing for their characters, picked on the Settings
     /// window. It is looked in before the usual one, which is still looked in after it, as
     /// are the characters that come with the program. Null for none.
@@ -163,6 +172,7 @@ public sealed class Settings
         AlwaysOnTop = fresh.AlwaysOnTop;
         ClickThrough = fresh.ClickThrough;
         AutoUpdate = fresh.AutoUpdate;
+        Reminders = fresh.Reminders;
         AutoSave = fresh.AutoSave;
         DisabledMoves = [];
     }
