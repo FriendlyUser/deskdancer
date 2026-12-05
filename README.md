@@ -314,7 +314,8 @@ Two things to know:
 ### Reminders and a calendar
 
 A mate can remind you of things. When something is due, it hops and holds up a note beside
-it that says what, and when. The note has up to four buttons:
+it that says what, and when. (Which mate, and whether it hops, dances or does one of its
+actions, is yours to choose: see **Who tells you** below.) The note has up to four buttons:
 
 | Button | What it does |
 | --- | --- |
@@ -323,8 +324,8 @@ it that says what, and when. The note has up to four buttons:
 | **In 10 min** | Puts the note away and brings it back in ten minutes (or as long as you chose). |
 | **Turn reminders off** | Switches every reminder off. The one on the note is kept, and comes back when you switch them on again. |
 
-The note stays until you answer it, and the mate hops again every three minutes while it
-waits. While a note is up, the mate's right-click menu starts with the same answers. If
+The note stays until you answer it, and the mate hops (or does what you chose) again every
+three minutes while it waits. While a note is up, the mate's right-click menu starts with the same answers. If
 several things are due at once, they come one after the other, and the note says how many
 are waiting.
 
@@ -339,6 +340,24 @@ window where all of this is set up:
 | **Your reminders** | The ones you made, each with a switch and **Remove**, and the form for a new one. |
 | **Calendars** | The calendar files you added, each with a switch, **Read again** and **Remove**. |
 | **When to say it** | How long before a calendar event the mate says it (10 minutes, to begin with), at what time of day it says an all-day event (09:00), how long **Remind me again** waits, and the day weeks start on. |
+| **Who tells you** | Which mate holds up the note, and what it does to catch your eye, with **Show me** to see it done. |
+
+**Who tells you.** To begin with, the first mate out holds up the note, with a little hop.
+Both can be changed:
+
+- **Which mate**: **The first mate out**, or one of the characters that are out. The mate
+  you choose holds up every note. While it is not out (you removed it, or made it another
+  character), the first mate holds the note instead, and your choice is kept for when it
+  comes back. Change it while a note is up, and the note goes over to the mate you chose.
+- **What it does**: **A little hop**; **A dance, picked at random** from the dances that
+  are switched on and stay on the spot; **One of its own actions**, for a character that
+  has any; or one dance or action by name, from the ones that mate has. A dance or an
+  action you choose by name is done even if it is switched off in the menu.
+
+**Show me** has the mate do it there and then. A mate that is asleep or sitting gets up for
+a reminder whatever you chose. A mate that cannot do what you chose hops instead: that is
+so for a mate in your hand or in the air, for a dance or an action that belongs to another
+character, and for a dance picked at random when every dance on the spot is switched off.
 
 A reminder of your own is one of three kinds:
 
@@ -391,8 +410,8 @@ Your reminders and calendars are kept in `reminders.json`, with a copy of each c
 file in a `calendars` folder, next to `settings.json` (the **Saving** card on the Settings
 window opens that folder). The web address of a calendar is kept there as it is, and such
 an address is all anyone needs to read that calendar, so treat the file as private.
-**Reset to defaults** switches reminders back on and leaves what you made alone. The
-Android app has no reminders.
+**Reset to defaults** switches reminders back on. It leaves alone what you made, and your
+choice of mate and of what it does. The Android app has no reminders.
 
 The month on the **Calendar** card is laid out the way
 [calendar-library](https://github.com/peterhoglund/calendar-library) by Peter Höglund (MIT
@@ -684,13 +703,16 @@ and without, and checks that the mate goes where the action says, the right way 
 and has a mate do it on the screen. It has mates step apart, throws one at another, pushes
 and bats one with another, and has two meet and dance in step. It checks that a pack holds only
 the animations its mates have shown, that they come back after being taken away, and
-that every animation of every pack can be read. For the reminders it runs some ninety
+that every animation of every pack can be read. For the reminders it runs about a hundred
 checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats and time
 zones, the hours a clock skips or shows twice, what is due and when, saving and reading
 back. Then it lets a timer run out in the app, and checks that a mate holds up the note,
 that the note is on the screen beside the mate, and that each of its answers does what it
 says; and it opens the reminders window, adds a date and a calendar file through it, and
-checks they are listed on their days. On Windows and macOS it also reads
+checks they are listed on their days. It has a mate catch the eye each way there is (a hop,
+a dance, an action, one by name, and what it does in the hand or in the air), chooses
+another mate while a note is up and checks the note goes over to it, and chooses from the
+window's two lists and presses **Show me**. On Windows and macOS it also reads
 pixels back off the screen to confirm that the window is see-through and the character
 is visible, checks that clicks pass through the empty part of the window, and saves
 pictures of the desktop as artifacts. On macOS, where what a click lands on depends on

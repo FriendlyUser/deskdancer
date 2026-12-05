@@ -137,6 +137,23 @@ public sealed class ReminderBook
     /// <summary>The first day of the week in the calendar, 0 Sunday to 6 Saturday.</summary>
     public int WeekStart { get; private set; } = 1;
 
+    /// <summary>What a mate does to catch the eye: a hop, a dance picked at random, or one of its own actions.</summary>
+    public const string AlertHop = Engine.MateBrain.AlertHop, AlertDance = Engine.MateBrain.AlertDance, AlertAction = Engine.MateBrain.AlertAction;
+    /// <summary>The longest a choice of mate or of what it does is, in characters.</summary>
+    public const int MostChoice = 200;
+    /// <summary>
+    /// Which mate holds up the note: the id of its character, or "" for the first mate out.
+    /// (While that character is not out, the first mate holds it.)
+    /// </summary>
+    public string Teller { get; private set; } = "";
+    /// <summary>
+    /// What the mate does to catch the eye when it holds up a note: <see cref="AlertHop"/>,
+    /// <see cref="AlertDance"/>, <see cref="AlertAction"/>, or one dance or action by the name
+    /// the settings know it by (see <see cref="Engine.Moves.KeyOf(Engine.DanceMove, string)"/>).
+    /// A mate that cannot do it hops instead.
+    /// </summary>
+    public string Alert { get; private set; } = AlertHop;
+
     /// <summary>What was answered with "done": the key of each -> when it was due.</summary>
     public Dictionary<string, long> Handled = [];
     /// <summary>What was put off with "remind me again": key -> until when (in UTC), and the thing itself.</summary>
@@ -280,7 +297,8 @@ public sealed class ReminderBook
             SetOptions(IsNumber(options["lead"], out long lead) ? (int)Math.Clamp(lead, -1, 100000) : null,
                 IsNumber(options["all_day"], out long allDay) ? (int)Math.Clamp(allDay, -1, 100000) : null,
                 IsNumber(options["snooze"], out long snooze) ? (int)Math.Clamp(snooze, -1, 100000) : null,
-                IsNumber(options["week_start"], out long weekStart) ? (int)Math.Clamp(weekStart, -1, 100000) : null);
+                IsNumber(options["week_start"], out long weekStart) ? (int)Math.Clamp(weekStart, -1, 100000) : null,
+                Text(options["teller"]), Text(options["alert"]));
         if (data["reminders"] is JsonArray reminders)
             foreach (var entry in reminders)
                 if (Checked(entry) is { } one && Reminders.Count < MostReminders && Find(one.Id) == null) Reminders.Add(one);
@@ -366,6 +384,8 @@ public sealed class ReminderBook
             json.WriteNumber("all_day", AllDayAt);
             json.WriteNumber("snooze", SnoozeMinutes);
             json.WriteNumber("week_start", WeekStart);
+            json.WriteString("teller", Teller);
+            json.WriteString("alert", Alert);
             json.WriteEndObject();
             json.WriteStartArray("reminders");
             foreach (var reminder in Reminders)
@@ -486,13 +506,18 @@ public sealed class ReminderBook
     /// Changes the options given; anything left out, or that is not one of the choices, stays
     /// as it is. Call <see cref="Save"/> afterwards.
     /// </summary>
-    public void SetOptions(int? lead = null, int? allDayAt = null, int? snooze = null, int? weekStart = null)
+    public void SetOptions(int? lead = null, int? allDayAt = null, int? snooze = null, int? weekStart = null, string? teller = null, string? alert = null)
     {
         if (lead is { } l && Leads.Contains(l)) Lead = l;
         if (snooze is { } s && Snoozes.Contains(s)) SnoozeMinutes = s;
         if (allDayAt is >= 0 and < 24 * 60) AllDayAt = allDayAt.Value;
         if (weekStart is >= 0 and <= 6) WeekStart = weekStart.Value;
+        if (teller != null && IsChoice(teller)) Teller = teller;
+        if (alert != null && IsChoice(alert)) Alert = alert == "" ? AlertHop : alert;
     }
+
+    /// <summary>True for what can be kept as a choice of mate or of what it does: one short line (or nothing at all).</summary>
+    static bool IsChoice(string choice) => choice.Length <= MostChoice && choice == Line(choice, MostChoice) && !choice.Any(char.IsControl);
 
     // ---- The user's own reminders ----
 

@@ -26,6 +26,8 @@ namespace DeskDancer.Ui;
 /// switch, "Read again" and Remove.</item>
 /// <item>When to say it: how long before a calendar event, when on the day for an all-day
 /// event, how long "remind me again" waits, and the day weeks start on.</item>
+/// <item>Who tells you: which mate holds up the note, and what it does to catch the eye (a
+/// hop, a dance, or one of its own actions), with "Show me" to see it done.</item>
 /// </list>
 /// Everything takes effect straight away, and is kept in the <see cref="ReminderBook"/>.
 /// </summary>
@@ -41,7 +43,7 @@ public sealed class RemindersWindow : Window
     readonly App _app;
     readonly ReminderKeeper _keeper;
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
-    readonly TextBlock _comingTitle, _dayNote, _formStatus, _calendarStatus;
+    readonly TextBlock _comingTitle, _dayNote, _formStatus, _calendarStatus, _alertStatus;
     readonly Button _everything, _addFromAddress;
     readonly DockPanel _minutesRow, _dayRow, _timeRow, _repeatRow;
     readonly UniformGrid _dayNames = new() { Columns = 7 };
@@ -79,6 +81,12 @@ public sealed class RemindersWindow : Window
     public ComboBox AllDayBox { get; } = Choice();
     public ComboBox SnoozeBox { get; } = Choice();
     public ComboBox WeekBox { get; } = Choice();
+    /// <summary>Which mate holds up the note, and what it does to catch the eye.</summary>
+    public ComboBox TellerBox { get; } = Choice(230);
+    public ComboBox AlertBox { get; } = Choice(230);
+    /// <summary>What those two list, in the order they list it: the mates by the id of their character ("" for the first mate out), and what a mate does by the word it is saved as.</summary>
+    public List<string> TellerIds { get; private set; } = [];
+    public List<string> AlertKeys { get; private set; } = [];
 
     public RemindersWindow(App app, ReminderKeeper keeper)
     {
@@ -104,7 +112,8 @@ public sealed class RemindersWindow : Window
         var master = Card(left, "Reminders");
         master.Children.Add(Row("Reminders", MasterSwitch));
         master.Children.Add(Note("A mate hops and holds up a note when one of your timers or dates is due, or an event of a calendar you added. " +
-                                 "Switched off, nothing is said until you switch it on again."));
+                                 "Switched off, nothing is said until you switch it on again. " +
+                                 "Which mate it is, and what it does to catch your eye, is yours to choose under \"Who tells you\", further down."));
         MasterSwitch.IsCheckedChanged += (_, _) =>
         {
             if (!_loading) _app.SetReminders(MasterSwitch.IsChecked == true);
@@ -225,6 +234,31 @@ public sealed class RemindersWindow : Window
         Option(SnoozeBox, i => Book.SetOptions(snooze: ReminderBook.Snoozes[i]));
         Option(WeekBox, i => Book.SetOptions(weekStart: i));
 
+        // Who tells you: which mate holds up the note, and what it does to catch the eye.
+        var teller = Card(right, "Who tells you");
+        teller.Children.Add(Row("Which mate", TellerBox));
+        teller.Children.Add(Row("What it does", AlertBox));
+        teller.Children.Add(Buttons(Press("Show me", () => ShowAlert())));
+        _alertStatus = Note("");
+        teller.Children.Add(_alertStatus);
+        teller.Children.Add(Note("The mate you choose holds up the note, and does this to catch your eye: when the note opens, and again " +
+                                 $"every {ReminderKeeper.NudgeSeconds / 60} minutes until you answer it. While that mate is not out, the first mate holds the note. " +
+                                 "A mate that cannot do what you chose hops instead."));
+        TellerBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || TellerBox.SelectedIndex < 0 || TellerBox.SelectedIndex >= TellerIds.Count) return;
+            Book.SetOptions(teller: TellerIds[TellerBox.SelectedIndex]);
+            Say(_alertStatus, "", false);       // (what "Show me" said was about the choice before)
+            Book.Save();
+        };
+        AlertBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || AlertBox.SelectedIndex < 0 || AlertBox.SelectedIndex >= AlertKeys.Count) return;
+            Book.SetOptions(alert: AlertKeys[AlertBox.SelectedIndex]);
+            Say(_alertStatus, "", false);
+            Book.Save();
+        };
+
         // The page: a title over two columns of cards, as on the Settings window.
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*"), Margin = new Thickness(0, 0, 14, 0) };
         Grid.SetColumn(left, 0);
@@ -313,6 +347,9 @@ public sealed class RemindersWindow : Window
             AllDayBox.SelectedIndex = Math.Clamp(Book.AllDayAt / 60, 0, 23);
             SnoozeBox.SelectedIndex = Array.IndexOf(ReminderBook.Snoozes, Book.SnoozeMinutes);
             WeekBox.SelectedIndex = Book.WeekStart;
+            // (The mate first: what it can do depends on which mate it is.)
+            TellerIds = Fill(TellerBox, _keeper.TellerChoices(), Book.Teller);
+            AlertKeys = Fill(AlertBox, _keeper.AlertChoices(), Book.Alert);
         }
         finally
         {
@@ -387,6 +424,40 @@ public sealed class RemindersWindow : Window
 
         ShowForm();
     }
+
+    /// <summary>
+    /// Fills a list with these choices and picks the one saved as <paramref name="chosen"/>.
+    /// A list that holds them already is left as it is: it may be open. Returns what each
+    /// choice is saved as, in the order they are listed.
+    /// </summary>
+    static List<string> Fill(ComboBox box, List<(string Key, string Name)> choices, string chosen)
+    {
+        if (!box.Items.Select(item => item as string).SequenceEqual(choices.Select(choice => choice.Name)))
+        {
+            box.Items.Clear();
+            foreach (var choice in choices) box.Items.Add(choice.Name);
+        }
+        int at = choices.FindIndex(choice => string.Equals(choice.Key, chosen, StringComparison.OrdinalIgnoreCase));
+        if (box.SelectedIndex != at) box.SelectedIndex = at;
+        return choices.Select(choice => choice.Key).ToList();
+    }
+
+    /// <summary>
+    /// Has the mate that holds the notes do now what it does to catch the eye, as "Show me"
+    /// does, and says underneath who did it. Returns what it did: "hop", "dance" or "action",
+    /// or "" with no mate out.
+    /// </summary>
+    public string ShowAlert()
+    {
+        string did = _keeper.ShowAlert(), name = _keeper.Teller()?.Character.DisplayName ?? "";
+        if (did == "") Say(_alertStatus, "No mate is out to show it.", true);
+        else if (did == ReminderBook.AlertHop && Book.Alert != ReminderBook.AlertHop) Say(_alertStatus, $"{name} cannot do that just now, and hops instead.", true);
+        else Say(_alertStatus, $"{name} shows you.", false);
+        return did;
+    }
+
+    /// <summary>What is said under "Show me".</summary>
+    public string AlertStatus => _alertStatus.Text ?? "";
 
     /// <summary>Shows the rows of the form that go with the kind of reminder chosen.</summary>
     void ShowForm()
