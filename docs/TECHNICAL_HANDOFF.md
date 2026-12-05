@@ -1,0 +1,638 @@
+# DeskDancer: technical handoff
+
+For a coding assistant picking this project up with no memory of earlier work.
+
+- Repository: `FriendlyUser/deskdancer` on GitHub, default branch `main`.
+- State described: `main` at `4dfb195` (merge of PR #37, 1 December 2026), version 1.4.1.
+- Everything below was checked against the files and the Git history unless it is marked
+  **(unverified)**. Paths are relative to the repository root.
+
+---
+
+## 1. What the app is
+
+DeskDancer is a "desktop mate": a small animated character that lives in a transparent,
+borderless, always-on-top window. It stands on the taskbar or Dock, wanders, sits, naps, is
+dragged and thrown with the mouse, and dances to a shared beat. Several mates can be on
+screen at once; they bump into each other and meet up to dance.
+
+It is written in C# on .NET 10 with Avalonia 12 (Skia underneath). Characters are either
+drawn in code (Remix, the built-in robot) or are "image packs": a folder of images plus an
+optional `character.json`.
+
+Platforms and release downloads (see `release.yml` and the README "Run it" table):
+
+| Platform | Release file | Notes |
+| --- | --- | --- |
+| Windows 10/11 x64 | `DeskDancer-win-x64-Setup.exe`, `DeskDancer-win-x64-Portable.zip` | Per-user install, no admin. Not code-signed. |
+| Linux x64 | `DeskDancer-linux-x64.AppImage` | Needs X11 or XWayland and a compositor for transparency. |
+| macOS 12+, Apple silicon | `DeskDancer-osx-arm64-Portable.zip` | Ad-hoc signed only (no Apple developer ID). |
+| macOS 12+, Intel | `DeskDancer-osx-x64-Portable.zip` | As above. |
+| Android 8+ (API 26) | `DeskDancer-<version>-android.apk` | Described as a prototype. Sideloaded. One mate only. |
+
+All desktop builds update themselves through Velopack from GitHub releases. Android does
+not self-update.
+
+## 2. Architecture
+
+### 2.1 Source tree map
+
+```
+DeskDancer.slnx                 Solution; lists ONLY src/DeskDancer (not the Android project)
+src/DeskDancer/                 Desktop app (net10.0, WinExe)
+  Program.cs                    Entry point, CLI parsing (CliOptions), Velopack hook
+  App.cs                        Avalonia Application: owns Settings, CharacterLibrary,
+                                BeatClock, Conductor, Crowd, mate windows, update loop
+  Settings.cs                   Settings model + JSON load/save; also the Log class
+  Engine/                       Pure behaviour, no UI
+    MateBrain.cs                State machine per mate (Idle/Walk/Sit/Sleep/Dance/Act/Drag/Fall)
+    DanceMoves.cs               15 built-in moves (functions of beats -> pose) and 4 routines
+    Conductor.cs                BeatClock, DanceSession, Conductor (dance party)
+    Crowd.cs                    Multi-mate awareness: collisions, gatherings
+    Poses.cs, Ease.cs, Particles.cs
+  Characters/
+    ICharacter.cs               ICharacter interface, CharacterFrame, OwnClip, ClipTravel
+    CharacterLibrary.cs         Finds packs in folders, loads on demand, frees idle clips
+    SpriteCharacter.cs          Image-pack character + SpritePackLoader (manifest, discovery,
+                                decoding, sprite sheets, background removal, streaming)
+    FrameStream.cs              Reads long action clips frame by frame from the file
+    DecodeThread.cs             Single decoding thread (memory reasons, see comments)
+    RemixCharacter.cs           The built-in robot, drawn in code
+  Platform/
+    ClickThrough.cs             Click-through: Win32 window region, X11 input shape (libXext),
+                                macOS ignoresMouseEvents toggled per frame via objc_msgSend
+    ScreenProbe.cs              Reads screen pixels (Windows GDI; macOS screenshots) for tests
+    ScreenUnits.cs              Pixels vs points per OS
+    FrameMemory.cs, FreedMemory.cs  Frame memory; on Linux mmap'd, and malloc_trim after decoding
+  Ui/
+    MateWindow.cs               One transparent window per mate; menu; input; per-frame loop
+    MateView.cs, MateRenderer.cs  Drawing (shared with Android and offline tools)
+    SettingsWindow.cs           The Settings window (desktop only)
+  Updates/Updater.cs            Velopack wrapper: check, download, restart
+  Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI
+  Tools/DevTools.cs             --render-test and --export-sample
+src/DeskDancer.Android/         Android app (net10.0-android), see 2.8
+characters/<id>/                Shipped character packs (see section 3)
+docs/<id>.png                   README showcase pictures, one per character
+packaging/                      icon.ico, icon.png, macos/Info.plist (template with @VERSION@)
+publish.sh, publish.ps1         Local self-contained single-file publish
+.github/workflows/              build.yml, android.yml, release.yml
+.github/pack.sh                 Velopack packing for one runtime
+.github/update-test.sh          Real self-update test (installs 0.0.1, offers 0.0.2)
+.github/android/smoke.sh, check.py  Android emulator test and screenshot checker
+```
+
+### 2.2 Entry point (`src/DeskDancer/Program.cs`)
+
+1. `VelopackApp.Build().SetAutoApplyOnStartup(...).Run()` runs first, before anything else.
+   This is required by Velopack: install/update hooks run the program with their own
+   arguments. Auto-apply is skipped for `--version`, `--help`, `--smoke-test`,
+   `--render-test` and `--export-sample`. Do not put code before this call.
+2. `CliOptions.Parse(args)`. Unknown options are an error (exit code 2).
+3. Tool modes (`--render-test`, `--export-sample`) call `SetupWithoutStarting()` and run
+   `DevTools.Run`. Otherwise `StartWithClassicDesktopLifetime` with
+   `ShutdownMode.OnExplicitShutdown`.
+
+CLI switches: `--character <id>`, `--characters <folder>`, `--fresh`, `--verbose`,
+`--help`, `--version`, `--export-sample <dir>`, `--render-test <dir>`,
+`--update-feed <folder|url>`, `--smoke-test`, `--seconds <n>`, `--out <dir>`,
+`--screenshots` (macOS). `--help`, `--verbose`, `--seconds`, `--out` and `--screenshots`
+are in the code's help text (`CliOptions.HelpText`) but not in the README's list.
+
+### 2.3 App (`src/DeskDancer/App.cs`)
+
+- Holds the shared state: `Settings`, `CharacterLibrary Library`, `BeatClock Clock`,
+  `Conductor`, `Crowd`, `List<MateWindow> Mates`, the open `SettingsWindow`, and a lazy
+  `Updater`.
+- `Initialize()`: smoke tests and `--fresh` use throwaway settings (`Persist = false`);
+  `--character` also stops saving. Scans characters, starts preloading each mate's pack
+  (first clip `fall`, because a mate arrives by dropping in), adds the Fluent theme,
+  dark variant.
+- `OnFrameworkInitializationCompleted()`: a 10-second timer calls
+  `Library.ReleaseUnusedClips()`; spawns one `MateWindow` per saved mate; then either starts
+  the smoke test or installs a UI-thread exception handler (errors are logged and marked
+  handled) and starts the update loop.
+- Update loop (`KeepUpToDate`): first check after 30 s (2 s with `--update-feed`), then every
+  6 h. Every 2 s, if an update is downloaded and `AtRest()` is true (no menu or Settings
+  window open, no unsaved settings, every mate Idle/Walk/Sit/Sleep), it restarts into it.
+
+### 2.4 Window and overlay handling per OS
+
+`Ui/MateWindow.cs`: each mate is its own borderless transparent window
+(`TransparencyLevelHint = Transparent`, `ShowInTaskbar = false`, `ShowActivated = false`,
+`Topmost` from settings). The window is a "stage" about 1.7 x 1.95 character heights.
+Walking moves the window; jumps and spins are drawn inside it. A frame loop runs through
+`RequestAnimationFrame`.
+
+Click-through (`Platform/ClickThrough.cs`) differs by OS:
+
+- Windows: a window region (`user32`/`gdi32`). This also clips drawing, so the region is only
+  shrunk while nothing is drawn outside it; during a dance the whole window takes clicks.
+- Linux: an X11 input shape (`libX11.so.6`, `libXext.so.6`). Wayland-only sessions are not
+  supported; XWayland works per the README.
+- macOS: a window cannot have an input shape, so the window is switched between taking and
+  ignoring the mouse as the pointer moves on and off the character, every frame
+  (`FollowPointer`).
+- macOS only: `MateWindow` also follows display changes (lid, sleep/wake, monitors) via
+  `FollowDisplays` / `KeepUpWithDisplays` (added in PR #31).
+
+Screen units (`Platform/ScreenUnits.cs`): Windows and Linux work in real pixels scaled by
+render scaling; macOS works in points.
+
+### 2.5 Animation engine (`src/DeskDancer/Engine/`)
+
+- `MateBrain` knows nothing about windows. It takes the usable screen area and produces a
+  foot position, a pose and particles each `Update(dt)`. Key constants at the top of the
+  class (walk speed, gravity, edge margin, knock speed, notice distance) are in character
+  heights, so behaviour scales with size.
+- `DanceMoves.cs`: each `DanceMove` is a pure function from beats elapsed to a
+  `MoveFrame` (body pose + limb pose). Move ids: `bounce`, `sway`, `disco`, `sidestep`,
+  `shuffle`, `wiggle`, `headbang`, `poplock`, `starjump`, `twirl`, `tornado`, `backflip`,
+  `cartwheel`, `moonwalk`, `strut`. Routines: Disco Fever, Street, Acrobat, Chill.
+- `Conductor.cs`: `BeatClock` (wall clock, shared so mates stay in time), `DanceSession`
+  (queue of moves, shareable), `Conductor` (the non-stop dance party; its `Pool` is the set
+  of enabled built-in moves).
+- `Crowd.cs`: all mates on a desktop; collisions (`Collide` setting) and `Gathering`s
+  (`Mingle` setting).
+- "The floor" (`Settings.Floor`, `Settings.FloorHeight`, `Settings.FloorRise`): nothing takes
+  a mate below it. It is only configurable by editing `settings.json`.
+- Image characters are moved as a whole (bounce, lean, spin, flip). Remix is rigged and
+  also uses `LimbPose`.
+
+### 2.6 Character loading (`src/DeskDancer/Characters/`)
+
+- `CharacterLibrary.Scan()` looks in these roots, in this order, and the first folder with a
+  given name wins: `--characters` folder, the user's chosen folder
+  (`Settings.CharactersFolder`), the per-user folder (`<ConfigDir>/characters`), then the
+  shipped folder (`characters/` next to the executable, or
+  `DeskDancer.app/Contents/Resources/characters` on macOS, or the unpacked APK copy on
+  Android). Folders starting with `.` or `_` are skipped. A folder counts as a pack if it has
+  an image directly in it or one level down.
+- `"builtin"` is always present (Remix) and is the fallback for anything missing or broken.
+  The default character is `mochi` (`CharacterIds.Default` in `Settings.cs`).
+- With `ClipsOnDemand` (on while mates are shown), only the idle clip is decoded at load.
+  Other clips decode on first use on the single `DecodeThread` and are released after 60 s
+  unused. Unpacked clips are capped at 400 frames; frames are shrunk to 640 px on the long
+  side (`SpritePackLoader.MaxFrameSide`, lowered on Android).
+- Long one-shot clips are streamed (`FrameStream.cs`) instead of unpacked when: the clip does
+  not loop (actions by default), it is a single animated file (not a sheet or folder), it
+  has an `anchor` in `character.json`, `normalize` is off, and it would take at least 16 MiB
+  unpacked. Streamed clips may have up to 6000 frames. Domo's Apple Tree relies on this.
+
+### 2.7 Settings and logs (`src/DeskDancer/Settings.cs`)
+
+- Stored as indented JSON at `Settings.FilePath` = `<ConfigDir>/settings.json`, where
+  `ConfigDir` is `Environment.SpecialFolder.ApplicationData` + `DeskDancer`:
+  `%APPDATA%\DeskDancer` (Windows), `~/.config/DeskDancer` (Linux),
+  `~/Library/Application Support/DeskDancer` (macOS).
+- The log is `<ConfigDir>/deskdancer.log`, deleted and restarted once it passes 512 KB.
+  `Log.Info` only prints with `--verbose`; `Log.Error` always writes.
+- Fields: `Mates` (character id + scale per mate), `Bpm`, `Wander`, `AutoDance`,
+  `AutoActions`, `Collide`, `Mingle`, `Gravity`, `Floor`, `FloorHeight`, `Effects`,
+  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `CharactersFolder`, `AutoSave`,
+  `DisabledMoves`. Comments and trailing commas are accepted when reading.
+- `DisabledMoves` keys: a built-in move id (`backflip`) or `<character>/<clip>`
+  (`domo/action_fart`). If every built-in move is disabled, the loader re-enables them all.
+- With `AutoSave` off, `Save()` only sets `Unsaved`; `Save(now: true)` writes.
+- On Android the same `Settings` class is used (the file lives in app storage), plus Android
+  `SharedPreferences` named `deskdancer` for `solid` and `characters-folder`
+  (`src/DeskDancer.Android/MobileApp.cs`).
+
+### 2.8 Updates (`src/DeskDancer/Updates/Updater.cs`)
+
+- Velopack `UpdateManager` with a `GithubSource` for
+  `https://github.com/FriendlyUser/deskdancer` (no token; prereleases off), or a local
+  folder/URL given by `--update-feed`.
+- `CanUpdate` is only true for a copy installed by Velopack (Setup.exe, the AppImage or the
+  Mac zip). `dotnet run` builds and `publish.sh` builds report `Unavailable`.
+- States: `Unavailable`, `Idle`, `Checking`, `Downloading`, `Ready`, `Failed`. Changes
+  happen on the UI thread.
+- Packages are made per runtime with `--channel <rid>` (see `.github/pack.sh`), so each
+  release has `releases.<rid>.json` plus `.nupkg` files.
+
+### 2.9 Android (`src/DeskDancer.Android/`)
+
+- Not in `DeskDancer.slnx`. It does not reference the desktop project; it compiles shared
+  files in by `<Compile Include=...>`: all of `Engine/*.cs` and `Characters/*.cs`,
+  `Platform/FrameMemory.cs`, `Platform/FreedMemory.cs`, `Ui/MateRenderer.cs`,
+  `Ui/MateView.cs` and `Settings.cs`. Anything added to those folders must also compile
+  for Android (no desktop-only Avalonia APIs, no Win32/X11 calls there).
+- `MainApplication.cs`: `AvaloniaAndroidApplication<MobileApp>`. `MobileApp` shows no
+  windows; the static `Stage` class holds Settings, Library, Clock and Conductor.
+- `MateService.cs`: foreground service (type `specialUse`) with a notification that has Dance
+  and Put away buttons. Intent actions are `io.github.friendlyuser.deskdancer.*`.
+- `MateOverlay.cs`: two `SYSTEM_ALERT_WINDOW` overlay windows that move together: the
+  stage (never takes touches) and a hit box over the character's body. Driven by
+  `Choreographer` frame callbacks.
+- `StageCanvas.cs`: Avalonia renders off-screen into a `RenderTargetBitmap`, shown in a
+  plain Android view. This was done because Avalonia's SurfaceView was composed opaque in an
+  overlay (black box).
+- `CharacterAssets.cs`: every pack except `_source` folders ships as APK assets and is
+  copied to app storage on first start and after each app update.
+- `CharacterFolder.cs`: user packs come from a folder chosen with Android's picker (SAF tree
+  URI) and are copied into `CharacterLibrary.UserFolder`; only changed files are copied;
+  64 MB per-file limit.
+- `MainActivity.cs`: settings UI, permission flow, and test hooks through an intent extra
+  `command` (`start`, `dance`, `rest`, `act`, `stop`, `reload`, `choose-folder`,
+  `open-folder`, `show-moves`, plus a `calm` flag). The activity is exported, so any app can
+  send these (low risk, but worth knowing).
+- Version: `ApplicationDisplayVersion` is `0.1.0` in the csproj; the release workflow
+  overrides it with the release version and sets `ApplicationVersion` to
+  `major*10000 + minor*100 + patch`.
+
+## 3. The character format
+
+Authoritative user documentation: `characters/README.md`. The loader is
+`SpritePackLoader` in `src/DeskDancer/Characters/SpriteCharacter.cs`.
+
+### 3.1 Layout
+
+```
+characters/<id>/            <id> = folder name = character id (used in settings and --character)
+  character.json            optional manifest
+  idle.webp                 the only clip really needed
+  walk.webp sit.webp sleep.webp drag.webp fall.webp
+  dance.webp dance_<name>.webp     dances (danced to the beat, loop)
+  action_<name>.webp               actions (played once, off the beat)
+  _source/                  ignored by the app: scripts and source art to rebuild the clips
+```
+
+- Image types: `.png .gif .webp .jpg .jpeg .bmp`.
+- A clip can be an animated GIF/WebP, a sprite sheet named `<clip>_<cols>x<rows>.png`, or a
+  folder of frames in natural name order.
+- Known clips: `idle`, `walk`, `sit`, `sleep`, `drag`, `fall`. Aliases exist
+  (`stand`, `run`, `nap`, `held`, and others). Fallbacks: `sleep` to `sit`, `drag` and `fall`
+  to each other, anything missing to idle plus built-in motion. With no idle, the first
+  frame of another clip is used.
+- Names starting `dance` are dances; names starting `action` are actions; any other
+  unknown name also becomes a dance.
+- Without transparency, a uniform corner colour is removed (`removeBackground: "auto"`).
+
+### 3.2 `character.json`
+
+Top level: `name`, `height` (px at 100%, default 150), `facing` (`right`/`left`),
+`pixelArt`, `fps` (default 10), `removeBackground` (`"auto"`, `false`, or a colour),
+`tolerance` (0 to 200, default 28), `normalize`, and `clips`.
+
+Per clip under `clips`: `file` or `folder`, `columns`, `rows`, `count`, `fps`, `loop`,
+`name` (menu name), `scale`, `anchor` (`[x, y]`, the point between the feet, in frame
+pixels), and `travel` (actions only: `[[seconds, heights], ...]`, positive to the right
+of the art, linear between keys, at most 20 heights from the start).
+
+Shipped packs set `removeBackground: false` and give an `anchor` for every clip. The
+generator scripts write `character.json` themselves.
+
+### 3.3 Shipped characters
+
+`aspen`, `biscuit`, `domo`, `domo-plush`, `ember`, `frankie`, `kori`, `lyra`, `mochi`,
+`munchlax`, `piplup`, `sprig`, plus `remix-example` (a sprite-sheet and frame-folder
+example, made by `--export-sample`) and the code-drawn Remix (`builtin`).
+
+How each was made is in `characters/<id>/_source/README.md`. Broadly:
+
+- Animated from one picture (cut-out puppet): `mochi` (photo), `lyra` (drawing credited to
+  @thaissingarts; the README asks that the credit stays), `sprig` (commissioned drawing),
+  `frankie`, `biscuit`.
+- Drawn entirely by a Python script: `domo`, `domo-plush` (same shapes, different painter),
+  `kori`, `ember`, `aspen`, `piplup`, and `munchlax` (a ray-traced 3D model fitted to
+  reference pictures; the fitting program is not in the repository, per its README).
+- Scripts use Python 3 with `numpy` and `pillow`; some also need `opencv-python-headless`,
+  `onnx`, `onnxruntime` or `ncnn`, and Real-ESRGAN weights downloaded separately
+  (`lyra`, `sprig`, `mochi`). Usual command: `python3 make_frames.py` in the `_source`
+  folder; most support `--sheet` and rebuilding named clips only.
+- `.gitignore` excludes `characters/*/_source/sheet.png`, `parts.png` and `turn.png`.
+
+### 3.4 Adding a character (as a repository change)
+
+1. Make `characters/<id>/` with at least an idle clip; add `character.json` with `name`,
+   `height`, `facing`, and an `anchor` per clip.
+2. Keep generator scripts and source art in `characters/<id>/_source/` with a `README.md`
+   saying how it was made and how to rebuild it (every existing pack does this).
+3. Add a showcase picture `docs/<id>.png` and a section in `README.md` (each character has
+   one, with a `--character <id>` hint and a link to its `_source` README). Mention any
+   actions in the README "Actions" section and in `characters/README.md` if relevant.
+4. Nothing in C# needs to change: the desktop csproj copies `characters/**` next to the
+   program, and the Android csproj ships `characters/*/**` except `_source`.
+5. The smoke test decodes every frame of every pack (`EveryClipLimit` = 40 s in
+   `Tools/SmokeTest.cs`), so big packs slow CI and can push that limit.
+6. Check the art's provenance with the owner first (see 5.5).
+
+## 4. Build, run, test and release
+
+### 4.1 Requirements
+
+- .NET 10 SDK (CI uses `actions/setup-dotnet@v5` with `10.0.x`). There is no `global.json`.
+- Packages: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`,
+  `Avalonia.Fonts.Inter` 12.2.0, `Velopack` 1.2.161 (desktop); `Avalonia.Android` 12.2.0
+  (Android). SkiaSharp comes in through Avalonia.
+- Android: `dotnet workload install android`, JDK 17 (Temurin in CI), Android SDK.
+- Set `AVALONIA_TELEMETRY_OPTOUT=1` when building (the scripts and workflows do).
+- The .NET SDK was not installed in the environment this document was written in, so no
+  build was run while writing it.
+
+### 4.2 Commands
+
+```bash
+dotnet run --project src/DeskDancer                 # run from source (cannot self-update)
+./publish.sh                                        # self-contained single file -> dist/<rid>
+./publish.sh win-x64                                # cross-build for Windows from Linux
+./publish.sh osx-arm64                              # on a Mac: dist/osx-arm64/DeskDancer.app
+.\publish.ps1 [linux-x64]                           # Windows PowerShell, default win-x64
+dist/linux-x64/DeskDancer --smoke-test --seconds 15 --out smoke
+dist/linux-x64/DeskDancer --render-test out/        # contact sheets of every move
+dist/linux-x64/DeskDancer --export-sample out/      # Remix as an example image pack
+.github/pack.sh linux-x64 1.2.3 Releases            # Velopack pack after publishing
+.github/update-test.sh linux-x64                    # real self-update test (needs a display)
+```
+
+`publish.sh` runs `dotnet publish src/DeskDancer -c Release -r <rid> --self-contained true
+-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none`.
+For `osx-*` it builds the `.app` bundle, fills `@VERSION@` in `packaging/macos/Info.plist`
+from the csproj `<Version>`, and ad-hoc signs with `codesign` when that exists.
+
+Android:
+
+```bash
+dotnet workload install android
+dotnet build src/DeskDancer.Android -t:InstallAndroidDependencies \
+  -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=True
+dotnet publish src/DeskDancer.Android -c Release -o dist/android \
+  -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+# APK: dist/android/*-Signed.apk
+```
+
+### 4.3 Tests
+
+There are **no unit test projects** and no `dotnet test` step. Testing is end-to-end:
+
+- `--smoke-test` (`src/DeskDancer/Tools/SmokeTest.cs`, about 1100 lines) drives the real app
+  through scheduled steps and writes `smoke-result.txt` and snapshots to `--out`. It exits
+  0 only if every step ran, windows kept drawing and nothing threw. It covers dancing,
+  parties, menus, drag and throw, disabled moves, actions (including Apple Tree with and
+  without room), collisions, gatherings, clip loading and releasing, and decoding every clip
+  of every pack. On Windows and macOS it also reads screen pixels to check transparency and
+  click-through.
+- `.github/update-test.sh`: installs a 0.0.1 build, offers the same build as 0.0.2 from a
+  local feed, and requires it to update and restart within 180 s.
+- `.github/android/smoke.sh` + `check.py`: on an Android 14 emulator, installs the APK,
+  grants the overlay permission, shows Mochi, dances, drags, runs Domo's Fart and Apple Tree,
+  picks a user folder through the system picker, opens it in Files, and unticks Backflip.
+  `check.py` (Pillow, numpy) judges the screenshots.
+
+### 4.4 CI workflows
+
+`.github/workflows/build.yml` ("build"): on every push (all branches and tags), every pull
+request, manual dispatch (input `mac_smoke_runs`), and `workflow_call` (input `version`).
+One job `build`, matrix:
+
+| Runner | RID |
+| --- | --- |
+| `windows-latest` | `win-x64` |
+| `ubuntu-latest` | `linux-x64` |
+| `macos-latest` | `osx-arm64` |
+| `macos-15-intel` | `osx-x64` |
+
+Steps: publish (via `publish.sh` on macOS); smoke test (Linux under `xvfb-run` with
+`openbox`; Windows via PowerShell with desktop screenshots; macOS with `--screenshots`, a
+180 s watchdog, and crash-report printing); upload `smoke-<rid>`; install packing tools;
+self-update test; pack with Velopack (for a release, first downloads the previous release
+to make delta packages); upload `Velopack-<rid>` (release only); upload
+`DeskDancer-<rid>` (macOS as a `ditto` zip).
+
+`.github/workflows/android.yml` ("android"): on push and pull request only when `src/**`,
+`characters/**`, the workflow or `.github/android/**` change; manual dispatch;
+`workflow_call`. One job `apk` on `ubuntu-latest`: JDK 17, .NET 10, Android workload, SDK
+parts, build (signed with the repository key if the secrets exist), upload
+`DeskDancer-android`, enable KVM, run `reactivecircus/android-emulator-runner@v2` (API 34,
+x86_64, `pixel_6`), upload `smoke-android`.
+
+`.github/workflows/release.yml` ("release"): manual dispatch only, input `version`.
+Permissions `contents: write`. Jobs:
+
+1. `check`: version must match `^[0-9]+\.[0-9]+\.[0-9]+$`; fails if `v<version>` is already
+   published; deletes a leftover draft; fails unless the csproj `<Version>` equals the input.
+2. `desktop`: calls `build.yml` with the version.
+3. `android`: calls `android.yml` with the version, `secrets: inherit`.
+4. `publish`: downloads artifacts, installs `vpk` at the Velopack version from the csproj,
+   creates a draft release `v<version>` with the APK and generated notes, uploads each
+   runtime's Velopack packages with `vpk upload github --merge`, then un-drafts it.
+
+### 4.5 How a release is made (observed pattern)
+
+1. A PR whose only change is `<Version>` in `src/DeskDancer/DeskDancer.csproj`, with the
+   commit message `Version X.Y.Z` (body: a one-paragraph summary of what is new, except
+   1.4.1 which has none). Branch names seen: `claude/version-1.3.0`, `version-1.4.1`.
+2. Merge it to `main`.
+3. Run **Actions > release > Run workflow** on `main` with the same number.
+
+The version number must go up each time: installed copies update to whatever is newest,
+and a bad release is fixed by releasing a higher number. History of `<Version>`: 1.0.0 (first
+commit), 1.1.0 (first self-updating version), 1.1.1, 1.2.0, 1.2.1, 1.3.0, 1.4.0, 1.4.1. All
+eight exist as published GitHub releases. Patch bumps have been used for fixes and small
+art changes; minor bumps for new characters or features.
+
+On 1 December 2026 the release workflow failed three times in `check` before succeeding;
+at least one was because `1.4.2` was entered while the csproj said `1.4.1`. The guard works.
+Creating the tag also triggers `build` and `android` on the tag through their `push`
+trigger; that tag `build` run was cancelled on one Mac job.
+
+### 4.6 Secrets
+
+- Release uses only `GITHUB_TOKEN` for the desktop side.
+- Optional Android signing secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The log of the v1.4.1 release says **"No
+  signing key in the repository's secrets"**, so released APKs are signed with a throwaway
+  key per build. A new APK will not install over an older one without uninstalling first.
+  Setting up a key is the owner's decision; it cannot be done from a PR.
+- Windows and macOS builds are not signed with paid certificates; there are no signing
+  secrets for them.
+
+## 5. Conventions
+
+### 5.1 Code style
+
+- C# with file-scoped namespaces, `Nullable` and `ImplicitUsings` on, `LangVersion latest`,
+  collection expressions (`[]`), primary constructors, `GeneratedRegex`, `sealed` classes.
+- Four-space indentation. No `.editorconfig` and no formatter or analyser config in the repo.
+  `TreatWarningsAsErrors` is false.
+- Many `<summary>` XML doc comments and inline comments, written in plain, full-sentence
+  English that explains *why* (for example the memory reasoning in `DecodeThread.cs`).
+  New code should match that tone.
+- Native interop uses `[DllImport]` guarded by `OperatingSystem.IsWindows()/IsLinux()/IsMacOS()`
+  checks, with a `_failed` style flag so a missing library disables the feature quietly.
+- Engine code has no UI dependencies. Keep it that way: Android compiles it in.
+- User-facing errors are returned as strings ("what went wrong, or null"), and failures are
+  logged with `Log.Error` rather than thrown at the user.
+
+### 5.2 Commit messages
+
+- Imperative or descriptive sentence, sentence case, no trailing full stop, no type prefixes
+  (no `feat:`). Examples: "Add Ember, a fireball with a flame on its head", "Keep the
+  mates on screen on a Mac when its displays change".
+- Optional area prefix: `Android:`, `Android test:`, `Smoke test:`, `Self-update test:`.
+- Release commits: `Version X.Y.Z`.
+- Bodies are wrapped at about 72 columns, in plain prose, sometimes with short headed lists
+  (see `97ca7f5`). They say what changed for the user and why.
+- Commits from the assistant end with `Co-Authored-By:` and `Claude-Session:` trailers.
+- About 93 of 134 commits are by the assistant; the owner (GitHub user FriendlyUser) merges
+  PRs and has made a few direct README edits.
+- Branches are merged into feature branches with messages like "Merge main: <summary of
+  what came in>".
+
+### 5.3 Pull requests
+
+- Every change reaches `main` through a GitHub PR merged with a **merge commit** (48 merge
+  commits; no squash). Titles in the log are "Merge pull request #N from
+  FriendlyUser/<branch>".
+- Branch names: `claude/<adjective>-<name>-<suffix>`, `ccr-<id>`, or descriptive
+  (`claude/add-biscuit-corgi`, `version-1.4.1`).
+- One theme per PR is usual (a new character, a fix, a version bump). Version bumps are
+  separate PRs.
+- No PR template or CODEOWNERS file exists. No open issues or PRs at the time of writing.
+
+### 5.4 Documentation style
+
+- British spelling ("colour", "behaviour"), plain words, short concrete sentences, no
+  marketing. Technical terms are often explained in everyday words.
+- `README.md` is wrapped at about 90 columns and is the main user and developer guide.
+  Each character has a README section, and each pack has `_source/README.md`.
+- Behaviour changes usually update the README in the same commit or PR (for example the
+  floor, updates, settings, actions).
+
+### 5.5 Art, rights and AI disclosure
+
+- `characters/README.md`: "Only use artwork you made or have permission to use."
+- Lyra: drawing by @thaissingarts; keep the credit.
+- Sprig: commissioned drawing; `_source/README.md` says the owner holds the rights.
+- Biscuit: the README and `_source/README.md` say its look comes from a picture the author
+  made with an AI image generator (`characters/biscuit/_source/reference.webp`). This is
+  the only explicit AI-art disclosure found. Keep it if Biscuit's art is changed, and ask the
+  owner whether any new AI-made art should carry a similar note **(owner preference
+  unverified)**.
+- Domo and Plush Domo: the READMEs say Domo is NHK's mascot and this is a fan drawing.
+- Piplup, Sprig and Munchlax: the owner removed third-party ownership notes for Piplup and
+  Sprig in commits `e18a2cc`, `220d683` and `4e2e6f2` (29 November 2026). Do not re-add or
+  change such notices without asking.
+- There is **no LICENSE file** in the repository.
+
+## 6. Current state
+
+- Version: 1.4.1 in the csproj and the latest GitHub release (published 1 December 2026).
+  All CI on `main` HEAD passed in the release run.
+- Android app display version in the csproj is still `0.1.0`; releases override it.
+
+### 6.1 Recent merged PRs (newest first)
+
+- #37: Version 1.4.1 (bump only).
+- #36: Munchlax removed and rebuilt as a script-drawn 3D model, then fixes from a review.
+- #35: Version 1.4.0 (adds Munchlax).
+- #34: Add Munchlax, first version, a cut-out puppet of one picture (replaced by #36).
+- #33: Version 1.3.0 (Biscuit, Frankie, Mac display fix).
+- #32: Add Biscuit, a corgi puppy puppet made from one picture.
+- #30: Add Frankie, a stitched-together monster puppet with a Lose His Head action.
+- #31: Keep mates on screen on macOS when displays change.
+- #29: Piplup's legs, bow at the hips and Belly Slide splash; Version 1.2.1.
+- #28: Version 1.2.0.
+- #27: Domo faints after swallowing the apple in Apple Tree.
+- #26: Piplup painted as a soft toy lit in 3D; Belly Slide redone.
+- #25: Version 1.1.1 (the floor).
+- #23: The floor: nothing takes a mate below it.
+- #24: Self-update with Velopack, update test, release draft fix, Version 1.1.0, Piplup
+  redrawn by a script.
+- #22: Mates notice each other (bumping, meeting to dance); Aspen; Android test timing.
+- #21: The Settings window.
+
+### 6.2 Known issues and limits (from README and code)
+
+- Linux: needs X11 or XWayland and a compositing window manager; without one the mate sits
+  on a black rectangle. The AppImage may need `libfuse2` or `--appimage-extract-and-run`.
+- Windows click-through only shrinks the clickable area while not dancing; during a dance
+  the whole window (about 1.7 x 2 character heights) takes clicks.
+- macOS: the app must be moved out of Downloads before first run, or self-update may fail
+  on a read-only translocated copy. Gatekeeper warns on first open.
+- An update replaces the `characters` folder next to the program; user packs must live in
+  the per-user or chosen folder.
+- Unpacked clips are capped at 400 frames and 640 px; streamed clips need an `anchor`.
+- Android is a prototype: one mate; the floor is always on; on Android 12+ the mate is drawn
+  slightly see-through unless "Solid mate" is on; APKs are not signed with a stable key
+  (see 4.6); no self-update.
+- The floor height can only be set by editing `settings.json`.
+- No `TODO`, `FIXME` or `HACK` markers were found in the C#, Python, shell or workflow files.
+- Possible bug found while reading: `Settings.ResetToDefaults()` does not reset `Collide` or
+  `Mingle`, although both are switches on the Settings window and the README says Reset to
+  defaults puts "the switches" back. `Floor`/`FloorHeight` are left alone on purpose (README
+  says so). Whether leaving `Collide`/`Mingle` alone is intended is **unverified**.
+
+## 7. Working on this repo as an AI assistant
+
+### 7.1 Before you change anything
+
+- Read `README.md` and `characters/README.md` first; they are accurate and detailed.
+- Work on a branch and open a PR. Do not push to `main`. Keep version bumps in their own PR,
+  and never run the release workflow unless the owner asks.
+- Keep `README.md` in step with any behaviour change, in the same British, plain style.
+
+### 7.2 What Linux can and cannot check
+
+- You can build all desktop targets from Linux (`./publish.sh win-x64` cross-compiles). You
+  cannot pack or sign a Mac build on Linux (`pack.sh` refuses), and the `.app` is not
+  sealed when built off a Mac.
+- The Linux smoke test needs a display: `xvfb-run -a -s "-screen 0 1280x720x24"` plus a
+  window manager (`openbox`), as in `build.yml`. Pixel checks of transparency and
+  click-through only run on Windows and macOS, so Linux CI does not prove them.
+- Win32, macOS (`objc_msgSend`, CoreGraphics) and display-following code cannot be run on
+  Linux. Read it carefully, keep the `OperatingSystem.Is*()` guards, and rely on the CI
+  matrix (four runners) to exercise it. Ask the owner to test on real hardware for anything
+  visual.
+- The Android build needs the workload, JDK 17 and the SDK; the emulator test needs KVM.
+  Expect to rely on the `android` workflow rather than local runs.
+
+### 7.3 Pitfalls
+
+- The Android project compiles desktop files in by path. Adding a file to
+  `Engine/` or `Characters/` adds it to Android too. Using a desktop-only API there will
+  break the `android` workflow, which only runs when `src/**`, `characters/**` or its own
+  files change.
+- `DeskDancer.slnx` holds only the desktop project, so `dotnet build DeskDancer.slnx` does
+  not build Android.
+- `VelopackApp...Run()` must stay the first thing in `Main`.
+- The `vpk` tool version is read from the `Velopack` package version in
+  `DeskDancer.csproj` by `pack.sh` and `release.yml`. Change it in one place only, there.
+  Keep the Avalonia version the same in both csproj files **(not enforced; my inference)**.
+- `.sh` files must keep LF line endings (`.gitattributes`); Windows CI runs them in bash.
+- Velopack channels are the runtime ids (`win-x64` etc.). Renaming a channel or the pack
+  id `DeskDancer` would strand installed copies.
+- Settings field names are the JSON keys in users' existing `settings.json`. Renaming one
+  silently loses users' settings. Add new fields with safe defaults.
+- `DisabledMoves` keys include character folder names and clip names. Renaming a pack
+  folder or a clip changes those keys and the character id saved for each mate.
+- Smoke-test timings are tight on slow runners; there are named limits (`Patience`,
+  `StartUpLimit`, `EveryClipLimit`) in `SmokeTest.cs`. Each new pack adds decoding time.
+- Building Avalonia sends telemetry unless `AVALONIA_TELEMETRY_OPTOUT=1` is set.
+
+### 7.4 Large binary assets
+
+- `characters/` is about 83 MB and `docs/` about 4.7 MB in the working tree; `.git` is about
+  150 MB. The largest file is `characters/domo-plush/action_apple_tree.webp` (about 9 MB).
+- There is no Git LFS. Every regenerated `.webp` adds a full new copy to history, so avoid
+  committing repeated re-renders; regenerate once, check, then commit.
+- Do not commit `sheet.png`, `parts.png` or `turn.png` debug outputs (already ignored).
+- All shipped packs go into every desktop build and the APK, so pack size is download size.
+
+### 7.5 Things that need the owner
+
+- Running the release workflow and choosing version numbers.
+- Android signing key secrets.
+- Any decision on licences, third-party character notices or credits.
+- Testing on real Windows, macOS and Android devices, especially click-through,
+  transparency, multi-monitor and sleep/wake behaviour.
+
+## 8. Uncertain or unverified points
+
+- Velopack channel selection at run time: packs use `--channel <rid>`, and the code does not
+  set an explicit channel in `UpdateManager`. The self-update test passes in CI, so it works,
+  but I did not confirm the mechanism.
+- Whether the `ResetToDefaults` omission of `Collide`/`Mingle` is deliberate.
+- Whether the owner wants AI-art disclosure on future characters (only Biscuit has one).
+- No local build or test was run while writing this; facts about CI results come from the
+  GitHub Actions API for the 1 December 2026 runs.
