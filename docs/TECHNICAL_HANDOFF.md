@@ -68,8 +68,16 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     MateWindow.cs               One transparent window per mate; menu; input; per-frame loop
     MateView.cs, MateRenderer.cs  Drawing (shared with Android and offline tools)
     SettingsWindow.cs           The Settings window (desktop only)
+    ReminderNote.cs             The note a mate holds up for a reminder (desktop only)
+    RemindersWindow.cs          The reminders window: month, coming up, reminders, calendars
+  Reminders/                    Reminders and calendars, no UI (desktop only; see 2.10)
+    IcsReader.cs                Reads calendar files (.ics): events, repeats, time zones
+    ReminderBook.cs             Timers, dates and calendars; what is due; reminders.json
+    ReminderKeeper.cs           Clock watching, the note, fetching web calendars
+    ReminderWords.cs            Times, days and problems in words
   Updates/Updater.cs            Velopack wrapper: check, download, restart
   Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI
+  Tools/ReminderChecks.cs       The reminders' own checks, run as one step of the smoke test
   Tools/DevTools.cs             --render-test and --export-sample
 src/DeskDancer.Android/         Android app (net10.0-android), see 2.8
 characters/<id>/                Shipped character packs (see section 3)
@@ -102,8 +110,9 @@ are in the code's help text (`CliOptions.HelpText`) but not in the README's list
 ### 2.3 App (`src/DeskDancer/App.cs`)
 
 - Holds the shared state: `Settings`, `CharacterLibrary Library`, `BeatClock Clock`,
-  `Conductor`, `Crowd`, `List<MateWindow> Mates`, the open `SettingsWindow`, and a lazy
-  `Updater`.
+  `Conductor`, `Crowd`, `List<MateWindow> Mates`, the open `SettingsWindow`, a lazy
+  `Updater`, and (since the reminders, see 2.10) `ReminderKeeper Reminders` and the open
+  `RemindersWindow`.
 - `Initialize()`: smoke tests and `--fresh` use throwaway settings (`Persist = false`);
   `--character` also stops saving. Scans characters, starts preloading each mate's pack
   (first clip `fall`, because a mate arrives by dropping in), adds the Fluent theme,
@@ -189,7 +198,7 @@ render scaling; macOS works in points.
   `Log.Info` only prints with `--verbose`; `Log.Error` always writes.
 - Fields: `Mates` (character id + scale per mate), `Bpm`, `Wander`, `AutoDance`,
   `AutoActions`, `Collide`, `Mingle`, `Gravity`, `Floor`, `FloorHeight`, `Effects`,
-  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `CharactersFolder`, `AutoSave`,
+  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `Reminders`, `CharactersFolder`, `AutoSave`,
   `DisabledMoves`. Comments and trailing commas are accepted when reading.
 - `DisabledMoves` keys: a built-in move id (`backflip`) or `<character>/<clip>`
   (`domo/action_fart`). If every built-in move is disabled, the loader re-enables them all.
@@ -239,6 +248,47 @@ render scaling; macOS works in points.
 - Version: `ApplicationDisplayVersion` is `0.1.0` in the csproj; the release workflow
   overrides it with the release version and sets `ApplicationVersion` to
   `major*10000 + minor*100 + patch`.
+
+### 2.10 Reminders (`src/DeskDancer/Reminders/`, added after the state described above)
+
+A mate hops and holds up a note when a timer, a date or a calendar event is due. The README
+section "Reminders and a calendar" says what the user sees; this is how it is built.
+
+- `ReminderKeeper` (one, owned by `App`, made once the mates are spawned) ticks once a second
+  on the UI thread. It asks the book what is due only when the book changed or something is
+  due (`Book.Version`, `NextDue`), opens a `ReminderNote` above `App.Mates.First()`, and
+  takes the note's answers (`Answer("open" | "done" | "snooze" | "off")`). It puts a note
+  away when its reminder or calendar was removed or switched off, and moves it to another
+  mate when its own is removed. Calendar files are parsed with `Task.Run`; web calendars are
+  fetched with one static `HttpClient` (30 s, 20 MB at most) every 6 h, and 30 min after a
+  failure. The address is never logged.
+- `ReminderBook` is the model. It is saved as `<ConfigDir>/reminders.json`, with a copy of
+  each calendar in `<ConfigDir>/calendars/<id>.ics`, each written to a temporary file and
+  moved into place. A book that cannot be read is copied to `reminders.json.unreadable` and
+  the app starts with none. The JSON keys (`options`, `reminders`, `calendars`, `handled`,
+  `snoozed`) are users' data, like the settings': do not rename them. Smoke tests and
+  `--fresh` use a book that is never read or written (`Persist = false`).
+- Time: the book works in "wall-clock seconds" (seconds since 1970 as the user's clock shows
+  them), so "09:30 every weekday" needs no zone. Timers and "remind me again" are kept in UTC
+  seconds, since they are lengths of time. `ReminderBook.Zone` (the computer's zone; a test
+  can give another) converts between the two, and "now" is passed in to every method that
+  needs it, so the checks run at fixed times. The keeper re-reads the computer's zone every
+  five minutes (`TimeZoneInfo.ClearCachedData`), because .NET reads it once.
+- `IcsReader` reads RFC 5545 files: folded lines, parameters, escaped text, `VEVENT`,
+  `VTIMEZONE`, `RRULE` (daily to yearly with `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY`,
+  `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `WKST`), `EXDATE`, `RDATE`, `RECURRENCE-ID`,
+  `STATUS:CANCELLED`. A repeat it does not know is kept on its first date and counted. A zone
+  the file gives no rules for is looked up with `TimeZoneInfo.TryFindSystemTimeZoneById`;
+  one that is not found is taken as the computer's own time and counted. `VALARM` is ignored.
+  It was compared with python-dateutil and Python's `zoneinfo` on 5,000 repeating events and
+  27,672 local times, with no difference. It is a port of `app/ics_reader.gd` in
+  `FriendlyUser/deskpet_godot`, which has the same feature; a fix to one probably belongs in
+  the other too.
+- A link (from a calendar file, or typed by the user) is opened only when the user presses
+  **Open the link**, and only if it is `http://` or `https://`. Keep it that way: a calendar
+  file comes from someone else.
+- Nothing in `Reminders/` is compiled into Android. `Settings.Reminders` (the one switch) and
+  `MateBrain.Nudge()` (the hop) are, and are plain C#.
 
 ## 3. The character format
 
@@ -371,7 +421,12 @@ There are **no unit test projects** and no `dotnet test` step. Testing is end-to
   parties, menus, drag and throw, disabled moves, actions (including Apple Tree with and
   without room), collisions, gatherings, clip loading and releasing, and decoding every clip
   of every pack. On Windows and macOS it also reads screen pixels to check transparency and
-  click-through.
+  click-through. For the reminders it runs `Tools/ReminderChecks.cs` (94 checks of the
+  reader, the book and their words, at fixed times and in zones of its own), lets a timer run
+  out and presses each answer on the note, and adds a date and a calendar file through the
+  reminders window. `SettingsWindow.Switches` is flipped by reflection in the Settings step,
+  which also counts that window's drop-down lists: a new switch there needs no test change,
+  a new drop-down does.
 - `.github/update-test.sh`: installs a 0.0.1 build, offers the same build as 0.0.2 from a
   local feed, and requires it to update and restart within 180 s.
 - `.github/android/smoke.sh` + `check.py`: on an Android 14 emulator, installs the APK,
@@ -557,6 +612,11 @@ trigger; that tag `build` run was cancelled on one Mac job.
   slightly see-through unless "Solid mate" is on; APKs are not signed with a stable key
   (see 4.6); no self-update.
 - The floor height can only be set by editing `settings.json`.
+- Reminders: desktop only. A reminder is changed by removing it and adding it again. Alarms
+  inside a calendar file are not used. A calendar's web address is stored in plain text in
+  `reminders.json`. The build sets `InvariantGlobalization`, so on Windows a zone named in a
+  calendar file without its rules (which the standard asks a file to bring) may not be found;
+  it is then counted and shown as unknown. The note does not wait for a full-screen program.
 - No `TODO`, `FIXME` or `HACK` markers were found in the C#, Python, shell or workflow files.
 - Possible bug found while reading: `Settings.ResetToDefaults()` does not reset `Collide` or
   `Mingle`, although both are switches on the Settings window and the README says Reset to
