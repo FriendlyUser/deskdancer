@@ -1066,6 +1066,8 @@ public static class SmokeTest
                 var mate = First();
                 // On top, never taking the keyboard, out of the taskbar; and it says what it is about.
                 if (!note.Topmost || note.ShowActivated || note.ShowInTaskbar || note.IsActive) RemindersFail("the note should be on top, and never take the keyboard");
+                // In front of the mate that holds it: the mate's window reaches up past the note, and takes clicks there while the mate dances.
+                if (!ReferenceEquals(note.Owner, mate)) RemindersFail("the note should belong to the window of the mate that holds it, which keeps it in front of that window");
                 if (note.TitleLine.Text != "Smoke reminder" || note.NameLine.Text != $"{mate.Character.DisplayName} reminds you" || note.WhenLine.Text != "Your timer is up"
                     || !note.OpenButton.IsVisible || note.SnoozeButton.Content as string != "In 10 min" || note.MoreLine.IsVisible)
                     RemindersFail($"the note does not say what it is about: \"{note.NameLine.Text}\", \"{note.TitleLine.Text}\", \"{note.WhenLine.Text}\"");
@@ -1077,6 +1079,10 @@ public static class SmokeTest
                 Note($"the note is at {note.Position}, {size.Width}x{size.Height}; the mate's body is {body}; the screen's work area is {screen}");
                 if (size.Width < 200 || size.Height < 60) RemindersFail("the note has not been laid out");
                 if (at.Intersects(body)) RemindersFail("the note covers the mate that holds it");
+                // Nor the part of the mate's window that takes clicks while it rests, which reaches above its head (further, the bigger the mate).
+                var solid = mate.SolidOnScreen;
+                if (!solid.Contains(body.TopLeft) || solid.Y >= body.Y) RemindersFail($"the part of a resting mate that takes clicks ({solid}) should hold its body ({body}) and reach above it");
+                if (at.Intersects(solid)) RemindersFail($"the note ({at}) lies over the part of the mate that takes clicks ({solid}): its buttons could not be clicked there");
                 if (at.X < screen.X - 2 || at.Y < screen.Y - 2 || at.Right > screen.Right + 2 || at.Bottom > screen.Bottom + 2) RemindersFail("the note is not whole on the screen");
                 note.Snapshot(Path.Combine(outDir, "4-reminder-note.png"));
                 // Every mate's menu starts with the same answers.

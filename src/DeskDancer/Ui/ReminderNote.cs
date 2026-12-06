@@ -54,8 +54,10 @@ static class ReminderLook
 /// <para>
 /// <see cref="ReminderKeeper"/> makes one, fills it in (<see cref="Fill"/>) and shows it: a
 /// little window of its own that floats just above the mate and follows it about, always on
-/// top, and never taking the keyboard from what the user is typing in. It stays until it is
-/// answered:
+/// top, and never taking the keyboard from what the user is typing in. It is shown as a
+/// window that belongs to the mate's (its owner), which keeps it in front of the mate's own
+/// window: that one reaches up past the note, to leave the mate room to jump. It stays until
+/// it is answered:
 /// </para>
 /// <list type="bullet">
 /// <item>Open the link (only when the reminder has a web address): opens it, and is done;</item>
@@ -190,18 +192,22 @@ public sealed class ReminderNote : Window
         }
     }
 
-    /// <summary>Keeps the note just above the mate holding it (beside it where there is no room above), inside the screen the mate is on.</summary>
+    /// <summary>
+    /// Keeps the note just above the mate holding it (beside it where there is no room above),
+    /// inside the screen the mate is on: clear of the part of the mate's window that takes
+    /// clicks while it rests (<see cref="MateWindow.SolidOnScreen"/>), not only of its body.
+    /// </summary>
     void Place()
     {
         double scaling = ScreenUnits.PerDip(IsVisible ? this : _mate);
-        var at = PlaceFor(_mate.BodyOnScreen, SizeOnScreen, _mate.ScreenArea, (int)Math.Round(Gap * scaling));
+        var at = PlaceFor(_mate.SolidOnScreen, SizeOnScreen, _mate.ScreenArea, (int)Math.Round(Gap * scaling));
         if (at == _placed) return;
         _placed = at;
         Position = at;
     }
 
     /// <summary>
-    /// Where a note of <paramref name="size"/> goes for a mate whose body is
+    /// Where a note of <paramref name="size"/> goes for a mate that takes up
     /// <paramref name="body"/>, on a screen whose usable part is <paramref name="area"/> (all
     /// in the same units): centred above the mate, <paramref name="gap"/> clear of it; beside
     /// it (on the roomier side) when there is no room above; and always whole on the screen.
