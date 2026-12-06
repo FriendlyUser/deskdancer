@@ -34,6 +34,16 @@ namespace DeskDancer.Reminders;
 /// mate that cannot do what was chosen (it hops instead).
 /// </para>
 /// <para>
+/// What is heard: when the note opens, its sound is played (the reminder's or the calendar's
+/// own, <see cref="ReminderBook.SoundOf"/>, or the usual one), and again every
+/// <see cref="NudgeSeconds"/> while the note is left unanswered, <see cref="MostSounds"/>
+/// times in all for one note, whatever the mate does meanwhile. A note that only moves to
+/// another mate is the same note still. The sound stops when the note is answered or put
+/// away. Nothing is heard while sounds are switched off (<see cref="Settings.Sounds"/>), with
+/// the volume at nothing, or for a reminder whose sound is "none"; see <see cref="App.PlaySound"/>.
+/// The note's edge is the reminder's or the calendar's colour (<see cref="ReminderBook.ColourOf"/>).
+/// </para>
+/// <para>
 /// Calendars from the web are fetched again every <see cref="RefreshSeconds"/>, and a
 /// calendar file that changed on disk is read again when the program starts.
 /// </para>
@@ -57,6 +67,11 @@ public sealed class ReminderKeeper
     /// or an action that was chosen is not left that long: see <see cref="Repeats"/>.)
     /// </summary>
     public const long NudgeSeconds = 180;
+    /// <summary>
+    /// The most times the sound of one note is played: when it opens, and then every
+    /// <see cref="NudgeSeconds"/> while it is left unanswered.
+    /// </summary>
+    public const int MostSounds = 5;
 
     readonly App _app;
     /// <summary>What there is to be reminded of.</summary>
@@ -70,6 +85,11 @@ public sealed class ReminderKeeper
     public string LastAlert { get; private set; } = "";
     /// <summary>How many times the mate has been asked to catch the eye for the note that is open (see <see cref="Repeats"/>).</summary>
     public int TimesAsked { get; private set; }
+    /// <summary>
+    /// How many times the sound of the note that is open has come round (at most
+    /// <see cref="MostSounds"/>): heard or not, since none is heard while sounds are off.
+    /// </summary>
+    public int SoundTimes { get; private set; }
     /// <summary>For the checks: called instead of fetching from the web, with the address; answers with the problem ("" for none) and the text.</summary>
     public Func<string, Task<(string Problem, string Text)>>? Fetcher;
     /// <summary>For the checks: called with the link instead of opening it in the browser.</summary>
@@ -80,6 +100,9 @@ public sealed class ReminderKeeper
     string _holderIs = "";
     int _seenVersion = -1;
     long _lookAt, _nudgeAt;
+    /// <summary>The note (by what it is about) whose sound is being counted, and when its sound next comes round.</summary>
+    string _soundFor = "";
+    long _soundAt;
     /// <summary>What the holder was last asked to do for its note, and whether it turned out it cannot (it hopped, though it was on the floor).</summary>
     string _asked = "";
     bool _cannot;
@@ -219,11 +242,14 @@ public sealed class ReminderKeeper
                 // Left unanswered: a dance or an action that was chosen is done again as soon as
                 // the mate is through with it; a hop every few minutes (the user may be away).
                 if (Repeats ? !Holder.Brain.CatchingTheEye && !Holder.Brain.InHandOrAir : now >= _nudgeAt) CatchTheEye(Holder, now);
+                // (Its colour may have been changed meanwhile, on the Reminders window.)
+                Note?.SetColour(Book.ColourOf(Showing));
+                if (now >= _soundAt) PlaySound(Showing, now);
                 return;
             }
             // The mate holding the note was removed or became another character, or another
             // mate was chosen to hold the notes: the note comes back with the one that holds them now.
-            else CloseNote();
+            else CloseNote(moving: true);
         }
         if (Book.Version != _seenVersion || now >= _lookAt)
         {
@@ -313,16 +339,28 @@ public sealed class ReminderKeeper
         _cannot = couldTry && LastAlert == ReminderBook.AlertHop;
     }
 
+    /// <summary>
+    /// The sound of a note comes round: it is played, unless it has been often enough for this
+    /// note (<see cref="MostSounds"/>), and comes round again in <see cref="NudgeSeconds"/>.
+    /// </summary>
+    void PlaySound(Occurrence what, long now)
+    {
+        _soundAt = now + NudgeSeconds;
+        if (SoundTimes >= MostSounds) return;
+        SoundTimes++;
+        _app.PlaySound(Book.SoundOf(what));
+    }
+
     // ---- The note ----
 
     void OpenNote(Occurrence what, MateWindow mate, long now)
     {
-        CloseNote(tell: false);
+        CloseNote(tell: false, moving: true);
         Showing = what;
         Holder = mate;
         _holderIs = mate.Character.Id;
         Note = new ReminderNote(mate, Answer);
-        Note.Fill(what, mate.Character.DisplayName, now, _due.Count - 1, Book.SnoozeMinutes);
+        Note.Fill(what, mate.Character.DisplayName, now, _due.Count - 1, Book.SnoozeMinutes, Book.ColourOf(what));
         // The note belongs to the window of the mate that holds it, so the system keeps it in
         // front of that window. The mate's window is far taller than the mate: it reaches up
         // past where the note floats, and while the mate hops or dances to catch the eye all
@@ -333,12 +371,24 @@ public sealed class ReminderKeeper
         else Note.Show();
         TimesAsked = 0;
         CatchTheEye(mate, now);
+        // A new note is heard at once. (One that only came back with another mate is the same
+        // note: its sound goes on coming round as it did.)
+        if (_soundFor != what.Key)
+        {
+            _soundFor = what.Key;
+            SoundTimes = 0;
+            PlaySound(what, now);
+        }
         // (What it says is the user's own business: only the kind goes in the log.)
         Log.Info($"A reminder is showing ({what.Kind})");
         NoteChanged?.Invoke();
     }
 
-    void CloseNote(bool tell = true)
+    /// <summary>
+    /// Puts the note away. With <paramref name="moving"/> it is about to come back, with the
+    /// mate that holds the notes now: otherwise that is the end of the note, and of its sound.
+    /// </summary>
+    void CloseNote(bool tell = true, bool moving = false)
     {
         bool wasOpen = Showing != null;
         Showing = null;
@@ -346,6 +396,12 @@ public sealed class ReminderKeeper
         var note = Note;
         Note = null;
         note?.Close();
+        if (!moving && _soundFor != "")
+        {
+            _soundFor = "";
+            SoundTimes = 0;
+            _app.StopSound();
+        }
         if (wasOpen && tell) NoteChanged?.Invoke();
     }
 

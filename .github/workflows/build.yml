@@ -176,6 +176,24 @@ jobs:
           fi
           exit "$code"
 
+      # What this system's own player makes of a reminder's sound: PlaySound on Windows, afplay
+      # on a Mac, the first of paplay, pw-play and aplay on Linux (Sounds/SoundPlayer.cs). The
+      # runners have no loudspeaker, and some no sound output at all, so this cannot show that a
+      # sound is heard: only what the player says of it. It never fails the build.
+      - name: Play a sound (to see what the system's player says)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          app="dist/${{ matrix.rid }}/DeskDancer"
+          [ "$RUNNER_OS" = Windows ] && app="$app.exe"
+          [ "$RUNNER_OS" = macOS ] && app="dist/${{ matrix.rid }}/DeskDancer.app/Contents/MacOS/DeskDancer"
+          code=0
+          "$app" --play-sound chime --volume 30 > sound.txt 2>&1 || code=$?
+          cat sound.txt
+          echo "Exit code: $code"
+          echo "Playing a sound on $RUNNER_OS (${{ matrix.rid }}): exit $code. $(tail -1 sound.txt)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload smoke test output
         if: always()
         uses: actions/upload-artifact@v6

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DeskDancer.Sounds;
 
 namespace DeskDancer.Reminders;
 
@@ -13,6 +14,11 @@ public sealed class Reminder
 {
     public string Id = "", Title = "", Link = "";
     public bool On = true;
+    /// <summary>
+    /// Its colour (one of <see cref="ReminderColours"/>; "" is gold) and its sound (a choice as
+    /// <see cref="SoundLibrary"/> keeps it; "" is the usual sound).
+    /// </summary>
+    public string Colour = "", Sound = "";
     /// <summary>True for a timer, false for a date.</summary>
     public bool IsTimer;
 
@@ -46,6 +52,8 @@ public sealed class ReminderCalendar
     /// <summary>True for one fetched from a web address (<see cref="Source"/>), false for a file the user picked.</summary>
     public bool FromWeb;
     public bool On = true;
+    /// <summary>The colour and the sound of all its events: see <see cref="Reminder.Colour"/>.</summary>
+    public string Colour = "", Sound = "";
     /// <summary>When it was added (as the clock shows it): nothing due before that is rung.</summary>
     public long Since;
     /// <summary>When its file was last read, in UTC.</summary>
@@ -62,7 +70,9 @@ public sealed class ReminderCalendar
 /// a calendar the event, then the start); <see cref="Id"/> the reminder or the calendar;
 /// <see cref="Kind"/> "timer", "date" or "event"; <see cref="Due"/> when it is to be said;
 /// <see cref="Calendar"/> the calendar's name ("" for the user's own). Times are as this
-/// computer's clock shows them.
+/// computer's clock shows them. Its colour and its sound are not part of it: they are the
+/// reminder's or the calendar's, as they are when the note is shown
+/// (<see cref="ReminderBook.ColourOf"/>, <see cref="ReminderBook.SoundOf"/>).
 /// </summary>
 public sealed record Occurrence(string Key, string Id, string Kind, string Title, long Start, long End, bool AllDay, long Due,
     string Link, string Place, string Notes, string Calendar, bool Repeats);
@@ -312,6 +322,7 @@ public sealed class ReminderBook
                     Id = id, Name = Line(Text(held["name"]), MostTitle), FromWeb = Text(held["from"]) == "web",
                     Source = Line(Text(held["source"]), 2000), On = !IsFalse(held["on"]), Since = Whole(held["since"], 0),
                     Read = Whole(held["read"], 0), Stamp = Whole(held["stamp"], 0),
+                    Colour = ReminderColours.Clean(Text(held["colour"])), Sound = SoundLibrary.Clean(Text(held["sound"])),
                 });
             }
         if (data["handled"] is JsonObject handled)
@@ -333,7 +344,11 @@ public sealed class ReminderBook
         if (node is not JsonObject entry) return null;
         string title = Line(Text(entry["title"]), MostTitle);
         if (title == "" || Text(entry["id"]) is not { } id || !IsId(id)) return null;
-        var one = new Reminder { Id = id, Title = title, On = !IsFalse(entry["on"]), Link = IcsReader.WebLink(Line(Text(entry["link"]), 2000)) };
+        var one = new Reminder
+        {
+            Id = id, Title = title, On = !IsFalse(entry["on"]), Link = IcsReader.WebLink(Line(Text(entry["link"]), 2000)),
+            Colour = ReminderColours.Clean(Text(entry["colour"])), Sound = SoundLibrary.Clean(Text(entry["sound"])),
+        };
         switch (Text(entry["kind"]))
         {
             case "timer":
@@ -396,6 +411,8 @@ public sealed class ReminderBook
                 json.WriteString("title", reminder.Title);
                 json.WriteBoolean("on", reminder.On);
                 json.WriteString("link", reminder.Link);
+                json.WriteString("colour", reminder.Colour);
+                json.WriteString("sound", reminder.Sound);
                 if (reminder.IsTimer)
                 {
                     json.WriteNumber("minutes", reminder.Minutes);
@@ -420,6 +437,8 @@ public sealed class ReminderBook
                 json.WriteString("from", calendar.FromWeb ? "web" : "file");
                 json.WriteString("source", calendar.Source);
                 json.WriteBoolean("on", calendar.On);
+                json.WriteString("colour", calendar.Colour);
+                json.WriteString("sound", calendar.Sound);
                 json.WriteNumber("since", calendar.Since);
                 json.WriteNumber("read", calendar.Read);
                 json.WriteNumber("stamp", calendar.Stamp);
@@ -527,9 +546,12 @@ public sealed class ReminderBook
     /// Adds a timer: <paramref name="title"/> is said <paramref name="minutes"/> from
     /// <paramref name="atTime"/> on, and, with <paramref name="again"/>, every so many minutes
     /// after it is answered. Returns the problem ("" or one of "no_title", "bad_minutes",
-    /// "bad_link", "too_many") and the new reminder's id.
+    /// "bad_link", "too_many") and the new reminder's id. <paramref name="sound"/> and
+    /// <paramref name="colour"/> are its own (see <see cref="SetLook"/>); anything that is not
+    /// a sound or a colour is the usual one.
     /// </summary>
-    public (string Problem, string Id) AddTimer(string title, int minutes, bool again, long atTime, string link = "")
+    public (string Problem, string Id) AddTimer(string title, int minutes, bool again, long atTime, string link = "", string sound = "",
+        string colour = "")
     {
         if (Line(title, MostTitle) == "") return ("no_title", "");
         if (minutes < 1 || minutes > MostMinutes) return ("bad_minutes", "");
@@ -538,7 +560,7 @@ public sealed class ReminderBook
         var one = new Reminder
         {
             Id = TakeId('r'), IsTimer = true, Title = Line(title, MostTitle), Minutes = minutes, Again = again,
-            Due = atTime - ClockBias + minutes * 60L, Link = safe,
+            Due = atTime - ClockBias + minutes * 60L, Link = safe, Sound = SoundLibrary.Clean(sound), Colour = ReminderColours.Clean(colour),
         };
         Reminders.Add(one);
         Save();
@@ -549,16 +571,22 @@ public sealed class ReminderBook
     /// Adds a date: <paramref name="title"/> is said at <paramref name="when"/>, and again as
     /// <paramref name="repeat"/> says (one of <see cref="Repeats"/>). Returns the problem (""
     /// or one of "no_title", "in_the_past" (a date that happens once and is over already),
-    /// "bad_link", "too_many") and the new reminder's id.
+    /// "bad_link", "too_many") and the new reminder's id. <paramref name="sound"/> and
+    /// <paramref name="colour"/> are as for <see cref="AddTimer"/>.
     /// </summary>
-    public (string Problem, string Id) AddDate(string title, long when, string repeat, long atTime, string link = "")
+    public (string Problem, string Id) AddDate(string title, long when, string repeat, long atTime, string link = "", string sound = "",
+        string colour = "")
     {
         if (Line(title, MostTitle) == "") return ("no_title", "");
         if (!Repeats.Contains(repeat)) repeat = "none";
         if (repeat == "none" && when <= atTime) return ("in_the_past", "");
         if (CleanLink(link) is not { } safe) return ("bad_link", "");
         if (Reminders.Count >= MostReminders) return ("too_many", "");
-        var one = new Reminder { Id = TakeId('r'), Title = Line(title, MostTitle), At = when, Repeat = repeat, Made = atTime, Link = safe };
+        var one = new Reminder
+        {
+            Id = TakeId('r'), Title = Line(title, MostTitle), At = when, Repeat = repeat, Made = atTime, Link = safe,
+            Sound = SoundLibrary.Clean(sound), Colour = ReminderColours.Clean(colour),
+        };
         Reminders.Add(one);
         Save();
         return ("", one.Id);
@@ -598,6 +626,45 @@ public sealed class ReminderBook
         if (!on) Forget(id);
         Save();
     }
+
+    // ---- Colours and sounds ----
+
+    /// <summary>
+    /// Gives a reminder or a calendar (by its id) a colour, a sound, or both: one of
+    /// <see cref="ReminderColours"/> ("" for gold), and a choice as <see cref="SoundLibrary"/>
+    /// keeps it ("" for the usual sound, "none", one that comes with the program, or "file:"
+    /// and one of the user's files). What is left out stays as it is, and so does what is given
+    /// something that is neither. Returns true if anything changed (it is then saved).
+    /// </summary>
+    public bool SetLook(string id, string? colour = null, string? sound = null)
+    {
+        var reminder = Find(id);
+        var calendar = reminder == null ? FindCalendar(id) : null;
+        if (reminder == null && calendar == null) return false;
+        string wasColour = reminder?.Colour ?? calendar!.Colour, wasSound = reminder?.Sound ?? calendar!.Sound;
+        string nowColour = wasColour, nowSound = wasSound;
+        if (colour != null && (colour == "" || colour == ReminderColours.All[0].Id || ReminderColours.Clean(colour) != ""))
+            nowColour = ReminderColours.Clean(colour);
+        if (sound != null && (sound == SoundLibrary.Usual || SoundLibrary.Clean(sound) != SoundLibrary.Usual)) nowSound = SoundLibrary.Clean(sound);
+        if (nowColour == wasColour && nowSound == wasSound) return false;
+        if (reminder != null) (reminder.Colour, reminder.Sound) = (nowColour, nowSound);
+        else (calendar!.Colour, calendar.Sound) = (nowColour, nowSound);
+        Save();
+        return true;
+    }
+
+    /// <summary>
+    /// The colour of what a note says: its reminder's, or its calendar's, as it is now ("" for
+    /// gold, and for a reminder or a calendar that is no longer in the book).
+    /// </summary>
+    public string ColourOf(Occurrence what) => Find(what.Id)?.Colour ?? FindCalendar(what.Id)?.Colour ?? "";
+
+    /// <summary>
+    /// The sound of what a note says, as it was chosen: its reminder's, or its calendar's, as
+    /// it is now ("" for the usual sound). What is really played is
+    /// <see cref="SoundLibrary.Resolve"/>'s to say.
+    /// </summary>
+    public string SoundOf(Occurrence what) => Find(what.Id)?.Sound ?? FindCalendar(what.Id)?.Sound ?? "";
 
     /// <summary>Forgets what was put off or answered for a reminder or a calendar.</summary>
     void Forget(string id)
