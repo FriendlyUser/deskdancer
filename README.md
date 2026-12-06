@@ -350,7 +350,7 @@ window where all of this is set up:
 | **Calendars** | The calendar files you added, each with a round button for its colour and sound, a switch, **Read again** and **Remove**. |
 | **When to say it** | How long before a calendar event the mate says it (10 minutes, to begin with), at what time of day it says an all-day event (09:00), how long **Remind me again** waits, and the day weeks start on. |
 | **Who tells you** | Which mate holds up the note, and what it does to catch your eye, with **Show me** to see it done. A dance or an action it does over and over until you answer the note; a hop it does when the note opens and again every three minutes. |
-| **Sounds** | The **Reminder sounds** switch, the **Volume**, **The usual sound**, and your own sounds, with **Add a sound file...** and **Open the sounds folder**. Every **Play** tries a sound out. |
+| **Sounds** | The **Reminder sounds** switch, the **Volume**, **The usual sound**, and your own sounds, with **Add a sound file...**, **Open the sounds folder**, **Choose a folder...** and **Scan again**. Every **Play** tries a sound out. |
 
 **Who tells you.** To begin with, the first mate out holds up the note, with a little hop.
 Both can be changed:
@@ -412,6 +412,19 @@ form, such as MP3, has to be saved as WAV first. **Remove** beside a sound delet
 that folder. A reminder that played it plays the usual sound from then on, and if it was
 the usual sound itself, the chime plays in its place.
 
+**A folder of your own.** If you already have a folder of sounds, **Choose a folder...**
+makes that one the sounds folder: its `.wav` files are then the sounds in every list, in
+place of those of the usual folder. The card says which folder is in use. Only the folder
+itself is looked in, not the folders inside it, and 50 sounds are listed at most (in order
+of name). **Scan again** looks in the folder again, for files you put there or took away
+while the window was open, and says how many it found. **Use the usual folder** goes back.
+
+DeskDancer never deletes or writes over anything in a folder you chose. The sounds there
+have **Play** and no **Remove**, and **Add a sound file...** copies a file in only if no
+other sound of that name is there already (it says so if one is). If the folder is not
+there, an unplugged drive for one, the usual folder is used until it is back, and the card
+says so. A reminder whose sound is not in the folder in use plays the usual sound.
+
 **Volume** goes from **Off** to 100% in steps of ten (70% to begin with). It only makes
 DeskDancer's own sounds quieter than your computer's volume, never louder. Windows plays
 the sounds itself. A Mac plays them with `afplay`, which every Mac has. Linux plays them
@@ -424,11 +437,21 @@ calendar, choose **No sound** for it. The **Play** buttons work whatever the swi
 so you can try a sound out without switching sounds on.
 
 **Colours.** A reminder or a calendar can be gold (which they all are to begin with), red,
-orange, green, teal, blue, purple or pink. The note's edge, and the line on it that says
-who reminds you, are in that colour, and so are the round button on its line and its dots
-under **Coming up**. Choose the colour in the form when you make a reminder, or with the
-round button afterwards. A calendar's colour goes for all its events. A note that is up
-takes a new colour straight away.
+orange, green, teal, blue, purple or pink, or any colour you pick. The note's edge, and
+the line on it that says who reminds you, are in that colour, and so are the round button
+on its line and its dots under **Coming up**. Choose the colour in the form when you make
+a reminder (a round button for each of the eight), or with the round button on its line
+afterwards. A calendar's colour goes for all its events. A note that is up takes a new
+colour straight away.
+
+**Custom colour...**, after the eight in the form and in the round button's menu, opens a
+colour picker for any other colour. It has three pages: the whole spectrum to click in, a
+palette of ready-made colours, and the numbers of the colour, with a box for typing one in
+as `#rrggbb`. Under them is a sample of a note in the colour. **Use this colour** takes it;
+**Cancel** leaves things as they were. In the form, the colour you picked stays beside the
+eight as a ninth round button until the window is closed. If you pick a dark colour, the
+note's edge is in that colour as it is, which shows little against the dark note, and the
+words in it are made lighter, just enough to be read.
 
 **Calendars.** **Add a calendar file...** takes an `.ics` file, which every calendar app
 can save or export. **Add from this address** takes the web address a calendar gives for
@@ -470,19 +493,24 @@ sound, with a copy of each calendar file in a `calendars` folder and your own so
 `sounds` folder, next to `settings.json` (the **Saving** card on the Settings window opens
 that folder). The web address of a calendar is kept there as it is, and such
 an address is all anyone needs to read that calendar, so treat the file as private.
-The switch, the volume and the usual sound are three entries in `settings.json`:
+The switch, the volume, the usual sound and the folder you chose for your sounds are four
+entries in `settings.json`:
 
 ```json
 "Sounds": true,
 "SoundVolume": 70,
-"ReminderSound": "chime"
+"ReminderSound": "chime",
+"SoundsFolder": null
 ```
 
 `ReminderSound` is `"none"`, `"chime"`, `"alarm"`, `"eating"`, `"sleeping"`, or `"file:"`
-and the name of one of your own, as in `"file:gong.wav"`.
+and the name of one of your own, as in `"file:gong.wav"`. `SoundsFolder` is the folder you
+chose, or `null` for the usual one. In `reminders.json` a colour is the name of one of the
+eight (`"teal"`; nothing for gold) or a colour of your own as `"#rrggbb"`.
 **Reset to defaults** switches reminders and their sounds back on, at 70%, with the chime.
-It leaves alone what you made, each reminder's colour and sound, your own sound files, and
-your choice of mate and of what it does. The Android app has no reminders.
+It leaves alone what you made, each reminder's colour and sound, your own sound files, the
+folder you chose for them, and your choice of mate and of what it does. The Android app
+has no reminders.
 
 The month on the **Calendar** card is laid out the way
 [calendar-library](https://github.com/peterhoglund/calendar-library) by Peter Höglund (MIT
@@ -749,7 +777,7 @@ src/DeskDancer/
     IcsReader.cs       Reads calendar files (.ics): events, repeats, time zones
     ReminderBook.cs    The reminders and calendars, what is due, and saving them
     ReminderKeeper.cs  Watches the clock, has a mate hold up the note, fetches web calendars
-    ReminderColours.cs The colours a reminder can have
+    ReminderColours.cs The colours a reminder can have: eight, or any "#rrggbb"
     ReminderWords.cs   Times, days and problems in words
   Sounds/       The reminders' sounds. No UI code in here either.
     WavSound.cs        Reads .wav files, and writes them quieter and no longer than 30 seconds
@@ -788,7 +816,7 @@ and has a mate do it on the screen. It has mates step apart, throws one at anoth
 and bats one with another, and has two meet and dance in step. It checks that a pack holds only
 the animations its mates have shown, that they come back after being taken away, and
 that every animation of every pack can be read. For the reminders it runs about a hundred
-and fifty checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats
+and seventy checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats
 and time zones, the hours a clock skips or shows twice, what is due and when, saving and
 reading back, `.wav` files of every kind read and written out quieter and cut to length,
 the four sounds that are built in, and each reminder's colour and sound. Then it lets a timer run out in the app, and checks that a mate holds up the note,
@@ -803,7 +831,12 @@ window's two lists and presses **Show me**. It checks that a note has its remind
 and plays its sound when it opens and every three minutes after, five times at most, that
 nothing plays with sounds switched off, the volume off or **No sound** chosen, and that a
 sound whose file has gone is replaced by the usual one; and it adds a sound file through
-the window, chooses it, and removes it. No sound is heard while it runs: the file that
+the window, chooses it, and removes it. It picks a colour of the user's own for a reminder
+and a calendar (with an answer of its own in place of the colour picker), opens the colour
+picker itself and checks it follows the colour it is set to, and checks that a note in a
+dark colour has its words lightened. It chooses another sounds folder, checks that its
+files are listed, that none is deleted or written over, that **Scan again** finds a file
+put there since, and that the usual folder stands in while the chosen one is away. No sound is heard while it runs: the file that
 would have been played is read back instead. On Windows and macOS it also reads
 pixels back off the screen to confirm that the window is see-through and the character
 is visible, checks that clicks pass through the empty part of the window, and saves

@@ -7,9 +7,18 @@ namespace DeskDancer.Sounds;
 /// <para>
 /// The ones that come with it (<see cref="BuiltIn"/>) are inside the program itself: a chime
 /// (what a reminder plays unless told otherwise), an alarm clock, something being eaten, and a
-/// lullaby. The user's own are the .wav files in the "sounds" folder beside the settings
-/// (<see cref="Folder"/>): put there by hand, or with "Add a sound file..." on the Reminders
-/// window (<see cref="Add"/>).
+/// lullaby. The user's own are the .wav files in the sounds folder (<see cref="Folder"/>): put
+/// there by hand, or with "Add a sound file..." on the Reminders window (<see cref="Add"/>).
+/// </para>
+/// <para>
+/// THE SOUNDS FOLDER is the "sounds" folder beside the settings (<see cref="UsualFolder"/>),
+/// unless the user chose one of their own on the Reminders window (<see cref="Chosen"/>, kept
+/// as <see cref="Settings.SoundsFolder"/>): a folder of sounds they already have. A folder of
+/// their own is only ever read and added to. Nothing in it is deleted
+/// (<see cref="Remove"/> refuses) and no file in it is written over (<see cref="Add"/> leaves
+/// a different file of the same name as it is). Only the folder itself is looked in, not the
+/// folders inside it. If the chosen folder is not there (an unplugged drive, a folder since
+/// deleted), the usual one is used until it is back (<see cref="ChosenGone"/>).
 /// </para>
 /// <para>
 /// A choice of sound is kept as a short text: "" for the usual sound (the one chosen on the
@@ -36,8 +45,53 @@ public sealed class SoundLibrary
     public static readonly (string Id, string Name)[] BuiltIn =
         [("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping")];
 
-    /// <summary>Where the user's own sounds are kept. (The smoke test points it somewhere of its own.)</summary>
-    public string Folder = Path.Combine(Settings.ConfigDir, "sounds");
+    /// <summary>Where the user's own sounds are kept unless they chose a folder. (The smoke test points it somewhere of its own.)</summary>
+    public string UsualFolder = Path.Combine(Settings.ConfigDir, "sounds");
+
+    /// <summary>The folder the user chose for their sounds (a full path), or "" for the usual one.</summary>
+    public string Chosen = "";
+
+    /// <summary>True while the sounds are those of the folder the user chose: one is chosen, and it is there.</summary>
+    public bool UsesChosen
+    {
+        get
+        {
+            if (Chosen == "") return false;
+            try
+            {
+                return Directory.Exists(Chosen);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>True while the user chose a folder that is not there, so that the usual one stands in for it.</summary>
+    public bool ChosenGone => Chosen != "" && !UsesChosen;
+
+    /// <summary>Where the user's own sounds are now: the folder they chose if it is there, the usual one if not.</summary>
+    public string Folder => UsesChosen ? Chosen : UsualFolder;
+
+    /// <summary>
+    /// A folder as <see cref="Chosen"/> keeps it: its full path, or "" for none, for the usual
+    /// folder itself, and for what is not the name of a folder at all.
+    /// </summary>
+    public string CleanFolder(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return "";
+        try
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Trim()));
+            string usual = Path.TrimEndingDirectorySeparator(Path.GetFullPath(UsualFolder));
+            return full.Equals(usual, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) ? "" : full;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
+        {
+            return "";
+        }
+    }
 
     // ---- What a choice can be ----
 
@@ -68,25 +122,36 @@ public sealed class SoundLibrary
     // ---- The user's own ----
 
     /// <summary>The user's own sounds: the names of the .wav files in <see cref="Folder"/>, in order, at most <see cref="MostFiles"/>.</summary>
-    public List<string> OwnFiles()
+    public List<string> OwnFiles() => Scan().Files;
+
+    /// <summary>
+    /// Looks in the sounds folder (<see cref="Folder"/>, and not in the folders inside it):
+    /// the names of its .wav files, in order, at most <see cref="MostFiles"/> of them, and how
+    /// many there are in all (more than are listed, in a folder with a great many).
+    /// </summary>
+    public (List<string> Files, int Found) Scan()
     {
         try
         {
-            if (!Directory.Exists(Folder)) return [];
-            return Directory.EnumerateFiles(Folder).Select(Path.GetFileName).Where(IsFileName).Select(name => name!)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).Take(MostFiles).ToList();
+            string folder = Folder;
+            if (!Directory.Exists(folder)) return ([], 0);
+            var all = Directory.EnumerateFiles(folder).Select(Path.GetFileName).Where(IsFileName).Select(name => name!)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
+            return (all.Take(MostFiles).ToList(), all.Count);
         }
         catch (Exception ex)
         {
             Log.Error("Could not look in the sounds folder", ex);
-            return [];
+            return ([], 0);
         }
     }
 
     /// <summary>
-    /// Copies the .wav file at <paramref name="path"/> into the sounds folder, where a file of
-    /// the same name is replaced. Returns the problem ("" or one of "no_file", "not_wav",
-    /// "too_big", "too_many", "not_saved") and the choice the new sound is kept as.
+    /// Copies the .wav file at <paramref name="path"/> into the sounds folder. In the usual
+    /// folder a file of the same name is replaced. In a folder the user chose, a different
+    /// file of the same name is left as it is ("already_there"): those files are theirs.
+    /// Returns the problem ("" or one of "no_file", "not_wav", "too_big", "too_many",
+    /// "already_there", "not_saved") and the choice the new sound is kept as.
     /// </summary>
     public (string Problem, string Choice) Add(string path)
     {
@@ -110,9 +175,18 @@ public sealed class SoundLibrary
             if (own.Count >= MostFiles && !own.Contains(name, StringComparer.OrdinalIgnoreCase)) return ("too_many", "");
             try
             {
-                Directory.CreateDirectory(Folder);
-                string target = Path.Combine(Folder, name);
-                if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.Ordinal)) File.WriteAllBytes(target, bytes);
+                bool chosen = UsesChosen;
+                string folder = chosen ? Chosen : UsualFolder;
+                Directory.CreateDirectory(folder);
+                string target = Path.Combine(folder, name);
+                bool itself = string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.Ordinal);
+                if (!itself && chosen && File.Exists(target))
+                {
+                    // The same sound again is no trouble. Another one of that name is not written over.
+                    var there = new FileInfo(target);
+                    if (there.Length != bytes.Length || !File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes)) return ("already_there", "");
+                }
+                else if (!itself) File.WriteAllBytes(target, bytes);
             }
             catch (Exception ex)
             {
@@ -128,10 +202,14 @@ public sealed class SoundLibrary
         }
     }
 
-    /// <summary>Deletes one of the user's own sounds (by its file's name). Returns false if it could not be.</summary>
+    /// <summary>
+    /// Deletes one of the user's own sounds (by its file's name) from the usual folder. Returns
+    /// false if it could not be, and always in a folder the user chose: nothing there is
+    /// deleted by this program (see <see cref="CanRemove"/>).
+    /// </summary>
     public bool Remove(string name)
     {
-        if (!IsFileName(name)) return false;
+        if (!IsFileName(name) || !CanRemove) return false;
         try
         {
             string path = Path.Combine(Folder, name);
@@ -146,13 +224,17 @@ public sealed class SoundLibrary
         }
     }
 
+    /// <summary>True where <see cref="Remove"/> deletes files: in the usual folder, not in one the user chose.</summary>
+    public bool CanRemove => !UsesChosen;
+
     /// <summary>What went wrong with <see cref="Add"/>, in words.</summary>
     public static string Problem(string problem) => problem switch
     {
         "no_file" => "The file could not be read: it may have been moved or deleted.",
         "not_wav" => "That is not a WAV file (.wav). Other kinds of sound have to be saved as WAV first.",
         "too_big" => "That file is too big: a sound can be 10 MB at most.",
-        "too_many" => "There is no room for more sounds: remove one first.",
+        "too_many" => "There is no room for more sounds: 50 are listed at most. Take one out of the folder first.",
+        "already_there" => "There is already a sound of that name in the folder: it was left as it is.",
         "not_saved" => "The sound could not be saved on this computer.",
         _ => "That did not work.",
     };

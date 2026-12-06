@@ -124,6 +124,13 @@ public sealed class Settings
     public string ReminderSound { get; set; } = "chime";
 
     /// <summary>
+    /// A folder of the user's own choosing for their sounds, picked on the Reminders window:
+    /// its .wav files are the sounds to choose from, in place of those of the usual sounds
+    /// folder beside the settings. Nothing in it is deleted or written over. Null for none.
+    /// </summary>
+    public string? SoundsFolder { get; set; }
+
+    /// <summary>
     /// A folder of the user's own choosing for their characters, picked on the Settings
     /// window. It is looked in before the usual one, which is still looked in after it, as
     /// are the characters that come with the program. Null for none.

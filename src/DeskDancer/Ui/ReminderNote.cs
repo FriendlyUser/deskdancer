@@ -26,8 +26,20 @@ static class ReminderLook
     {
         string clean = ReminderColours.Clean(colour);
         if (clean == "") return Gold;
+        // (Only the eight are kept: a colour of the user's own can be any of millions.)
+        if (ReminderColours.IsCustom(clean)) return Brush(clean);
         if (!Colours.TryGetValue(clean, out var brush)) Colours[clean] = brush = Brush(ReminderColours.HexOf(clean));
         return brush;
+    }
+
+    /// <summary>
+    /// The brush for words in one of a reminder's colours on the note: the colour itself, or a
+    /// lighter one where it would be too dark to read there (<see cref="ReminderColours.TextHexOf"/>).
+    /// </summary>
+    public static IBrush TextOf(string? colour)
+    {
+        string hex = ReminderColours.HexOf(colour), legible = ReminderColours.TextHexOf(colour);
+        return legible == hex ? Of(colour) : Brush(legible);
     }
 
     /// <summary>A dot in one of a reminder's colours, for the lists of the Reminders window. Its Tag is the colour as it is kept ("" for gold).</summary>
@@ -195,14 +207,18 @@ public sealed class ReminderNote : Window
 
     /// <summary>
     /// Gives the note's edge, and the line that says who reminds you, one of a reminder's
-    /// colours (see <see cref="ReminderColours"/>); "" and anything that is none of them is gold.
+    /// colours (see <see cref="ReminderColours"/>: one of the eight, or one of the user's own);
+    /// "" and anything that is no colour is gold.
     /// </summary>
     public void SetColour(string? colour)
     {
         string clean = ReminderColours.Clean(colour);
-        if (clean == Colour && ReferenceEquals(_panel.BorderBrush, ReminderLook.Of(clean))) return;
+        if (clean == Colour && _panel.BorderBrush is ISolidColorBrush edge && edge.Color == Color.Parse(ReminderColours.HexOf(clean))) return;
         Colour = clean;
-        _panel.BorderBrush = NameLine.Foreground = ReminderLook.Of(clean);
+        var brush = ReminderLook.Of(clean);
+        _panel.BorderBrush = brush;
+        // (The line that says who reminds you is words: in a dark colour of the user's own it is made light enough to read.)
+        NameLine.Foreground = ReminderColours.TextHexOf(clean) == ReminderColours.HexOf(clean) ? brush : ReminderLook.TextOf(clean);
     }
 
     /// <summary>Saves what the note looks like to a PNG.</summary>

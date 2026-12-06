@@ -30,6 +30,8 @@ public static class DevTools
     public static int PlaySound(CliOptions options)
     {
         var library = new SoundLibrary();
+        // The user's own sounds are where the settings say: in the folder they chose, if they chose one.
+        if (!options.Fresh) library.Chosen = library.CleanFolder(Settings.Load().SoundsFolder);
         string choice = options.PlaySound ?? "";
         byte[]? bytes = null;
         try
