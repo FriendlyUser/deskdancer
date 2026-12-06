@@ -1066,6 +1066,8 @@ public static class SmokeTest
                 var mate = First();
                 // On top, never taking the keyboard, out of the taskbar; and it says what it is about.
                 if (!note.Topmost || note.ShowActivated || note.ShowInTaskbar || note.IsActive) RemindersFail("the note should be on top, and never take the keyboard");
+                // In front of the mate that holds it: the mate's window reaches up past the note, and takes clicks there while the mate dances.
+                if (!ReferenceEquals(note.Owner, mate)) RemindersFail("the note should belong to the window of the mate that holds it, which keeps it in front of that window");
                 if (note.TitleLine.Text != "Smoke reminder" || note.NameLine.Text != $"{mate.Character.DisplayName} reminds you" || note.WhenLine.Text != "Your timer is up"
                     || !note.OpenButton.IsVisible || note.SnoozeButton.Content as string != "In 10 min" || note.MoreLine.IsVisible)
                     RemindersFail($"the note does not say what it is about: \"{note.NameLine.Text}\", \"{note.TitleLine.Text}\", \"{note.WhenLine.Text}\"");

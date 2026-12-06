@@ -54,8 +54,10 @@ static class ReminderLook
 /// <para>
 /// <see cref="ReminderKeeper"/> makes one, fills it in (<see cref="Fill"/>) and shows it: a
 /// little window of its own that floats just above the mate and follows it about, always on
-/// top, and never taking the keyboard from what the user is typing in. It stays until it is
-/// answered:
+/// top, and never taking the keyboard from what the user is typing in. It is shown as a
+/// window that belongs to the mate's (its owner), which keeps it in front of the mate's own
+/// window: that one reaches up past the note, to leave the mate room to jump. It stays until
+/// it is answered:
 /// </para>
 /// <list type="bullet">
 /// <item>Open the link (only when the reminder has a web address): opens it, and is done;</item>

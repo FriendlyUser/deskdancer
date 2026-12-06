@@ -329,7 +329,9 @@ actions, is yours to choose: see **Who tells you** below.) The note has up to fo
 | **Turn reminders off** | Switches every reminder off. The one on the note is kept, and comes back when you switch them on again. |
 
 The note stays until you answer it, and the mate hops (or does what you chose) again every
-three minutes while it waits. While a note is up, the mate's right-click menu starts with the same answers. If
+three minutes while it waits. The note is always in front of the mate that holds it, so a
+mate that jumps or dances goes behind it and its buttons can still be clicked. While a note
+is up, the mate's right-click menu starts with the same answers. If
 several things are due at once, they come one after the other, and the note says how many
 are waiting.
 
