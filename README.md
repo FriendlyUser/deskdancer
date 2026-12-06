@@ -868,6 +868,12 @@ that the folder opens in the Files app, and that unticking Backflip under **Move
 switches it off. The screenshots are saved as artifacts, and a rough outline of what
 appeared on the screen is printed in the job's log.
 
+A newly started emulator is busy with itself, and Android may then say that its own home
+screen "isn't responding". That box takes every touch on the screen. So the test first waits
+for the phone to calm down, and answers such a box with **Wait** whenever one is up. If the
+box took the swipe meant for the mate, the swipe is made again. A touch that is lost with no
+such box in the way still fails the test.
+
 ### Making a release
 
 Set `<Version>` in `src/DeskDancer/DeskDancer.csproj` to the new number, then on GitHub open
