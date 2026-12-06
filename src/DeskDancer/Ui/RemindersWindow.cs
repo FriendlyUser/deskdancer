@@ -474,7 +474,7 @@ public sealed class RemindersWindow : Window
         string when = ReminderWords.When(one, now) + (soon != "" && one.Start > now ? $" ({soon})" : "");
         string where = string.Join(" · ", new[] { one.Kind == "timer" ? "timer" : "", one.Place, one.Calendar }.Where(part => part != ""));
         var words = new StackPanel { Spacing = 2 };
-        words.Children.Add(new TextBlock { Text = one.Title != "" ? one.Title : "(no name)", Foreground = Ink, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        words.Children.Add(new TextBlock { Text = ReminderWords.Title(one), Foreground = Ink, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         words.Children.Add(new TextBlock { Text = when, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
         if (where != "") words.Children.Add(new TextBlock { Text = where, Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
         var row = new DockPanel();
@@ -585,7 +585,7 @@ public sealed class RemindersWindow : Window
         {
             var (problem, id, _) = await _keeper.AddWeb(AddressBox.Text ?? "");
             if (_closed) return problem;
-            Say(_calendarStatus, problem == "" && Book.FindCalendar(id) is { } added ? ReminderWords.ReadReport(added) : ReminderWords.Problem(problem), problem != "");
+            SayRead(problem, id);
             if (problem == "") AddressBox.Text = "";
             return problem;
         }
@@ -600,8 +600,12 @@ public sealed class RemindersWindow : Window
         Say(_calendarStatus, "Reading the calendar...", false);
         var (problem, _, _) = await _keeper.ReadAgain(id);
         if (_closed) return;
-        Say(_calendarStatus, problem == "" && Book.FindCalendar(id) is { } read ? ReminderWords.ReadReport(read) : ReminderWords.Problem(problem), problem != "");
+        SayRead(problem, id);
     }
+
+    /// <summary>Says under the calendars how reading the calendar <paramref name="id"/> went: what was read, or the problem.</summary>
+    void SayRead(string problem, string id) =>
+        Say(_calendarStatus, problem == "" && Book.FindCalendar(id) is { } read ? ReminderWords.ReadReport(read) : ReminderWords.Problem(problem), problem != "");
 
     /// <summary>Saves what this window looks like to a PNG.</summary>
     public void Snapshot(string path) => ReminderLook.Snapshot(this, path);

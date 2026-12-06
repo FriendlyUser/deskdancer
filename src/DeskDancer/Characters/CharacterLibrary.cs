@@ -217,9 +217,6 @@ public sealed class CharacterLibrary
         return bytes;
     }
 
-    /// <summary>Creates the per-user characters folder with a short how-to in it, and returns its path.</summary>
-    public static string EnsureUserFolder() => EnsureFolder(UserFolder);
-
     /// <summary>Creates the folder the user's own characters are kept in (<see cref="SaveFolder"/>), with a short how-to in it, and returns its path.</summary>
     public string EnsureSaveFolder() => EnsureFolder(SaveFolder);
 

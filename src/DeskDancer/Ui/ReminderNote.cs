@@ -153,7 +153,7 @@ public sealed class ReminderNote : Window
     public void Fill(Occurrence what, string mate, long now, int more, int snoozeMinutes)
     {
         NameLine.Text = $"{mate} reminds you";
-        TitleLine.Text = what.Title != "" ? what.Title : "(no name)";
+        TitleLine.Text = ReminderWords.Title(what);
         string soon = ReminderWords.HowSoon(what.Start, now), when = ReminderWords.When(what, now);
         WhenLine.Text = what.Kind == "timer" ? "Your timer is up" : what.AllDay || soon == "" ? when : $"{when} ({soon})";
         string where = string.Join(" · ", new[] { what.Place, what.Calendar }.Where(part => part != ""));

@@ -12,6 +12,9 @@ public static class ReminderWords
     public static readonly string[] Months =
         ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+    /// <summary>The name of something as it is shown: its own, or "(no name)" for an event of a calendar that came without one.</summary>
+    public static string Title(Occurrence what) => what.Title != "" ? what.Title : "(no name)";
+
     /// <summary>A time of day: "09:05".</summary>
     public static string Clock(long time)
     {
@@ -33,6 +36,9 @@ public static class ReminderWords
         _ => Date(time, YearOf(time) != YearOf(now)),
     };
 
+    /// <summary>A day and a time of day: "Today 14:30".</summary>
+    static string DayAndClock(long time, long now) => $"{Day(time, now)} {Clock(time)}";
+
     /// <summary>The date a time is on: "Mon 14 December", or with the year "Mon 14 December 2026".</summary>
     public static string Date(long time, bool withYear = false)
     {
@@ -53,7 +59,7 @@ public static class ReminderWords
             long last = end > start ? end - 1 : start;
             return IcsReader.DayOf(last) > IcsReader.DayOf(start) ? $"{Day(start, now)} to {Day(last, now)}, all day" : $"{Day(start, now)}, all day";
         }
-        if (end <= start) return $"{Day(start, now)} {Clock(start)}";
+        if (end <= start) return DayAndClock(start, now);
         return IcsReader.DayOf(end) == IcsReader.DayOf(start) ? $"{Day(start, now)} {Clock(start)} - {Clock(end)}"
             : $"{Day(start, now)} {Clock(start)} - {Day(end, now)} {Clock(end)}";
     }
@@ -94,10 +100,10 @@ public static class ReminderWords
         if (reminder.IsTimer)
         {
             long rings = book.WallOf(reminder.Due);
-            string next = $"{Day(rings, now)} {Clock(rings)}";
+            string next = DayAndClock(rings, now);
             return reminder.Again ? $"every {Length(reminder.Minutes)} (next: {next})" : $"once, {next}";
         }
-        if (reminder.Repeat == "none") return $"{Day(reminder.At, now)} {Clock(reminder.At)}";
+        if (reminder.Repeat == "none") return DayAndClock(reminder.At, now);
         return $"{RepeatName(reminder.Repeat)} at {Clock(reminder.At)}, from {Date(reminder.At, YearOf(reminder.At) != YearOf(now))}";
     }
 
@@ -106,8 +112,6 @@ public static class ReminderWords
     {
         "no_title" => "Say what to remind you of first.",
         "bad_minutes" => "Choose between 1 minute and a week.",
-        "bad_time" => "That is not a time of day: write it like 09:30.",
-        "bad_day" => "That is not a date: write it like 2026-12-14.",
         "in_the_past" => "That time has gone by already: pick a later one, or make it repeat.",
         "too_many" => "There is no room for more: remove one first.",
         "bad_link" => "The link has to be a web address that starts with https:// or http://.",
