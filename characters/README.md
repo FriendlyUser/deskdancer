@@ -66,8 +66,8 @@ once through at its own speed, as long as the animation is, with no notes and no
 and then the mate goes back to standing about. It is also done now and then unasked. Start
 and end an action standing as in your idle picture, so the mate goes into it and comes out
 of it without a jump. `domo` has three: `action_bubble_tea`, `action_fart` and
-`action_apple_tree`; `piplup` has one, `action_take_a_bow`, and so has `munchlax`,
-`action_nod_off`.
+`action_apple_tree`; `piplup` has one, `action_take_a_bow`; and `munchlax` has two,
+`action_nod_off` and `action_berry_bowl`.
 
 An action can take the mate across the screen. Draw the character running on the spot, in
 the middle of the picture, and say in `character.json` how far it has really got at each

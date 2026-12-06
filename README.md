@@ -162,9 +162,13 @@ ears, its arms and the hem of its fur swing after it on springs. It has three da
 own: **Belly Drum**, when it drums on its belly until it jumps for joy in a burst of stars;
 **Metronome**, rocking from side to side, tick, tock, while a light gathers at its paws,
 then spinning round as the light goes off; and **Apple Toss**, an apple tossed from paw to
-paw over its head and caught in its mouth. It also has an action, **Nod Off**. Pick it under
-**Character**, or start with `--character munchlax`. How it is drawn, and how to change it,
-is in [characters/munchlax/_source](characters/munchlax/_source/README.md).
+paw over its head and caught in its mouth. It also has two actions: **Nod Off**, and
+**Berry Bowl**, when a bowl heaped with berries and Poké Blocks pops out of thin air beside
+it. It jumps, sniffs the air, creeps up to the bowl on tiptoe, takes it in its paws, eats a
+few from its paw and one tossed up and caught, and then has the rest with its face in the
+bowl. Pick it under **Character**, or start with `--character munchlax`. How it is drawn,
+and how to change it, is in
+[characters/munchlax/_source](characters/munchlax/_source/README.md).
 
 Switch between them under **Character** in the menu. You can also drop in a folder of
 your own images and it becomes a character that walks and dances too: see
@@ -493,7 +497,8 @@ image characters are bounced, leaned, spun and flipped as a whole.
 
 Some characters can do things that are not dances: Domo and Plush Domo can have a bubble
 tea (about 8½ seconds), fart (about 7) and be chased by an apple (about 23), Piplup can
-take a bow (4), Frankie can lose his head (4), and Munchlax can nod off (7½). An action is
+take a bow (4), Frankie can lose his head (4), and Munchlax can nod off (7½) and eat a bowl
+of berries that pops out of thin air (21½). An action is
 played once through at its own speed, with no music notes and no dance floor under the
 mate, and then the mate goes back to standing about. Pick one from
 **Actions** in the right-click menu; a mate also does one of its actions now and then on
@@ -505,7 +510,8 @@ An action can take the mate somewhere. In Apple Tree, Domo runs about two and th
 quarter heights one way and nearly four and a half back, and ends up to one side of where
 he started. Where the screen leaves no room for that, the whole action is played the other
 way round, tree and all; and if there is no room either way, he runs on the spot against
-the edge of the screen for the part that does not fit.
+the edge of the screen for the part that does not fit. In Berry Bowl, Munchlax creeps nearly
+half its height towards the bowl.
 
 A character of your own can have actions too: see
 [characters/README.md](characters/README.md#adding-animations).

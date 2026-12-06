@@ -175,6 +175,17 @@ TONGUE = (rgb(244, 132, 150), rgb(196, 90, 120))
 RED = (rgb(232, 52, 46), rgb(150, 20, 40))           # an apple
 STALK = (rgb(120, 82, 46), rgb(80, 50, 30))
 LEAF = (rgb(110, 190, 70), rgb(50, 124, 60))
+BOWL = (rgb(232, 96, 74), rgb(142, 44, 62))          # a bowl, its rim, and what it is heaped with
+BOWL_RIM = (rgb(252, 238, 212), rgb(186, 170, 172))
+HEAP = (rgb(226, 132, 160), rgb(142, 70, 108))
+AGUAV = (rgb(124, 198, 98), rgb(50, 118, 86))        # an Aguav Berry: green, with a pale base
+AGUAV_BASE = (rgb(240, 228, 152), rgb(170, 150, 110))
+CHESTO = (rgb(88, 108, 218), rgb(44, 50, 128))       # a Chesto Berry: blue, with a tan cap
+CHESTO_CAP = (rgb(228, 198, 142), rgb(150, 118, 100))
+BLOCKS = {"block_pink": (rgb(248, 152, 182), rgb(170, 82, 122)),       # Poké Blocks
+          "block_blue": (rgb(122, 184, 242), rgb(58, 100, 172)),
+          "block_gold": (rgb(250, 210, 92), rgb(182, 130, 50))}
+WHIFF = rgb(255, 238, 206)                           # a smell on the air
 SPARK = rgb(255, 214, 60)
 SPARK_LIGHT = rgb(255, 246, 180)
 BUBBLE = rgb(190, 232, 255)
@@ -502,6 +513,8 @@ def shapes():
 
 # What a surface is: the numbers the painter is given for each pixel.
 BODY_M, HEM_M, CAP_M, JAW_M, ROOF_M, FLOOR_M, TONGUE_M, TOOTH_M, EAR_M, ARM_M, FOOT_M, CLAW_M, APPLE_M, STALK_M, LEAF_M = range(15)
+BOWL_M, BOWL_RIM_M, HEAP_M, AGUAV_M, AGUAV_BASE_M, CHESTO_M, CHESTO_CAP_M, BLOCK_PINK_M, BLOCK_BLUE_M, BLOCK_GOLD_M = range(15, 25)
+BLOCK_MS = {"block_pink": BLOCK_PINK_M, "block_blue": BLOCK_BLUE_M, "block_gold": BLOCK_GOLD_M}
 NOWHERE = F(1e5)
 HEM_SHARES = np.array(HEM_VARY, np.float32)
 
@@ -589,7 +602,7 @@ class Model:
         # is squashed shorter by as much (or, pulled up, stretched).
         self.settle = min(1.0, max(-0.4, p["crouch"] / (0.5 * (BODY_AT[2] - HEM_LOW))))
         self.things = []
-        for kind, at, size_, turn_, roll_ in p["things"]:
+        for kind, at, size_, turn_, roll_, *_ in p["things"]:
             self.things.append((kind, Frame(ry(turn_) @ rz(roll_) * size_, at).ready(), size_))
 
         # Balls that between them hold all of it, for knowing which pixels to look at and
@@ -750,6 +763,45 @@ class Model:
                 take(d * frame.shrink, APPLE_M)
                 take(rod(ax, ay, az, (0, 0.72, 0), (0.1, 1.2, 0), 0.07, 0.06) * frame.shrink, STALK_M)
                 take(egg(ax - F(0.34), ay - F(1.02), az, F(0.3), F(0.05), F(0.16)) * frame.shrink, LEAF_M)
+                continue
+            # The bowl and what is in it are small, and there may be a dozen of them: each
+            # is asked about only for the points near it.
+            near = close((frame.t, 1.9 * size_))
+            if not near.any():
+                continue
+            ax, ay, az = frame.local(x[near], y[near], z[near])
+
+            def put(d, m):
+                all_ = np.full(x.shape, NOWHERE)
+                all_[near] = d * frame.shrink
+                take(all_, m)
+            if what_ == "bowl":
+                # The lower half of a flattened ball, hollowed out, standing on a flat
+                # bottom, with a round lip along its rim. Its bottom is at 0 and its rim at 0.62.
+                r = np.sqrt(ax * ax + az * az)
+                outer = np.maximum(egg(ax, ay - F(0.62), az, F(1.0), F(0.62), F(1.0)), ay - F(0.62))
+                inner = egg(ax, ay - F(0.62), az, F(0.88), F(0.5), F(0.88))
+                put(np.maximum(np.maximum(outer, -inner), F(0.05) - ay) * F(0.85), BOWL_M)
+                put(np.sqrt((r - F(0.95)) ** 2 + (ay - F(0.62)) ** 2) - F(0.08), BOWL_RIM_M)
+            elif what_ == "heap":
+                # What the bowl is heaped with, under the berries: a low mound, which sinks
+                # into the bowl as it is eaten (the clip moves it down).
+                put(np.maximum(egg(ax, ay, az, F(0.86), F(0.36), F(0.86)), -ay - F(0.3)) * F(0.8), HEAP_M)
+            elif what_ == "aguav":
+                # Round below and drawn up to a point, with a pale base.
+                tip = rod(ax, ay, az, (0, 0.5, 0), (0, 1.3, 0), 0.52, 0.07)
+                put(melt(egg(ax, ay, az, F(0.95), F(1.0), F(0.95)), tip, 0.25) * F(0.85), AGUAV_M)
+                put(egg(ax, ay + F(0.66), az, F(0.7), F(0.42), F(0.7)) * F(0.85), AGUAV_BASE_M)
+            elif what_ == "chesto":
+                # Squat and round, with a tan cap and a stub of stalk on it.
+                put(egg(ax, ay, az, F(1.0), F(0.86), F(1.0)) * F(0.85), CHESTO_M)
+                cap = np.minimum(egg(ax, ay - F(0.52), az, F(0.72), F(0.46), F(0.72)), rod(ax, ay, az, (0, 0.8, 0), (0.06, 1.2, 0), 0.13, 0.09))
+                put(cap * F(0.85), CHESTO_CAP_M)
+            elif what_ in BLOCK_MS:
+                # A cube with its edges rounded off.
+                qx, qy, qz = np.abs(ax) - F(0.6), np.abs(ay) - F(0.6), np.abs(az) - F(0.6)
+                out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+                put(out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - F(0.2), BLOCK_MS[what_])
         return (best, kind) if what else best
 
 
@@ -774,7 +826,8 @@ BASE = dict(
     foot_l=(0.0, 0.0, 0.0, 0.0, 0.0),    # each foot: moved out, up and forwards, in units; its toes tipped up, and
     foot_r=(0.0, 0.0, 0.0, 0.0, 0.0),    # turned outwards, in degrees
     hem=(0.0, 0.0),                      # the hem of its fur swung to its left and forwards, in units
-    things=(),                           # solid things beside it: (what, where, how big, turned, rolled)
+    things=(),                           # solid things beside it: (what, where, how big, turned, rolled), and
+                                         # optionally True if it holds it, so that it goes with it when it is stood
     fx=(),                               # flat things drawn over it or behind it
     flash=0.0,                           # how far the whole of it is lit to white, 0 to 1
 )
@@ -881,6 +934,11 @@ def paint(model, x, y, z):
     coat.fill(kind == APPLE_M, RED, 0.8)
     coat.fill(kind == STALK_M, STALK)
     coat.fill(kind == LEAF_M, LEAF, 0.5)
+    for m, colours, rim in ((BOWL_M, BOWL, 0.7), (BOWL_RIM_M, BOWL_RIM, 0.7), (HEAP_M, HEAP, 0.4), (AGUAV_M, AGUAV, 0.7),
+                            (AGUAV_BASE_M, AGUAV_BASE, 0.6), (CHESTO_M, CHESTO, 0.7), (CHESTO_CAP_M, CHESTO_CAP, 0.6)):
+        coat.fill(kind == m, colours, rim)
+    for name, m in BLOCK_MS.items():
+        coat.fill(kind == m, BLOCKS[name], 0.7)
     amount = np.zeros(n, np.float32)
 
     def edge(inside, soft):
@@ -1293,11 +1351,26 @@ def pom_(size, rot=0.0):
     return shade
 
 
-def crumb_(size, rot=0.0, red=False):
-    """A bit of apple: of its skin, or of its flesh."""
+def crumb_(size, rot=0.0, red=False, tint=None):
+    """A bit of apple: of its skin, or of its flesh. Or, with `tint`, a bit of a berry or a
+    Poké Block: the name of one of the things in the bowl."""
+    colour = {"aguav": AGUAV, "chesto": CHESTO, "heap": HEAP, **BLOCKS}[tint][0] if tint else (RED[0] if red else WHITE[0])
+
     def shade(u, v):
         a, b = turned(u, v, rot)
-        return (RED[0] if red else WHITE[0]), solid(size - np.hypot(a * 0.85, b * 1.25))
+        return colour, solid(size - np.hypot(a * 0.85, b * 1.25))
+    return shade
+
+
+def whiff_(size, rot=0.0, wave=0.0):
+    """A smell on the air: a pale ribbon that winds, thin at both ends. `wave` is how far
+    along its winding it has got, in turns."""
+    def shade(u, v):
+        a, b = turned(u, v, rot)
+        along = np.clip(a / size, -1.0, 1.0)
+        mid = 0.24 * size * np.sin(2 * np.pi * (0.75 * along + wave))
+        thick = 0.11 * size * (1 - along * along) ** 0.7
+        return WHIFF, 0.8 * np.clip((thick - np.abs(b - mid)) * OUT * 0.5 + 0.5, 0.0, 1.0) * (np.abs(a) < size)
     return shade
 
 
@@ -1313,13 +1386,14 @@ def pop_(size, open_=0.0):
     return shade
 
 
-FLAT = dict(star=star_, glow=glow_, bubble=bubble_, dust=dust_, pom=pom_, crumb=crumb_, pop=pop_)
+FLAT = dict(star=star_, glow=glow_, bubble=bubble_, dust=dust_, pom=pom_, crumb=crumb_, pop=pop_, whiff=whiff_)
 
 
 def effects(img, model):
     for name, x, y, opts in model.pose["fx"]:
         opts = dict(opts)
         alpha, back, size = opts.pop("alpha", 1.0), opts.pop("back", False), opts.pop("size", 10.0)
+        opts.pop("fixed", None)
         if size > 0.2:
             stamp(img, x, y, size * (2.0 if name == "pop" else 1.25) + 2, FLAT[name](size, **opts), alpha, back)
     return img
@@ -1486,11 +1560,18 @@ def stand(pose):
 def stood(pose):
     """A pose stood on the floor, and the flat things a clip has placed on it moved with it:
     they were placed before it was stood, so they go by as far as standing it has moved
-    its shoulders in the picture. Dust is on the floor, and stays there."""
+    its shoulders in the picture. Dust is on the floor, and stays there, and so does
+    anything a clip marks as `fixed`: something that belongs to the room, not to Munchlax."""
     q = stand(pose)
+    if any(len(thing) > 5 and thing[5] for thing in q.get("things", ())):
+        # What it holds was placed in its paws before it was stood, and goes with them.
+        by = Model(q).upper.at(NECK) - Model(pose).upper.at(NECK)
+        q["things"] = [(thing[0], tuple(np.asarray(thing[1], float) + by)) + tuple(thing[2:]) if len(thing) > 5 and thing[5] else thing
+                       for thing in q["things"]]
     if q.get("fx"):
         a, b = seen(Model(pose).upper.at(NECK)), seen(Model(q).upper.at(NECK))
-        q["fx"] = [(name, x, y, opts) if name == "dust" else (name, x + b[0] - a[0], y + b[1] - a[1], opts) for name, x, y, opts in q["fx"]]
+        q["fx"] = [(name, x, y, opts) if name == "dust" or dict(opts).get("fixed") else (name, x + b[0] - a[0], y + b[1] - a[1], opts)
+                   for name, x, y, opts in q["fx"]]
     return q
 
 
@@ -2065,6 +2146,408 @@ def nod_off(t):
     return p
 
 
+# ---- Berry Bowl
+BOWL_R = 28.0                            # the bowl: half as wide
+BOWL_YAW = 64.0                          # how far round to our right it is turned while it creeps up to the bowl and eats
+BOWL_HELD = (0.0, 90.0, 72.0)            # the middle of the bowl's bottom when it is in its paws, in its body's own measurements
+BOWL_PAW = (20.0, 95.0, 68.0)            # and where a paw reaches for to be under it: out from the middle, up and forward
+BOWL_FROM = 214.0                        # how far to our right of it the bowl appears, on the sheet: what pops out
+                                         # round it must stay inside the mate's window, 0.86 of a height from the anchor
+BOWL_STEPS = 6                           # how many steps it creeps up to it in,
+BOWL_STEP = 0.5                          # each this long, in seconds,
+BOWL_GO = 4.5                            # from this moment on
+# What is in the bowl: (what, where it lies from the middle of the bowl's bottom, in bowl
+# radii across, up and towards its face, how big in radii, turned, rolled). The first three
+# are taken out with a paw, in turn; it has the rest with its face in the bowl.
+BOWL_FOOD = (
+    ("aguav", (-0.30, 1.10, 0.28), 0.34, 20.0, 12.0),
+    ("block_pink", (-0.36, 1.00, -0.26), 0.30, 30.0, 8.0),
+    ("chesto", (0.02, 1.22, -0.02), 0.34, 0.0, -8.0),
+    ("block_gold", (0.42, 1.00, 0.24), 0.28, -20.0, 10.0),
+    ("aguav", (0.40, 1.04, -0.30), 0.30, 60.0, -14.0),
+    ("block_blue", (0.04, 1.02, 0.52), 0.27, 10.0, -6.0),
+    ("chesto", (-0.02, 1.00, -0.56), 0.29, 0.0, 10.0),
+)
+
+
+def bowl_gone(t):
+    """How far it has crept towards the bowl by a moment, as a share of the way: a step at
+    a time, each one starting and stopping."""
+    u = (t - BOWL_GO) / BOWL_STEP
+    i = min(BOWL_STEPS, max(0, math.floor(u)))
+    return (i + ramp(u - i, 0.0, 1.0)) / BOWL_STEPS if i < BOWL_STEPS else 1.0
+
+
+def bowl_way():
+    """How far it creeps, on the sheet, in units: from where the bowl appears to where the
+    bowl is when it is in its paws."""
+    held = Model(dict(yaw=BOWL_YAW)).upper.at(BOWL_HELD)
+    return BOWL_FROM - seen(held)[0]
+
+
+def berry_bowl_travel(t):
+    """How far the app has moved the mate by a moment of Berry Bowl, in units of the sheet.
+    It creeps on the spot; the bowl, which hangs in the air where it appeared, is drawn
+    coming towards it by as much."""
+    return bowl_way() * bowl_gone(t)
+
+
+def berry_bowl(t):
+    """An action, twenty-one and a half seconds. A bowl heaped with berries and Poké Blocks pops out of
+    thin air beside it, on a little cloud. It jumps; the smell reaches it, and it sniffs,
+    turns, and creeps up to the bowl on tiptoe, nose first, paws out. It takes the bowl in
+    its paws and breathes it in. It eats an Aguav Berry and a Poké Block from its paw,
+    tosses a Chesto Berry up and catches it in its mouth, and then has the rest with its
+    face in the bowl. It swallows, looks into the empty bowl, which pops away again, pats
+    its belly, and burps. It starts and ends standing as in the idle clip.
+
+    While it creeps, the app moves the mate (`berry_bowl_travel`), so it walks on the spot
+    here and the bowl comes to it."""
+    pop_at, there, held_at = 0.9, BOWL_GO + BOWL_STEPS * BOWL_STEP + 0.4, BOWL_GO + BOWL_STEPS * BOWL_STEP + 1.1
+    picks = (10.0, 11.5, 13.0)           # when it starts on each of the three it takes with a paw
+    feast, up_at, away = 14.9, 16.7, 19.0  # its face goes into the bowl; it comes up again; the bowl pops away
+    turn_back = away + 1.75
+    way = bowl_way()
+    go = bowl_gone(t)
+    facing = ramp(t, 3.0, 1.3) * (1 - ramp(t, turn_back, 0.6))        # 0 as it stands in the idle clip, 1 turned to the bowl
+    yaw = FACING + (BOWL_YAW - FACING) * facing
+    c, s = math.cos(math.radians(BOWL_YAW)), math.sin(math.radians(BOWL_YAW))
+    p = dict(yaw=yaw)
+    fx, things = [], []
+    look, nod, turn_, tilt, mouth = [0.0, 0.0], 0.0, 0.0, 0.0, 0.0
+    up = blink(t, 0.35)
+    eyes = None
+    arm_l, arm_r = REST, REST
+    crouch = bow = squash = plump = breath = head_squash = 0.0
+
+    # Where the bowl is. Until it is in its paws it hangs in the room, bobbing, where it
+    # appeared: as the app moves the mate towards it, it is drawn coming the other way.
+    rest = np.array(Model(dict(yaw=BOWL_YAW)).upper.at(BOWL_HELD))         # where it will be taken, in the room
+    deep = eye().flat(rest)[2] / eye().far
+    hung = rest + np.array([(1 - go) * way * deep, 5.0 + 3.0 * math.sin(2 * math.pi * t / 1.7), 0.0])
+    took = ramp(t, held_at - 0.35, 0.35)                      # its paws come up under it, and it settles into them
+    grown = 0.0 if t < pop_at else min(1.0, (t - pop_at) / 0.12) + 0.22 * settle(t, pop_at + 0.12, 3.0, 6.0)
+    gone = ramp(t, away, 0.12)                                # it pops away again at the end
+    bowl_tilt = lift = 0.0
+
+    # ---- it appears: a light gathers in the air, and pop
+    bx, by, _ = seen(hung + np.array([0.0, 0.5 * BOWL_R, 0.0]))
+    if 0.25 <= t < pop_at + 0.1:
+        g = ramp(t, 0.25, 0.6)
+        fx.append(("glow", bx, by, dict(size=6 + 26 * g * (1 - ramp(t, pop_at, 0.1)), alpha=0.9, fixed=True)))
+        for k in range(5):
+            a = 2 * math.pi * (k / 5 + 0.6 * t)
+            r = 34 * (1 - g) + 8
+            fx.append(("star", bx + r * math.cos(a), by + r * math.sin(a), dict(size=3 + 4 * g, rot=140 * t + 30 * k, alpha=g * (1 - ramp(t, pop_at - 0.05, 0.1)), fixed=True)))
+    u = t - pop_at
+    if 0 <= u < 0.6:
+        # Puffs of cloud roll outwards, and stars fly off.
+        for k in range(6):
+            a = 2 * math.pi * (k + 0.5) / 6
+            r = 10 + 24 * (1 - math.exp(-5 * u))
+            fx.append(("dust", bx + r * math.cos(a), by + 0.8 * r * math.sin(a), dict(size=15 - 6 * u, alpha=(1 - u / 0.6) ** 1.5)))
+        for k in range(7):
+            a = 2 * math.pi * (k / 7 + 0.07)
+            r = 14 + 62 * u * (1 - 0.6 * u)
+            fx.append(("star", bx + r * math.cos(a), by + 1.5 * r * math.sin(a) - 40 * u * u, dict(size=7 * (1 - u / 0.6) + 2, rot=300 * u + 50 * k, alpha=1 - (u / 0.6) ** 2, fixed=True)))
+    if pop_at <= t < held_at + 0.3:
+        # The little cloud it rides on, which drifts apart once it is taken.
+        fade = (1 - ramp(t, held_at - 0.2, 0.5)) * min(1.0, (t - pop_at) / 0.2)
+        cx, cy, _ = seen(hung + np.array([0.0, -6.0, 0.0]))
+        spread = 10 * ramp(t, held_at - 0.2, 0.5)
+        for k, (ox, oy, size) in enumerate(((-17, 0, 13), (0, -3, 16), (17, 0, 13), (-8, 5, 11), (9, 5, 11))):
+            fx.append(("dust", cx + ox * (1 + 0.1 * spread) + 1.5 * math.sin(2 * math.pi * (t / 2.3 + 0.2 * k)), cy + oy - 0.6 * spread,
+                       dict(size=size, alpha=0.95 * fade, back=True)))
+
+    # ---- it jumps
+    u = t - (pop_at + 0.06)
+    if 0 <= u < 0.75:
+        hop = math.sin(math.pi * min(1.0, u / 0.36))
+        fling = 1 - ramp(u, 0.2, 0.5)
+        p.update(y=34 * hop, sway=5 * fling, pupil=0.62)
+        squash += -0.05 * hop + 0.09 * kick(u, 0.36, 7.0) * (u >= 0.36)
+        arm_l = arm_r = arm(56 * fling, 0, 0, 0)
+        p["foot_l"] = p["foot_r"] = (0, 0, 0, -16 * hop, 0)
+        p["ears"] = ((8 * fling, -6 * fling), (8 * fling, -6 * fling))
+        mouth = 0.4 * (1 - ramp(u, 0.45, 0.3))
+        nod -= 5 * hop
+        if 0.36 <= u < 0.7:
+            fx.append(("dust", -40, 2, dict(size=13 * (1 - (u - 0.36) / 0.34), alpha=0.8 * (1 - (u - 0.36) / 0.34))))
+
+    # ---- it stares at the bowl, and the smell reaches it
+    stare = ramp(t, pop_at + 0.1, 0.2) * (1 - ramp(t, 3.0, 1.3))    # its head is turned to it until the rest of it has turned
+    turn_ += 44 * stare
+    look[0] += 4.5 * stare * (1 - ramp(t, 2.6, 0.4))
+    tilt += 6 * hold(t, 1.75, 2.7, 0.3)
+    up = max(up, blink(t, 1.6, 1.95))
+    if pop_at + 0.9 <= t < there:
+        p["pupil"] = 1.0 + 0.3 * ramp(t, 2.2, 0.4)                  # its eyes grow round
+    # The smell: ribbons that wind from the bowl towards its nose, one after another.
+    nose = where(dict(yaw=yaw, head_yaw=turn_), "cap", (0, 2, HEAD_FRONT))[1]
+    for k in range(9):
+        born = 1.3 + 0.75 * k
+        age = (t - born) / 2.2
+        if 0 < age < 1 and t < held_at + 0.2:
+            x0, y0, _ = seen(hung + np.array([-0.3 * BOWL_R, 1.5 * BOWL_R, 0.0]))
+            x = x0 + (nose[0] + 6 - x0) * age
+            y = y0 + (nose[1] - 2 - y0) * age + 26 * math.sin(math.pi * age)
+            fx.append(("whiff", x, y, dict(size=20.0, rot=12 + 26 * math.cos(math.pi * age), wave=0.9 * t + 0.31 * k,
+                                           alpha=math.sin(math.pi * age) ** 0.7, fixed=True)))
+
+    # ---- it sniffs, eyes shut, nose up, and turns to it
+    sniffing = hold(t, 2.6, BOWL_GO + 0.2, 0.35)
+    sniffs = sum(bump(t, at, 0.36) for at in (2.75, 3.25, 3.75, 4.2))
+    nod -= 12 * sniffing + 4 * sniffs
+    head_squash += -0.035 * sniffs
+    breath += 1.2 * sniffs
+    bow += 4 * sniffing
+    if sniffing > 0.5:
+        eyes = SHUT if t < 4.0 else lids(0.45, 0.2)
+
+    # ---- it creeps up to it on tiptoe: nose first, paws out
+    creeping = hold(t, BOWL_GO - 0.3, there, 0.3)
+    if creeping > 0:
+        step_ = way / BOWL_STEPS
+        for key, side in (("foot_l", -1), ("foot_r", 1)):
+            # Each foot stays where it is put while the floor goes back under it; the nearer
+            # one is seen larger, so it covers less of the room for the same ground.
+            mine = eye().flat((0.0, 0.0, FOOT[2] * c - side * FOOT[0] * s))[2] / eye().far
+            at = lifted = toes = 0.0
+            for i in range(BOWL_STEPS + 1):
+                if (i % 2 == 0) != (side < 0):
+                    continue
+                start = BOWL_GO + BOWL_STEP * i - 0.04
+                target = way if i >= BOWL_STEPS - 1 else step_ * (i + 1.5)
+                v = (t - start) / 0.36
+                if v >= 1:
+                    at = target
+                elif v > 0:
+                    at = at + (target - at) * glide(v)
+                    lifted, toes = 9 * math.sin(math.pi * v), -14 * math.sin(math.pi * v)
+            along = (at - way * go) * mine
+            p[key] = (side * along * c, lifted, along * s, toes, -FOOT_OUT * creeping)
+        ph = math.pi * (t - BOWL_GO) / BOWL_STEP
+        moving = hold(t, BOWL_GO, there - 0.4, 0.25)
+        p.update(rock=2.6 * math.sin(ph) * moving)
+        crouch += 5 * creeping + 2.5 * abs(math.sin(ph)) * moving
+        bow += 5 * creeping
+        nod -= 7 * creeping * (1 - sniffing) + 3 * abs(math.sin(2 * ph)) * moving
+        tilt += 2.5 * math.sin(ph) * moving
+        reach_ = creeping * (1 - took)
+        arm_l = arm_r = arm(6 * reach_, 62 * reach_ + 5 * math.sin(2 * ph) * moving, 26 * reach_, 16 * reach_)
+        if eyes is None and t >= BOWL_GO:
+            eyes = lids(0.35, 0.25)                           # dreamy
+        mouth = max(mouth, 0.12 * creeping)
+
+    # ---- it takes the bowl in its paws, and breathes it in
+    holding = took * (1 - ramp(t, away + 0.25, 0.3))
+    hold_l, hold_r = reach(-1, (-BOWL_PAW[0], BOWL_PAW[1], BOWL_PAW[2]), rolled=-130.0, bent=20.0), reach(1, BOWL_PAW, rolled=-130.0, bent=20.0)
+    if holding > 0:
+        arm_l, arm_r = mix(arm_l, hold_l, holding), mix(arm_r, hold_r, holding)
+    gasp = hold(t, there - 0.1, held_at + 0.3, 0.2)
+    mouth = max(mouth, 0.5 * gasp)
+    if gasp > 0.5:
+        eyes, p["pupil"] = OPEN, 1.3
+    deep_ = hold(t, held_at + 0.2, picks[0] - 0.15, 0.3)                # two long breaths of it
+    sniffs = bump(t, held_at + 0.35, 0.55) + bump(t, held_at + 0.95, 0.55)
+    nod += 20 * deep_ - 5 * sniffs
+    breath += 1.8 * sniffs
+    head_squash += -0.03 * sniffs
+    if deep_ > 0.5:
+        eyes = HAPPY
+        _, (x, y, _) = where(dict(yaw=yaw, head_nod=18.0), "cap", (0, 4, HEAD_FRONT))
+        for k in range(2):
+            age = ((t - held_at - 0.2) / 0.6 + 0.5 * k) % 1.0
+            fx.append(("whiff", x + 16 - 12 * age, y - 26 + 22 * age, dict(size=13.0, rot=70.0, wave=1.4 * t + 0.5 * k, alpha=math.sin(math.pi * age))))
+
+    # ---- one at a time, from its paw: a berry, a block, and a berry tossed up and caught
+    eaten = [None] * len(BOWL_FOOD)      # for each thing in the bowl, where it is instead, once it has left it; False once it is gone
+    chews = []                           # (when it shut its mouth on something, what it was)
+    pick_l = reach(-1, (-14.0, 112.0, 62.0), rolled=-90.0, bent=25.0)   # its paw at the bowl, palm up
+    to_mouth = reach(-1, (-15.0, 127.0, 62.0), rolled=-90.0, bent=25.0) # and held up beside its mouth
+    for n, start in enumerate(picks):
+        u = t - start
+        if u < 0:
+            continue
+        kind = BOWL_FOOD[n][0]
+        size = BOWL_FOOD[n][2] * BOWL_R
+        tossed = n == 2
+        shut = 1.46 if tossed else 0.92                       # when its mouth shuts on it
+        chews.append((start + shut, kind))
+        if u >= shut:
+            eaten[n] = False
+            if not tossed and u < shut + 0.3:                 # its paw goes back under the bowl
+                arm_l = mix(to_mouth, hold_l, ramp(u, shut, 0.3))
+            continue
+        dip, raise_ = ramp(u, 0.0, 0.3), ramp(u, 0.36, 0.34)
+        if tossed:
+            # Its paw comes up under the berry, dips, and flicks it into the air; its head
+            # goes back, mouth wide, and it comes down in.
+            flick = 0.62
+            wind = bump(u, flick - 0.3, 0.3)
+            arm_l = mix(mix(hold_l, pick_l, dip), mix(pick_l, to_mouth, 0.55), ramp(u, flick - 0.12, 0.16) - 0.25 * wind)
+            arm_l = mix(arm_l, hold_l, ramp(u, flick + 0.3, 0.35))
+            crouch += 5 * wind - 3 * bump(u, flick - 0.05, 0.4)
+            waiting = ramp(u, flick, 0.25)
+            nod -= 22 * waiting
+            mouth = max(mouth, 0.95 * waiting)
+            eyes = OPEN
+        else:
+            arm_l = mix(mix(hold_l, pick_l, dip), to_mouth, raise_)
+            mouth = max(mouth, 0.8 * ramp(u, 0.5, 0.25))
+            nod += 6 * raise_ - 4 * ramp(u, 0.5, 0.25)
+            look[1] -= 2.5 * (1 - raise_)
+        # It hops out of the bowl on to its paw; from there it is put in at its mouth, or
+        # tossed up and comes down in.
+        if tossed and u >= 0.62:
+            eaten[n] = ("air", (u - 0.62) / (shut - 0.62))
+        elif not tossed and u >= 0.74:
+            eaten[n] = ("in", (u - 0.74) / (shut - 0.74))
+        elif u >= 0.22:
+            eaten[n] = ("paw", min(1.0, (u - 0.22) / 0.14))
+
+    # ---- the rest, with its face in the bowl
+    in_bowl = hold(t, feast, up_at, 0.3)
+    greedy = hold(t, picks[2] + 1.65, feast + 0.2, 0.2)       # it looks at what is left, and grins
+    if greedy > 0.4:
+        eyes, p["pupil"] = lids(0.25, 0.45), 1.15
+        mouth = max(mouth, 0.2 * greedy)
+    lift += 9 * in_bowl
+    bowl_tilt += 16 * in_bowl
+    munch = max(0.0, math.sin(2 * math.pi * 3.5 * (t - feast))) * hold(t, feast + 0.25, up_at - 0.15, 0.15)
+    nod += 24 * in_bowl + 5 * munch
+    bow += 3 * in_bowl
+    mouth = max(mouth, 0.3 * in_bowl + 0.3 * munch)
+    head_squash += 0.03 * munch
+    tilt += 4 * math.sin(2 * math.pi * 1.75 * (t - feast)) * in_bowl
+    if in_bowl > 0.5:
+        eyes = HAPPY
+    for n in range(3, len(BOWL_FOOD)):
+        went = feast + 0.4 + 0.33 * (n - 3)
+        if t >= went:
+            eaten[n] = False
+            chews.append((went, BOWL_FOOD[n][0]))
+    sunk = ramp(t, feast + 0.3, up_at - feast - 0.5)          # what it is heaped with goes down as it eats
+    if feast + 0.3 <= t < up_at - 0.1:
+        chews.append((feast + 0.3 + 0.28 * math.floor((t - feast - 0.3) / 0.28), "heap"))
+
+    # ---- it comes up with its cheeks full, chews, and swallows
+    u = t - up_at
+    if 0 <= u < 1.4:
+        full = 1 - ramp(u, 0.95, 0.25)
+        chew = max(0.0, math.sin(2 * math.pi * 2.2 * (u - 0.1))) * (0.1 < u < 0.9)
+        gulp = bump(u, 0.92, 0.32)
+        head_squash += 0.06 * full + 0.03 * chew
+        mouth = max(mouth, 0.16 * chew)
+        nod += 4 * chew + 10 * gulp - 5 * bump(u, 0.7, 0.25)
+        tilt += 3 * math.sin(2 * math.pi * 2.2 * u) * (u < 0.9)
+        plump += 0.05 * bump(u, 1.0, 0.35)
+        breath += 1.5 * bump(u, 0.98, 0.38)
+        eyes = HAPPY
+
+    # ---- the bowl is empty. It looks into it, and it pops away
+    peer = hold(t, up_at + 1.35, away + 0.1, 0.2)
+    nod += 16 * peer
+    look[1] -= 3.5 * peer
+    tilt += 5 * hold(t, up_at + 1.8, away, 0.25)
+    if peer > 0.5:
+        eyes = lids(max(0.3, blink(t, away - 0.75, away - 0.4)), 0.0)
+    u = t - away
+    if 0 <= u < 0.5:
+        hx, hy, _ = seen(Model(dict(yaw=yaw)).upper.at((0.0, BOWL_HELD[1] + 0.5 * BOWL_R, BOWL_HELD[2])))
+        for k in range(5):
+            a = 2 * math.pi * (k + 0.25) / 5
+            r = 10 + 44 * (1 - math.exp(-6 * u))
+            fx.append(("dust", hx + r * math.cos(a), hy + 0.7 * r * math.sin(a), dict(size=15 - 10 * u, alpha=(1 - u / 0.5) ** 1.5)))
+        for k in range(5):
+            a = 2 * math.pi * (k / 5 + 0.1)
+            r = 14 + 120 * u * (1 - 0.7 * u)
+            fx.append(("star", hx + r * math.cos(a), hy + r * math.sin(a), dict(size=6 * (1 - u / 0.5) + 2, rot=260 * u + 40 * k, alpha=1 - (u / 0.5) ** 2)))
+        p["pupil"] = 0.75
+        eyes = OPEN
+        nod -= 6 * bump(u, 0.0, 0.4)
+        squash += -0.02 * bump(u, 0.0, 0.3)
+
+    # ---- it pats its belly, sighs, and burps
+    u = t - (away + 0.5)
+    if 0 <= u < 1.9:
+        pat = hold(u, 0.0, 1.0, 0.25)
+        taps = min(1.0, max(0.0, 1.6 * math.sin(2 * math.pi * 3 * (u - 0.25)))) * hold(u, 0.2, 0.95, 0.1)
+        if pat > 0:
+            arm_l = mix(arm_l, mix(on_belly(-1, 1.0), on_belly(-1), taps), pat)
+        plump += 0.06 * hold(u, 0.0, 1.4, 0.3) + 0.03 * taps
+        breath += 1.6 * bump(u, 0.15, 0.9)
+        tilt += 4 * pat
+        burp = bump(u, 1.05, 0.22)
+        mouth = max(mouth, 0.34 * burp)
+        nod -= 7 * burp
+        head_squash += -0.04 * burp
+        if 1.05 <= u < 1.4:
+            _, (x, y, _) = where(dict(yaw=yaw), "jaw", (0, MOUTH_Y + 2, HEAD_FRONT))
+            age = (u - 1.05) / 0.35
+            fx.append(("pop", x + 10 + 16 * age, y + 6 + 12 * age, dict(size=4.0 + 3 * age, open_=age, alpha=1 - age * age)))
+        eyes = HAPPY if u < 1.03 else OPEN if u < 1.35 else lids(blink(u, 1.5))
+
+    # ---- chewing what it has just shut its mouth on, and the crumbs
+    for at, kind in chews:
+        chew = t - at
+        if not 0 <= chew < 0.75:
+            continue
+        if kind != "heap" and t < feast:
+            going = max(0.0, math.sin(2 * math.pi * 2.6 * (chew - 0.06))) * (0.06 < chew < 0.62)
+            head_squash += 0.07 * kick(chew, 0.0, 9.0) + 0.03 * going
+            mouth = max(mouth, 0.2 * going)
+            nod += 4 * going + 6 * bump(chew, 0.6, 0.15)
+            tilt += 3 * math.sin(2 * math.pi * 2.6 * chew)
+            eyes = HAPPY
+        _, (mx, my, _) = where(dict(yaw=yaw, head_nod=nod), "jaw", (0, MOUTH_Y, 0.9 * HEAD_FRONT))
+        for k in range(3 if kind == "heap" else 4):
+            rnd = random.Random(int(at * 100) * 7 + k)
+            age = chew / 0.7
+            if 0.03 < age < 1:
+                fx.append(("crumb", mx + rnd.uniform(-10, 60) * age ** 0.6, my + rnd.uniform(10, 50) * age - 120 * age * age,
+                           dict(size=rnd.uniform(3.0, 4.6), rot=rnd.uniform(0, 180) + 300 * age, alpha=1 - age ** 3, tint=kind)))
+
+    # ---- the pose, and then the bowl and what is in it, which need the pose to be placed
+    p.update(crouch=crouch, bow=bow, squash=squash, plump=plump, breath=breath, head_squash=head_squash, mouth=min(1.0, mouth),
+             head_nod=nod, head_yaw=turn_, head_tilt=tilt, look=tuple(look), arm_l=arm_l, arm_r=arm_r,
+             eyes=eyes if eyes is not None else lids(min(1.0, up)))
+    if grown > 0 and gone < 1:
+        m = Model(p)
+        in_paws = np.array(m.upper.at((BOWL_HELD[0], BOWL_HELD[1] + lift + 2.5 * settle(t, held_at, 3.0, 6.0), BOWL_HELD[2] - 0.35 * lift)))
+        bottom = hung + (in_paws - hung) * took
+        size = BOWL_R * grown * (1 - gone)
+        # Turned so that it tips towards its face, about the line from one paw to the other.
+        turn = yaw + 90.0
+        frame = ry(turn) @ rz(bowl_tilt)
+        held = took > 0.99
+        things.append(("bowl", tuple(bottom), size, turn, bowl_tilt, held))
+        if sunk < 0.97:
+            things.append(("heap", tuple(bottom + frame @ np.array([0.0, (0.52 - 0.5 * sunk) * size, 0.0])), size * (1 - 0.25 * sunk), turn, bowl_tilt, held))
+        lips = 0.5 * (m.cap.at((0, MOUTH_Y, 0.9 * HEAD_FRONT)) + m.jaw.at((0, MOUTH_Y, 0.9 * HEAD_FRONT)))
+        for (kind, (ox, oy, oz), big, turned_, rolled), where_ in zip(BOWL_FOOD, eaten):
+            if where_ is False:
+                continue
+            # (Across the bowl is towards its face, as the bowl is turned.)
+            at = bottom + frame @ (np.array([oz, oy, ox]) * size)
+            item = big * size
+            if where_ is not None:
+                how, v = where_
+                on_paw = m.palms[0] + m.palm_ways[0] * (item + 1.0)
+                if how == "paw":
+                    at = at + (on_paw - at) * glide(v)
+                    at[1] += 10.0 * v * (1 - v)
+                elif how == "in":
+                    at = on_paw + (lips - on_paw) * glide(v)
+                else:
+                    at = on_paw + (lips + np.array([0.0, 4.0, 0.0]) - on_paw) * v
+                    at[1] += 260.0 * v * (1 - v)
+                    rolled += 500 * v
+            things.append((kind, tuple(at), item, turn + turned_, bowl_tilt + rolled, held or where_ is not None))
+    p["things"], p["fx"] = things, fx
+    return p
+
+
 def dangle(t):
     """Picked up: it hangs there, swinging a little, eyes wide and its mouth open, arms out,
     its feet hanging down and paddling."""
@@ -2097,9 +2580,15 @@ CLIPS = {
     "dance_metronome": ("dance_metronome.webp", "Metronome", metronome, 4.0, 20, True, True),
     "dance_apple_toss": ("dance_apple_toss.webp", "Apple Toss", apple_toss, 4.0, 20, True, True),
     "action_nod_off": ("action_nod_off.webp", "Nod Off", nod_off, 7.5, 20, False, True),
+    "action_berry_bowl": ("action_berry_bowl.webp", "Berry Bowl", berry_bowl, 21.5, 20, False, True),
     "drag": ("drag.webp", None, dangle, 0.8, 20, True, False),
     "fall": ("fall.webp", None, falling, 0.32, 25, True, False),
 }
+
+# Where an action takes the mate, which the app does while the clip plays on the spot: the
+# function that says how far it has got by a moment, in units of the sheet, and the moments
+# between which it moves.
+TRAVEL = {"action_berry_bowl": (berry_bowl_travel, BOWL_GO, BOWL_GO + BOWL_STEPS * BOWL_STEP)}
 
 SHOWCASE = [
     # The picture in the README (docs/munchlax.png): name, clip, the moment shown (s).
@@ -2268,11 +2757,18 @@ def main():
 
     old = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
     manifest = {"name": "Munchlax", "height": old.get("height", HEIGHT), "facing": "right", "removeBackground": False, "clips": {}}
-    sheet_rows, built, unpacked = [], {}, {}
+    sheet_rows, built, unpacked, travels = [], {}, {}, {}
     for key, (file, name, *_) in CLIPS.items():
         clip = {"file": file, "anchor": old.get("clips", {}).get(key, {}).get("anchor", [round(v, 1) for v in ANCHOR])}
         if name:
             clip["name"] = name
+        if key in TRAVEL:
+            # How far it has got at each frame while it moves, in its own heights: a height
+            # being how tall the idle clip is drawn, as the app has it.
+            far, start, end = TRAVEL[key]
+            fps = CLIPS[key][4]
+            travels[key] = [[round(start + i / fps, 2), round(far(start + i / fps) / IDLE_TALL, 4)] for i in range(int(round((end - start) * fps)) + 1)]
+            clip["travel"] = f"@travel {key}@"
         if only and key not in only:
             # A clip that is not built this time keeps the entry it had, and has none if it never had one.
             if key in old.get("clips", {}):
@@ -2316,7 +2812,11 @@ def main():
         print(f"{file}: {len(images)} frames of {images[0].width}x{images[0].height}, {sum(durations) / 1000:.2f}s, "
               f"{path.stat().st_size // 1024} KB, {unpacked[key]:.1f} MB unpacked", flush=True)
 
-    (PACK / "character.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    text = json.dumps(manifest, indent=2) + "\n"
+    for key, pairs in travels.items():                      # a long list, so several pairs to a line
+        lines = [", ".join(json.dumps(pair) for pair in pairs[i:i + 6]) for i in range(0, len(pairs), 6)]
+        text = text.replace(f'"@travel {key}@"', "[\n" + ",\n".join(" " * 8 + line for line in lines) + "\n      ]")
+    (PACK / "character.json").write_text(text)
     check(built)
     if len(unpacked) == len(CLIPS):
         rest = sum(v for key, v in unpacked.items() if not key.startswith("action"))
