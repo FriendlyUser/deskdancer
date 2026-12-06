@@ -112,8 +112,6 @@ public static class ReminderWords
     {
         "no_title" => "Say what to remind you of first.",
         "bad_minutes" => "Choose between 1 minute and a week.",
-        "bad_time" => "That is not a time of day: write it like 09:30.",
-        "bad_day" => "That is not a date: write it like 2026-12-14.",
         "in_the_past" => "That time has gone by already: pick a later one, or make it repeat.",
         "too_many" => "There is no room for more: remove one first.",
         "bad_link" => "The link has to be a web address that starts with https:// or http://.",
