@@ -292,9 +292,11 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
   character id, or `""` for the first mate out) and `Alert` (`"hop"`, `"dance"`, `"action"`,
   or the key of one dance or action, as `Moves.KeyOf` names it for the settings'
   `DisabledMoves`). `ReminderKeeper.Teller()` is the first mate out that is that character,
-  or the first mate when it is not out. `MateBrain.Alert(how)` does it, when the note opens
-  and every `NudgeSeconds` after, and answers with what it did; whatever it cannot do is a
-  hop. `TellerChoices()` and `AlertChoices()` are what the reminders window's **Who tells
+  or the first mate when it is not out. `MateBrain.Alert(how)` does it when the note opens,
+  and answers with what it did; whatever it cannot do is a hop. While the note is unanswered
+  a dance or an action is done again as soon as the mate is through with it
+  (`ReminderKeeper.Repeats`, `MateBrain.CatchingTheEye`); a hop, or a mate that can only
+  hop, every `NudgeSeconds`. `TellerChoices()` and `AlertChoices()` are what the reminders window's **Who tells
   you** card lists, and `ShowAlert()` is its **Show me**. Both options default to what the
   app did before they existed, and a book saved before then reads as that.
 - Nothing in `Reminders/` is compiled into Android. `Settings.Reminders` (the one switch),

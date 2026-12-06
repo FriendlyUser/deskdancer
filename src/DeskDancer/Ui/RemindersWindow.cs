@@ -241,8 +241,9 @@ public sealed class RemindersWindow : Window
         teller.Children.Add(Buttons(Press("Show me", () => ShowAlert())));
         _alertStatus = Note("");
         teller.Children.Add(_alertStatus);
-        teller.Children.Add(Note("The mate you choose holds up the note, and does this to catch your eye: when the note opens, and again " +
-                                 $"every {ReminderKeeper.NudgeSeconds / 60} minutes until you answer it. While that mate is not out, the first mate holds the note. " +
+        teller.Children.Add(Note("The mate you choose holds up the note, and does this to catch your eye. A dance or an action it does " +
+                                 "over and over until you answer the note; a hop it does when the note opens, and again " +
+                                 $"every {ReminderKeeper.NudgeSeconds / 60} minutes. While that mate is not out, the first mate holds the note. " +
                                  "A mate that cannot do what you chose hops instead."));
         TellerBox.SelectionChanged += (_, _) =>
         {

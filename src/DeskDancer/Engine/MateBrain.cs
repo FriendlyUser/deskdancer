@@ -374,6 +374,19 @@ public sealed class MateBrain
     /// <summary>Ways to catch the eye (see <see cref="Alert"/>): a hop, a dance picked at random, or one of the character's own actions.</summary>
     public const string AlertHop = "hop", AlertDance = "dance", AlertAction = "action";
 
+    /// <summary>How long the hop of <see cref="Nudge"/> takes, in seconds.</summary>
+    const double HopSeconds = 0.9;
+
+    /// <summary>
+    /// True while the mate is still at what <see cref="Alert"/> had it do: dancing, in the
+    /// middle of an action, or in its hop. (Whatever started the dance or the action: a
+    /// mate that is busy is not asked again.)
+    /// </summary>
+    public bool CatchingTheEye => State is MateState.Dance or MateState.Act || _pokeT < HopSeconds;
+
+    /// <summary>True while the mate is in the hand or in the air, where all it can do to catch the eye is hop.</summary>
+    public bool InHandOrAir => State is MateState.Drag or MateState.Fall;
+
     /// <summary>
     /// Catches the eye for a reminder the way the user chose: <see cref="AlertHop"/>, the hop
     /// of <see cref="Nudge"/>; <see cref="AlertDance"/>, one of the dances that are switched
@@ -534,7 +547,7 @@ public sealed class MateBrain
             _landT += dt;
             frame.Body.Squash(0.24 * _impact * Decay(_landT, 7) * Math.Cos(_landT * 13));
         }
-        if (_pokeT < 0.9)
+        if (_pokeT < HopSeconds)
         {
             _pokeT += dt;
             double hop = Arc(_pokeT / 0.38);

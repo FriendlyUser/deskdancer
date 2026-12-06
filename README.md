@@ -347,7 +347,7 @@ window where all of this is set up:
 | **Your reminders** | The ones you made, each with a switch and **Remove**, and the form for a new one. |
 | **Calendars** | The calendar files you added, each with a switch, **Read again** and **Remove**. |
 | **When to say it** | How long before a calendar event the mate says it (10 minutes, to begin with), at what time of day it says an all-day event (09:00), how long **Remind me again** waits, and the day weeks start on. |
-| **Who tells you** | Which mate holds up the note, and what it does to catch your eye, with **Show me** to see it done. |
+| **Who tells you** | Which mate holds up the note, and what it does to catch your eye, with **Show me** to see it done. A dance or an action it does over and over until you answer the note; a hop it does when the note opens and again every three minutes. |
 
 **Who tells you.** To begin with, the first mate out holds up the note, with a little hop.
 Both can be changed:
@@ -719,8 +719,10 @@ back. Then it lets a timer run out in the app, and checks that a mate holds up t
 that the note is on the screen beside the mate, and that each of its answers does what it
 says; and it opens the reminders window, adds a date and a calendar file through it, and
 checks they are listed on their days. It has a mate catch the eye each way there is (a hop,
-a dance, an action, one by name, and what it does in the hand or in the air), chooses
-another mate while a note is up and checks the note goes over to it, and chooses from the
+a dance, an action, one by name, and what it does in the hand or in the air), checks that
+a dance that was chosen is danced again each time it is over while the note is unanswered
+(and a hop only every three minutes), chooses another mate while a note is up and checks
+the note goes over to it, and chooses from the
 window's two lists and presses **Show me**. On Windows and macOS it also reads
 pixels back off the screen to confirm that the window is see-through and the character
 is visible, checks that clicks pass through the empty part of the window, and saves
