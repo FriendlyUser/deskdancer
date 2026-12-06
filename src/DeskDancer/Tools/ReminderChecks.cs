@@ -905,6 +905,17 @@ public static class ReminderChecks
         check(WavSound.Read(strange) == null && player.Play(strange, 30) && handed.Count == 3 && handed[2].Bytes.AsSpan().SequenceEqual(strange) && player.Played == 3,
             "a .wav file of a kind that cannot be read here is handed to the player as it is");
         player.Stop();
+
+        // What was made here is taken away again. The folder is where the smoke test keeps its
+        // results, and what stores those afterwards cannot hold a name like the odd one above.
+        try
+        {
+            Directory.Delete(scratch, true);
+        }
+        catch (Exception)
+        {
+            // (Left behind: nothing depends on it.)
+        }
     }
 
     /// <summary>Which colour and which sound a reminder has: chosen, saved, read back, and looked up when its note is shown.</summary>
