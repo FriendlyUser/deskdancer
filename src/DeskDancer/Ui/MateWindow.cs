@@ -528,7 +528,8 @@ public sealed class MateWindow : Window
         // While a mate holds up a reminder, every mate's menu starts with the answers to it.
         if (_app.Reminders is { Showing: { } due } keeper)
         {
-            string about = due.Title == "" ? "(no name)" : due.Title.Length > 40 ? due.Title[..40].TrimEnd() + "..." : due.Title;
+            string about = DeskDancer.Reminders.ReminderWords.Title(due);
+            if (about.Length > 40) about = about[..40].TrimEnd() + "...";
             menu.Items.Add(Item($"Done: {about}", () => keeper.Answer("done")));
             if (due.Link != "") menu.Items.Add(Item("Open the link", () => keeper.Answer("open")));
             menu.Items.Add(Item($"Remind me again in {keeper.Book.SnoozeMinutes} min", () => keeper.Answer("snooze")));

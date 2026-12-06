@@ -474,7 +474,7 @@ public sealed class RemindersWindow : Window
         string when = ReminderWords.When(one, now) + (soon != "" && one.Start > now ? $" ({soon})" : "");
         string where = string.Join(" · ", new[] { one.Kind == "timer" ? "timer" : "", one.Place, one.Calendar }.Where(part => part != ""));
         var words = new StackPanel { Spacing = 2 };
-        words.Children.Add(new TextBlock { Text = one.Title != "" ? one.Title : "(no name)", Foreground = Ink, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        words.Children.Add(new TextBlock { Text = ReminderWords.Title(one), Foreground = Ink, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         words.Children.Add(new TextBlock { Text = when, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
         if (where != "") words.Children.Add(new TextBlock { Text = where, Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
         var row = new DockPanel();

@@ -12,6 +12,9 @@ public static class ReminderWords
     public static readonly string[] Months =
         ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+    /// <summary>The name of something as it is shown: its own, or "(no name)" for an event of a calendar that came without one.</summary>
+    public static string Title(Occurrence what) => what.Title != "" ? what.Title : "(no name)";
+
     /// <summary>A time of day: "09:05".</summary>
     public static string Clock(long time)
     {
