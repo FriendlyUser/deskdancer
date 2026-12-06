@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Ellipse = Avalonia.Controls.Shapes.Ellipse;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -10,6 +11,7 @@ using DeskDancer.Characters;
 using DeskDancer.Engine;
 using DeskDancer.Platform;
 using DeskDancer.Reminders;
+using DeskDancer.Sounds;
 using DeskDancer.Ui;
 using DeskDancer.Updates;
 
@@ -141,9 +143,33 @@ public static class SmokeTest
         // the note and the window to lay themselves out.
         int looksAtNote = 0, looksAtReminders = 0;
         var linksOpened = new List<string>();
+        [System.Diagnostics.CodeAnalysis.DoesNotReturn]
         void RemindersFail(string why) => throw new InvalidOperationException("Reminders: " + why);
         // Presses a button as a click on it would.
         void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // The reminders' sounds. Nothing is ever heard in a test run, and no player is started:
+        // each file that would have been played is kept here instead. The user's own sounds
+        // are kept with the results of the run, not beside the user's settings.
+        var soundsPlayed = new List<byte[]>();
+        app.SoundLibrary.Folder = Path.Combine(outDir, "sounds");
+        app.SoundPlayer.Folder = Path.Combine(outDir, "sounds-played");
+        if (Directory.Exists(app.SoundLibrary.Folder)) Directory.Delete(app.SoundLibrary.Folder, true);
+        app.SoundPlayer.Hand = path =>
+        {
+            soundsPlayed.Add(File.ReadAllBytes(path));
+            return true;
+        };
+        // True if the last sound played was this one (one that comes with the program), at this volume.
+        bool PlayedLast(string sound, int volume = 70) =>
+            soundsPlayed.Count > 0 && soundsPlayed[^1].AsSpan().SequenceEqual(WavSound.Read(app.SoundLibrary.Bytes(sound)!)!.Write(volume));
+        // The colour a note's edge is drawn in, and whether the line that says who reminds you is in it too.
+        string EdgeOf(ReminderNote note) =>
+            note.Edge is ISolidColorBrush edge && ReferenceEquals(note.NameLine.Foreground, note.Edge) ? $"#{edge.Color.R:x2}{edge.Color.G:x2}{edge.Color.B:x2}" : "not one colour";
+        // Chooses an entry of a menu, as a click on it would.
+        void Choose(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        // What the steps on sounds and colours pass from one to the next, and a few looks for their note to lay itself out.
+        long soundAt = 0;
+        int looksAtColour = 0;
         // True if the day (a day number) has a dot on it in the Reminders window's month.
         bool HasDot(RemindersWindow window, long day) =>
             window.DayButtons.FirstOrDefault(button => button.Tag is long shown && shown == day) is { Content: StackPanel { Children: [_, { Opacity: > 0.5 }] } };
@@ -1058,6 +1084,10 @@ public static class SmokeTest
                 keeper.Tick();
                 if (keeper.Showing is not { Title: "Smoke reminder", Kind: "timer" } || keeper.Note == null || keeper.Holder != First() || keeper.Waiting != 1)
                     RemindersFail("a timer that is up did not open a note above the first mate");
+                // It is heard, too: once, the chime, at the volume a new copy of the program has.
+                if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime" }) RemindersFail("a test run should start with reminder sounds on, at 70, with the chime");
+                if (app.SoundPlayer is not { Played: 1, Started: true } || keeper.SoundTimes != 1 || soundsPlayed.Count != 1 || !PlayedLast("chime"))
+                    RemindersFail($"a note that opens should play the chime, once (played: {app.SoundPlayer.Played})");
             }),
             new(0.658, "the reminder's note", () =>
             {
@@ -1084,6 +1114,8 @@ public static class SmokeTest
                 if (!solid.Contains(body.TopLeft) || solid.Y >= body.Y) RemindersFail($"the part of a resting mate that takes clicks ({solid}) should hold its body ({body}) and reach above it");
                 if (at.Intersects(solid)) RemindersFail($"the note ({at}) lies over the part of the mate that takes clicks ({solid}): its buttons could not be clicked there");
                 if (at.X < screen.X - 2 || at.Y < screen.Y - 2 || at.Right > screen.Right + 2 || at.Bottom > screen.Bottom + 2) RemindersFail("the note is not whole on the screen");
+                // A reminder that was given no colour has a gold note.
+                if (note.Colour != "" || EdgeOf(note) != "#ffd166") RemindersFail($"the note of a reminder with no colour of its own should be gold: \"{note.Colour}\", {EdgeOf(note)}");
                 note.Snapshot(Path.Combine(outDir, "4-reminder-note.png"));
                 // Every mate's menu starts with the same answers.
                 app.Mates[1].RefreshMenu();
@@ -1093,12 +1125,15 @@ public static class SmokeTest
                 var entries = app.Mates[1].ContextMenu!.Items.OfType<MenuItem>().ToList();
                 if (entries.FirstOrDefault(item => item.Header as string == "Reminders") is not { IsChecked: true } || !entries.Any(item => item.Header as string == "Reminders and calendar..."))
                     RemindersFail("the mates' menu has no switch for reminders, or no way to the Reminders window");
+                if (entries.FirstOrDefault(item => item.Header as string == "Reminder sounds") is not { IsChecked: true, ToggleType: MenuItemToggleType.CheckBox })
+                    RemindersFail("the mates' menu has no switch for the reminders' sounds");
 
                 // "In 10 min": the note goes away, and the timer counts ten minutes from now.
                 Press(note.SnoozeButton);
                 if (keeper.Showing != null || keeper.Note != null || keeper.Book.Reminders is not [{ Title: "Smoke reminder" } snoozed]
                     || Math.Abs(snoozed.Due - (ReminderBook.UtcNow() + 600)) > 5 || keeper.Book.Due(keeper.Book.Now()).Count > 0)
                     RemindersFail("pressing \"In 10 min\" did not put the note away for ten minutes");
+                if (app.SoundPlayer is not { Started: false, Stopped: 1 } || keeper.SoundTimes != 0) RemindersFail("answering a note should stop its sound");
                 app.Mates[1].RefreshMenu();
                 if (app.Mates[1].ContextMenu!.Items.OfType<MenuItem>().First().Header as string == "Done: Smoke reminder")
                     RemindersFail("the mates' menu still offers answers with no note up");
@@ -1259,6 +1294,177 @@ public static class SmokeTest
                 if (keeper.Showing != null || keeper.Note != null || book is not { Teller: "", Alert: ReminderBook.AlertHop }) RemindersFail("the note stayed up, or the choices did not go back");
                 Note($"the note is held by the mate that is chosen ({told}), and by the first mate while that one is not out; unanswered, the mate dances the dance that was chosen again and again (4 times here), and with a hop chosen, or a dance it cannot do, hops every {ReminderKeeper.NudgeSeconds / 60} minutes");
             }, WaitingFor: () => app.Mates.Select(NotOnTheFloor).FirstOrDefault(where => where != null) is { } where ? "a mate is not on the floor: " + where : null),
+            // What is heard, and in which colour: a reminder's own sound and colour, the sound
+            // again every few minutes, the switch, the volume, and the user's own sounds.
+            new(0.65825, "a coloured reminder is due", () =>
+            {
+                var keeper = app.Reminders!;
+                var book = keeper.Book;
+                if (keeper.Showing != null || book.Reminders.Count > 0 || book.Calendars.Count > 0 || app.SoundPlayer.Started) RemindersFail("the steps before this one left something behind");
+                int played = app.SoundPlayer.Played;
+                soundAt = book.Now();
+                var made = book.AddTimer("Teal, with an alarm", 1, false, soundAt - 60, "", "alarm", "teal");
+                keeper.Tick(soundAt);
+                if (made.Problem != "" || keeper.Showing is not { Title: "Teal, with an alarm" } || keeper.Note is not { Colour: "teal" } note || EdgeOf(note) != "#3fd6c8")
+                    RemindersFail($"a reminder that was made teal did not open a teal note: {(keeper.Note is { } shown ? EdgeOf(shown) : "no note")}");
+                if (app.SoundPlayer.Played != played + 1 || keeper.SoundTimes != 1 || !PlayedLast("alarm") || !app.SoundPlayer.Started)
+                    RemindersFail("a reminder that was given the alarm did not play it when its note opened");
+            }, WaitingFor: () => app.Mates.Select(NotOnTheFloor).FirstOrDefault(where => where != null) is { } where ? "a mate is not on the floor: " + where : null),
+            new(0.6583, "reminder sounds and colours", () =>
+            {
+                var keeper = app.Reminders!;
+                var book = keeper.Book;
+                var player = app.SoundPlayer;
+                var first = First();
+                var note = keeper.Note!;
+                long nudge = ReminderKeeper.NudgeSeconds, at = soundAt;
+                string timer = keeper.Showing!.Id;
+                note.Snapshot(Path.Combine(outDir, "4-reminder-note-teal.png"));
+
+                // Left unanswered, the note is heard again every few minutes: five times in all, and then no more.
+                int played = player.Played, asked = keeper.TimesAsked;
+                keeper.Tick(at + nudge - 1);
+                if (player.Played != played || keeper.SoundTimes != 1) RemindersFail("the sound should not come again before the note has been up a few minutes");
+                keeper.Tick(at + nudge);
+                if (player.Played != played + 1 || keeper.SoundTimes != 2 || !PlayedLast("alarm")) RemindersFail("left unanswered for a few minutes, the note was not heard again");
+                keeper.Tick(at + nudge + 1);
+                keeper.Tick(at + nudge + 60);
+                if (player.Played != played + 1) RemindersFail("the sound came again too soon");
+                // (Its sound and its colour are the reminder's as they are now: changed on the Reminders window, the same note takes them.)
+                book.SetLook(timer, "pink", "eating");
+                keeper.Tick(at + 2 * nudge);
+                if (player.Played != played + 2 || !PlayedLast("eating") || keeper.Note != note || note.Colour != "pink" || EdgeOf(note) != "#ff8fc7")
+                    RemindersFail($"a note should take its reminder's new sound and colour while it is up ({note.Colour}, {EdgeOf(note)})");
+                // (Handed to another mate, it is the same note still: not heard afresh, and its count goes on.)
+                if (app.Mates.FirstOrDefault(mate => !Same(mate.Character.Id, first.Character.Id)) is { } other)
+                {
+                    book.SetOptions(teller: other.Character.Id);
+                    book.Save();
+                    keeper.Tick(at + 2 * nudge + 1);
+                    if (keeper.Holder != other || keeper.Note is not { Colour: "pink" } moved || moved == note || player.Played != played + 2 || keeper.SoundTimes != 3 || !player.Started)
+                        RemindersFail("a note that moves to another mate should not be heard afresh");
+                    book.SetOptions(teller: "");
+                    book.Save();
+                    keeper.Tick(at + 2 * nudge + 2);
+                    if (keeper.Holder != first || player.Played != played + 2 || keeper.SoundTimes != 3) RemindersFail("a note that moves back should not be heard afresh either");
+                }
+                keeper.Tick(at + 3 * nudge);
+                keeper.Tick(at + 4 * nudge);
+                if (player.Played != played + 4 || keeper.SoundTimes != ReminderKeeper.MostSounds) RemindersFail($"the note should have been heard {ReminderKeeper.MostSounds} times by now, not {player.Played - played + 1}");
+                int hops = keeper.TimesAsked;
+                keeper.Tick(at + 5 * nudge);
+                keeper.Tick(at + 9 * nudge);
+                if (player.Played != played + 4 || keeper.SoundTimes != ReminderKeeper.MostSounds || keeper.Showing?.Id != timer)
+                    RemindersFail($"a note is heard {ReminderKeeper.MostSounds} times at most, however long it is left");
+                if (keeper.TimesAsked <= hops || keeper.TimesAsked <= asked) RemindersFail("the mate should go on hopping when the sound has had its turns");
+                // Answered, its sound stops.
+                int stopped = player.Stopped;
+                keeper.Answer("done", at + 9 * nudge);
+                if (player.Started || player.Stopped != stopped + 1 || keeper.Showing != null || keeper.SoundTimes != 0 || book.Reminders.Count > 0) RemindersFail("answering the note did not stop its sound");
+
+                // Switched off, nothing is heard; the notes come all the same.
+                long now = at + 10 * nudge;
+                played = player.Played;
+                app.SetSounds(false);
+                string quiet = book.AddTimer("Quiet", 1, false, now - 60).Id;
+                keeper.Tick(now);
+                if (app.Settings.Sounds || keeper.Showing?.Id != quiet || keeper.Note is not { Colour: "" } gold || EdgeOf(gold) != "#ffd166" || player.Played != played || player.Started)
+                    RemindersFail("with reminder sounds switched off, a note should open and nothing be heard");
+                keeper.Tick(now + nudge);
+                if (player.Played != played) RemindersFail("with reminder sounds switched off, nothing should be heard later either");
+                // ("Play" tries a sound out all the same.)
+                if (app.PlaySound("eating") != "" || player.Played != played || app.PlaySound("eating", preview: true) != "eating" || player.Played != played + 1 || !PlayedLast("eating"))
+                    RemindersFail("trying a sound out should work while reminder sounds are switched off, and nothing else should");
+                // Switched on again, the note that is still up is heard when its turn comes.
+                app.SetSounds(true);
+                played = player.Played;
+                keeper.Tick(now + nudge + 1);
+                if (player.Played != played) RemindersFail("switching sounds on should not play one there and then");
+                keeper.Tick(now + 2 * nudge);
+                if (!app.Settings.Sounds || player.Played != played + 1 || !PlayedLast("chime")) RemindersFail("switched on again, the note that was waiting was not heard at its next turn");
+                // Switching them off stops one that is playing.
+                app.SetSounds(false);
+                if (player.Started) RemindersFail("switching reminder sounds off should stop the one that is playing");
+                app.SetSounds(true);
+                keeper.Answer("done", now + 2 * nudge);
+
+                // The volume: at nothing, nothing is played; otherwise the file that is played is that much quieter.
+                now += 3 * nudge;
+                played = player.Played;
+                app.SetSoundVolume(0);
+                book.AddTimer("Silent", 1, false, now - 60);
+                keeper.Tick(now);
+                if (app.Settings.SoundVolume != 0 || keeper.Showing is not { Title: "Silent" } || player.Played != played || player.Started) RemindersFail("with the volume at nothing, nothing should be played");
+                app.SetSoundVolume(40);
+                keeper.Tick(now + nudge);
+                if (player.Played != played + 1 || !PlayedLast("chime", 40) || PlayedLast("chime")) RemindersFail("the sound was not played at the volume that was chosen");
+                app.SetSoundVolume(700);
+                if (app.Settings.SoundVolume != 100) RemindersFail("the volume should stay between 0 and 100");
+                app.SetSoundVolume(70);
+                keeper.Answer("done", now + nudge);
+
+                // "No sound" for one reminder, and as the usual sound.
+                now += 2 * nudge;
+                played = player.Played;
+                book.AddTimer("Hush", 1, false, now - 60, "", "none");
+                keeper.Tick(now);
+                if (keeper.Showing is not { Title: "Hush" } || player.Played != played) RemindersFail("a reminder whose sound is \"none\" should be silent");
+                keeper.Answer("done", now);
+                app.SetUsualSound("none");
+                book.AddTimer("Usual", 1, false, now - 60);
+                book.AddTimer("Its own", 1, false, now - 59, "", "sleeping");
+                keeper.Tick(now + 1);
+                if (app.Settings.ReminderSound != "none" || keeper.Showing is not { Title: "Usual" } || player.Played != played) RemindersFail("with no usual sound, a reminder without one of its own should be silent");
+                keeper.Answer("done", now + 1);
+                if (keeper.Showing is not { Title: "Its own" } || player.Played != played + 1 || !PlayedLast("sleeping")) RemindersFail("with no usual sound, a reminder with a sound of its own should still play it");
+                keeper.Answer("done", now + 1);
+                app.SetUsualSound("not a sound");
+                if (app.Settings.ReminderSound != "none") RemindersFail("what is no sound should not become the usual one");
+                app.SetUsualSound("alarm");
+
+                // One of the user's own sounds; and what plays when its file has gone.
+                now += 2 * nudge;
+                played = player.Played;
+                string gongFile = Path.Combine(outDir, "Gong.wav");
+                byte[] gong = ReminderChecks.MakeWav(ReminderChecks.Tone(4000, 2), 22050, 2, 24);
+                File.WriteAllBytes(gongFile, gong);
+                if (app.SoundLibrary.Add(gongFile) != ("", "file:Gong.wav") || !File.Exists(Path.Combine(outDir, "sounds", "Gong.wav"))) RemindersFail("a sound of the user's own could not be added");
+                string own = book.AddTimer("With a gong", 1, false, now - 60, "", "file:Gong.wav", "orange").Id;
+                keeper.Tick(now);
+                if (keeper.Note is not { Colour: "orange" } || player.Played != played + 1 || !soundsPlayed[^1].AsSpan().SequenceEqual(WavSound.Read(gong)!.Write(70)))
+                    RemindersFail("a reminder that was given one of the user's own sounds did not play it");
+                if (!app.SoundLibrary.Remove("Gong.wav")) RemindersFail("the user's own sound could not be removed");
+                keeper.Tick(now + nudge);
+                if (book.Find(own)?.Sound != "file:Gong.wav" || player.Played != played + 2 || !PlayedLast("alarm")) RemindersFail("a reminder whose sound has gone should play the usual one");
+                app.Settings.ReminderSound = "file:Gong.wav";
+                keeper.Tick(now + 2 * nudge);
+                if (player.Played != played + 3 || !PlayedLast("chime")) RemindersFail("with the usual sound gone too, a reminder should play the chime");
+                app.SetUsualSound("chime");
+
+                // A calendar's colour and sound are those of all its events. (Its events are twenty years on.)
+                string calendar = book.AddCalendar(ReminderChecks.CalendarFile.Replace(":2026", ":2046").Replace(":2027", ":2047"), "Work", false, "", book.Now()).Id;
+                book.Remove(own);
+                book.SetLook(calendar, "blue", "sleeping");
+                var soon = book.Occurrences(IcsReader.At(2046, 12, 1), IcsReader.At(2047, 1, 1)).First(one => one.Kind == "event" && !one.AllDay);
+                played = player.Played;
+                keeper.Tick(soon.Due + 1);
+                if (keeper.Showing?.Id != calendar || keeper.Note is not { Colour: "blue" } blue || EdgeOf(blue) != "#6ea8ff" || player.Played != played + 1 || !PlayedLast("sleeping"))
+                    RemindersFail("an event of a calendar that was made blue, with the lullaby, did not open a blue note and play it");
+                book.RemoveCalendar(calendar);
+                keeper.Tick(soon.Due + 2);
+                if (keeper.Showing != null || keeper.Note != null || player.Started || book.Calendars.Count > 0 || book.Reminders.Count > 0)
+                    RemindersFail("the note of a calendar that was removed stayed up, or went on being heard");
+                keeper.Tick();
+                if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime" } || app.SoundLibrary.OwnFiles().Count > 0) RemindersFail("the sounds were not put back as they were");
+                Note($"a note has its reminder's or its calendar's colour, and plays its sound when it opens and every {nudge / 60} minutes after, {ReminderKeeper.MostSounds} times at most; " +
+                     "nothing is heard with sounds switched off, the volume at nothing or \"no sound\"; a sound that has gone is the usual one, then the chime " +
+                     $"({soundsPlayed.Count} sounds would have been played so far, none was heard)");
+            }, WaitingFor: () => app.Reminders?.Note is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtColour > 4 ? null : "the coloured reminder's note did not open"),
+            new(0.65835, "sounds quiet again", () =>
+            {
+                if (app.Reminders is not { Showing: null, Note: null, SoundTimes: 0 } || app.SoundPlayer.Started || Directory.Exists(app.SoundPlayer.Folder) && Directory.GetFiles(app.SoundPlayer.Folder).Length > 0)
+                    RemindersFail("a note or a sound was left behind");
+            }, WaitingFor: () => app.Mates.Select(NotOnTheFloor).FirstOrDefault(where => where != null) is { } where ? "a mate is not on the floor: " + where : null),
             // The Reminders window, opened as the menu's "Reminders and calendar..." opens it.
             new(0.6584, "reminders window", () =>
             {
@@ -1385,6 +1591,65 @@ public static class SmokeTest
                 if (book is not { Teller: "", Alert: ReminderBook.AlertHop } || window.AlertBox.ItemCount != window.AlertKeys.Count || window.AlertKeys.Contains("nobody/dance_of_theirs"))
                     RemindersFail("choosing the first mate out and a hop again did not put them back");
                 if (window.AlertStatus != "") RemindersFail("what \"Show me\" said should go when something else is chosen: " + window.AlertStatus);
+
+                // Sounds and colours. The form gives a new reminder a sound (which "Play" tries out) and a colour.
+                string[] soundKeys = ["", "none", "chime", "alarm", "eating", "sleeping"], colourKeys = ["", "red", "orange", "green", "teal", "blue", "purple", "pink"];
+                if (!window.SoundKeys.SequenceEqual(soundKeys) || window.SoundBox.ItemCount != 6 || window.SoundBox.SelectedIndex != 0 || window.SoundBox.Items[0] as string != "The usual sound"
+                    || !window.ColourKeys.SequenceEqual(colourKeys) || window.ColourBox.ItemCount != 8 || window.ColourBox.SelectedIndex != 0 || window.ColourBox.Items[0] as string != "Gold")
+                    RemindersFail("the form should offer the usual sound, none and the four sounds that come with the program, and the eight colours, with the usual sound and gold chosen");
+                window.KindBox.SelectedIndex = 0;
+                window.TitleBox.Text = "Lunch";
+                window.MinutesBox.Value = 30;
+                window.SoundBox.SelectedIndex = window.SoundKeys.IndexOf("eating");
+                window.ColourBox.SelectedIndex = window.ColourKeys.IndexOf("green");
+                int tried = app.SoundPlayer.Played;
+                Press(window.SoundPlayButton);
+                if (app.SoundPlayer.Played != tried + 1 || !PlayedLast("eating") || window.FormStatus != "Playing: Eating.") RemindersFail("the form's \"Play\" did not try the sound out: " + window.FormStatus);
+                if (window.AddFromForm() != "" || book.Reminders is not [_, _, { Title: "Lunch", IsTimer: true, Sound: "eating", Colour: "green" } lunch]
+                    || window.SoundBox.SelectedIndex != 0 || window.ColourBox.SelectedIndex != 0)
+                    RemindersFail("the form did not make a green reminder that plays \"Eating\", or did not go back to the usual sound and gold: " + window.FormStatus);
+                window.Refresh();
+                // Each reminder and each calendar starts with a round button in its colour, whose menu changes the colour and the sound.
+                if (window.LookButtons.Count != book.Reminders.Count + book.Calendars.Count || !window.LookButtons.TryGetValue(lunch.Id, out var look)
+                    || look.Content is not Ellipse { Tag: "green" } || look.Flyout is not MenuFlyout lookMenu
+                    || !window.OwnList.GetLogicalDescendants().Contains(look) || !window.CalendarList.GetLogicalDescendants().Contains(window.LookButtons[book.Calendars[0].Id]))
+                    RemindersFail("each reminder and each calendar should have a round button in its colour, with a menu");
+                var colourEntries = lookMenu.Items.OfType<MenuItem>().FirstOrDefault(item => item.Header as string == "Colour")?.Items.OfType<MenuItem>().ToList() ?? [];
+                var soundEntries = lookMenu.Items.OfType<MenuItem>().FirstOrDefault(item => item.Header as string == "Sound")?.Items.OfType<MenuItem>().ToList() ?? [];
+                if (!colourEntries.Select(item => item.Tag as string).SequenceEqual(colourKeys) || colourEntries.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["green"]
+                    || !soundEntries.Select(item => item.Tag as string).SequenceEqual(soundKeys) || soundEntries.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["eating"]
+                    || soundEntries[0].Header as string != "The usual sound" || lookMenu.Items.OfType<MenuItem>().LastOrDefault() is not { Header: "Play the sound" } playEntry)
+                    RemindersFail("the round button's menu should list the colours and the sounds, with the reminder's own ticked, and \"Play the sound\"");
+                tried = app.SoundPlayer.Played;
+                Choose(playEntry);
+                if (app.SoundPlayer.Played != tried + 1 || !PlayedLast("eating") || window.SoundStatus != "Playing: Eating.") RemindersFail("the menu's \"Play the sound\" did not play the reminder's sound");
+                Choose(colourEntries[colourKeys.IndexOf("purple")]);
+                Choose(soundEntries[soundKeys.IndexOf("alarm")]);
+                if (book.Find(lunch.Id) is not { Colour: "purple", Sound: "alarm" }) RemindersFail("choosing a colour and a sound from the round button's menu did not change the reminder");
+                // (A calendar's, and the weekly date's, as the menu does it.)
+                if (!window.SetLook(book.Calendars[0].Id, "blue", "sleeping") || book.Calendars[0] is not { Colour: "blue", Sound: "sleeping" } || !window.SetLook(review.Id, colour: "teal")
+                    || window.SetLook(review.Id, colour: "ultraviolet") || review.Colour != "teal")
+                    RemindersFail("a calendar and a date could not be given a colour and a sound");
+                window.Refresh();
+                if (window.LookButtons[lunch.Id].Content is not Ellipse { Tag: "purple" } || window.LookButtons[book.Calendars[0].Id].Content is not Ellipse { Tag: "blue" }
+                    || window.LookButtons[review.Id].Content is not Ellipse { Tag: "teal" } || window.LookButtons[book.Reminders[0].Id].Content is not Ellipse { Tag: "" })
+                    RemindersFail("the round buttons do not show the colours that were chosen");
+                // What is coming up has a dot in the colour of its reminder or its calendar.
+                var dots = window.ComingList.Children.Select(row => row.GetLogicalDescendants().OfType<Ellipse>().FirstOrDefault()?.Tag as string).ToList();
+                if (window.Listed.Count < 3 || !dots.SequenceEqual(window.Listed.Select(book.ColourOf)) || !dots.Contains("purple") || !dots.Contains("teal") || !dots.Contains(""))
+                    RemindersFail("what is coming up should have a dot in each reminder's colour: " + string.Join(", ", dots));
+                window.ShowMonth(2046, 12);
+                window.SelectDay(eve);
+                // (On Christmas Eve 2046: the holiday of the calendar, and, when that is the weekday for it, the weekly date.)
+                dots = window.ComingList.Children.Select(row => row.GetLogicalDescendants().OfType<Ellipse>().FirstOrDefault()?.Tag as string).ToList();
+                int holiday = window.Listed.FindIndex(one => one.Title == "Holiday");
+                if (holiday < 0 || !dots.SequenceEqual(window.Listed.Select(book.ColourOf)) || dots[holiday] != "blue")
+                    RemindersFail("an event of a calendar should have a dot in the calendar's colour: " + string.Join(", ", dots));
+                window.ShowToday();
+                // (The reminder made here goes again: the next step counts what is left. The date stays teal, and the calendar blue.)
+                book.Remove(lunch.Id);
+                window.Refresh();
+                if (window.LookButtons.ContainsKey(lunch.Id) || window.LookButtons.Count != 4) RemindersFail("a reminder that was removed still has its round button");
             }, WaitingFor: () => NotOnTheFloor(First()) is { } where ? "the first mate is not on the floor: " + where : null),
             // A moment later, once the window has laid itself out: what it is showing.
             new(0.6588, "reminders window shown", () =>
@@ -1421,11 +1686,88 @@ public static class SmokeTest
                 keeper.Fetcher = null;
                 keeper.Opener = null;
                 book.SetOptions(lead: 10, allDayAt: 9 * 60, snooze: 10, weekStart: 1, teller: "", alert: "");
-                // (The foot of the page, with "When to say it" and "Who tells you" on it.)
+                // (Further down the page, with "When to say it" and "Who tells you" on it.)
+                window.Refresh();
+                var scroller = window.GetLogicalDescendants().OfType<ScrollViewer>().First();
+                scroller.ScrollToEnd();
+                window.UpdateLayout();
+                // (The Sounds card is the foot of the page: up a little from there, to where "When to say it" starts.)
+                if (scroller.Content is Control cards && window.LeadBox.TranslatePoint(default, cards) is { } lead)
+                    scroller.Offset = new Vector(0, Math.Clamp(lead.Y - 60, 0, scroller.Offset.Y));
+                window.UpdateLayout();
+                window.Snapshot(Path.Combine(outDir, "6-reminders-who-tells-you.png"));
+
+                // The Sounds card: the switch, how loud, the usual sound, and the user's own sounds.
+                var player = app.SoundPlayer;
+                if (window.SoundSwitch.IsChecked != true || window.VolumeBox.ItemCount != 11 || window.VolumeBox.SelectedIndex != 7 || window.VolumeBox.Items[0] as string != "Off"
+                    || window.VolumeBox.Items[7] as string != "70%" || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping"]) || window.UsualBox.SelectedIndex != 1
+                    || window.OwnSounds.Count != 0 || window.OwnSoundList.Children is not [TextBlock])
+                    RemindersFail("the Sounds card should show sounds on, at 70%, with the chime, and no sounds of the user's own");
+                int heard = player.Played;
+                window.VolumeBox.SelectedIndex = 3;
+                Press(window.UsualPlayButton);
+                if (app.Settings.SoundVolume != 30 || player.Played != heard + 1 || !PlayedLast("chime", 30) || window.SoundStatus != "Playing: Chime.")
+                    RemindersFail("choosing a volume did not change how loud a sound is played: " + window.SoundStatus);
+                window.VolumeBox.SelectedIndex = 0;
+                Press(window.UsualPlayButton);
+                if (app.Settings.SoundVolume != 0 || player.Played != heard + 1 || !window.SoundStatus.Contains("volume is off")) RemindersFail("with the volume off, \"Play\" should say so and play nothing: " + window.SoundStatus);
+                window.VolumeBox.SelectedIndex = 7;
+                window.UsualBox.SelectedIndex = window.UsualKeys.IndexOf("alarm");
+                Press(window.UsualPlayButton);
+                if (app.Settings is not { SoundVolume: 70, ReminderSound: "alarm" } || !PlayedLast("alarm")) RemindersFail("choosing the usual sound did not change it");
+                window.UsualBox.SelectedIndex = window.UsualKeys.IndexOf("none");
+                heard = player.Played;
+                Press(window.UsualPlayButton);
+                if (app.Settings.ReminderSound != "none" || player.Played != heard || !window.SoundStatus.Contains("No sound is chosen")) RemindersFail("with no usual sound, \"Play\" should say so: " + window.SoundStatus);
+                // The user's own sounds: a .wav file is taken, listed, can be chosen and played, and removed.
+                string bellFile = Path.Combine(outDir, "Dinner bell.wav"), letterFile = Path.Combine(outDir, "not-a-sound.wav");
+                byte[] bell = ReminderChecks.MakeWav(ReminderChecks.Tone(6000, 1), 44100, 1, 32, floating: true);
+                File.WriteAllBytes(bellFile, bell);
+                File.WriteAllText(letterFile, "Dear mate, this is not a sound.");
+                var taken = window.AddSounds([bellFile, letterFile, Path.Combine(outDir, "nothing-here.wav")]);
+                if (taken is not ["file:Dinner bell.wav"] || window.OwnSounds is not ["Dinner bell.wav"] || window.OwnSoundList.Children.Count != 1 || !window.SoundStatus.Contains("Added: Dinner bell.")
+                    || !window.SoundStatus.Contains("not-a-sound.wav: That is not a WAV file") || !window.SoundStatus.Contains("nothing-here.wav: The file could not be read")
+                    || window.UsualKeys[^1] != "file:Dinner bell.wav" || window.SoundKeys[^1] != "file:Dinner bell.wav" || window.UsualBox.Items[^1] as string != "Dinner bell"
+                    || !File.Exists(Path.Combine(outDir, "sounds", "Dinner bell.wav")) || File.Exists(Path.Combine(outDir, "sounds", "not-a-sound.wav")))
+                    RemindersFail("a .wav file should be taken as a sound of the user's own, and what is none refused: " + window.SoundStatus);
+                window.UsualBox.SelectedIndex = window.UsualKeys.Count - 1;
+                heard = player.Played;
+                Press(window.UsualPlayButton);
+                if (app.Settings.ReminderSound != "file:Dinner bell.wav" || player.Played != heard + 1 || !soundsPlayed[^1].AsSpan().SequenceEqual(WavSound.Read(bell)!.Write(70))
+                    || window.SoundStatus != "Playing: Dinner bell.")
+                    RemindersFail("one of the user's own sounds could not be chosen as the usual sound and played: " + window.SoundStatus);
+                var ownButtons = window.OwnSoundList.GetLogicalDescendants().OfType<Button>().ToList();
+                if (ownButtons.Select(button => button.Content as string).ToList() is not ["Play", "Remove"]) RemindersFail("each of the user's sounds should have \"Play\" and \"Remove\"");
+                Press(ownButtons[0]);
+                if (player.Played != heard + 2) RemindersFail("the \"Play\" beside one of the user's sounds did not play it");
+                // (The foot of the page again, now with the Sounds card filled in.)
                 window.Refresh();
                 window.GetLogicalDescendants().OfType<ScrollViewer>().First().ScrollToEnd();
                 window.UpdateLayout();
-                window.Snapshot(Path.Combine(outDir, "6-reminders-who-tells-you.png"));
+                window.Snapshot(Path.Combine(outDir, "7-reminders-sounds.png"));
+                // Its switch is the same switch as the menu's and the Settings window's; "Play" works whatever it says.
+                window.SoundSwitch.IsChecked = false;
+                heard = player.Played;
+                Press(window.UsualPlayButton);
+                if (app.Settings.Sounds || player.Played != heard + 1 || window.SoundStatus != "Playing: Dinner bell.")
+                    RemindersFail("the Sounds card's switch did not switch sounds off, or \"Play\" did not play with them off: " + window.SoundStatus);
+                window.SoundSwitch.IsChecked = true;
+                app.SetSounds(false);
+                if (window.SoundSwitch.IsChecked != false) RemindersFail("the Sounds card's switch does not show what the menu's did");
+                app.SetSounds(true);
+                if (!app.Settings.Sounds || window.SoundSwitch.IsChecked != true) RemindersFail("the Sounds card's switch did not switch sounds on again");
+                Press(ownButtons[1]);
+                if (window.OwnSounds.Count != 0 || File.Exists(Path.Combine(outDir, "sounds", "Dinner bell.wav")) || !File.Exists(bellFile) || window.SoundStatus != "Removed: Dinner bell."
+                    || window.UsualKeys[^1] != "file:Dinner bell.wav" || window.UsualBox.Items[^1] as string != "Dinner bell (gone: the chime instead)" || window.SoundKeys.Contains("file:Dinner bell.wav"))
+                    RemindersFail("removing one of the user's sounds should take its file away, and show it as gone where it was chosen: " + window.SoundStatus);
+                Press(window.UsualPlayButton);
+                if (!PlayedLast("chime") || window.SoundStatus != "Playing: Chime.") RemindersFail("with the usual sound gone, the chime should play in its place");
+                window.UsualBox.SelectedIndex = window.UsualKeys.IndexOf("chime");
+                window.Refresh();
+                if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime" } || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping"]))
+                    RemindersFail("the Sounds card did not go back to how it was");
+                player.Stop();
+                Note("the Reminders window gives each reminder and calendar a colour and a sound (in the form, and from the round button on its row), and its Sounds card switches sounds off, sets how loud, chooses the usual sound and takes the user's own .wav files");
                 window.Close();
             }, WaitingFor: () => app.RemindersWindow is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtReminders > 4 ? null : "the Reminders window did not open"),
             new(0.6592, "reminders closed", () =>

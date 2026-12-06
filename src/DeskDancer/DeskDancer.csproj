@@ -40,6 +40,12 @@
     <Delete Files="@(PublishedSymbols)" />
   </Target>
 
+  <!-- The sounds a reminder can play are inside the program itself, so nothing about how it
+       is packed changes for them. Sounds/SoundLibrary.cs reads them by these names. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\sounds\*.wav" LogicalName="DeskDancer.Sounds.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Character packs that ship next to the executable. -->
   <ItemGroup>
     <Content Include="..\..\characters\**\*" LinkBase="characters" CopyToOutputDirectory="PreserveNewest" />

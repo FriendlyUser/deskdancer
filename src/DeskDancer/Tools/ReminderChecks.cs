@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Avalonia;
 using DeskDancer.Reminders;
+using DeskDancer.Sounds;
 using DeskDancer.Ui;
 
 namespace DeskDancer.Tools;
@@ -8,8 +9,10 @@ namespace DeskDancer.Tools;
 /// <summary>
 /// The checks of the reminders that need no window: reading calendar files (.ics), working
 /// out when things repeat, time zones and the nights the clocks change, the reminder book
-/// (what is due and when, what was answered, saving and reading back) and putting it all
-/// into words. The smoke test runs them (<see cref="Run"/>), so they run on Windows, Linux
+/// (what is due and when, what was answered, saving and reading back), putting it all
+/// into words, and the reminders' sounds and colours (reading and writing .wav files, the
+/// sounds that come with the program and the user's own, which sound and which colour a
+/// reminder has). The smoke test runs them (<see cref="Run"/>), so they run on Windows, Linux
 /// and macOS with every build; what a mate does about a reminder is checked there too, with
 /// the real note and the real window.
 /// </summary>
@@ -172,6 +175,9 @@ public static class ReminderChecks
         CalendarFiles(Check);
         Book(Check, folder);
         Words(Check);
+        WavFiles(Check);
+        SoundsThereAre(Check, folder);
+        SoundsAndColours(Check, folder);
         if (failed.Count > 0) throw new InvalidOperationException($"reminders: {failed.Count} check(s) failed: " + string.Join("; ", failed));
         return passed;
     }
@@ -594,5 +600,427 @@ public static class ReminderChecks
         check(new[] { "no_title", "bad_minutes", "in_the_past", "too_many", "bad_link", "empty", "not_a_calendar", "no_events", "too_big", "not_saved", "no_file", "bad_address",
                 "not_fetched", "no_calendar" }.Select(ReminderWords.Problem).Distinct().Count() == 14 && ReminderWords.Problem("anything else") == "That did not work.",
             "every problem has words of its own");
+    }
+
+    // ---- Sounds and colours ----
+
+    /// <summary>
+    /// The bytes of a .wav file holding <paramref name="samples"/> (from -1 to 1, a channel
+    /// after the other for each moment) as whole numbers of <paramref name="bits"/> bits, or,
+    /// with <paramref name="floating"/>, as floating point. <paramref name="longHeader"/>
+    /// writes the longer header newer programs write (WAVE_FORMAT_EXTENSIBLE),
+    /// <paramref name="extraPiece"/> puts a piece of something else (of an odd length) before
+    /// the samples, and <paramref name="saidLength"/> is what the file says the length of its
+    /// samples is, when that is not the truth.
+    /// </summary>
+    public static byte[] MakeWav(float[] samples, int rate, int channels, int bits, bool floating = false, bool longHeader = false,
+        bool extraPiece = false, long saidLength = -1, int saidFormat = -1)
+    {
+        int width = bits / 8;
+        var data = new byte[samples.Length * width];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            double value = samples[i];
+            var one = data.AsSpan(i * width, width);
+            if (floating && bits == 32) BitConverter.TryWriteBytes(one, (float)value);
+            else if (floating) BitConverter.TryWriteBytes(one, value);
+            else if (bits == 8) one[0] = (byte)Math.Clamp(Math.Round(value * 127 + 128), 0, 255);
+            else
+            {
+                // (Whole numbers, the lowest byte first.)
+                long whole = (long)Math.Round(value * ((1L << (bits - 1)) - 1));
+                for (int b = 0; b < width; b++) one[b] = (byte)(whole >> (8 * b));
+            }
+        }
+        using var stream = new MemoryStream();
+        using var file = new BinaryWriter(stream);
+        file.Write("RIFF"u8);
+        file.Write(0u);
+        file.Write("WAVE"u8);
+        file.Write("fmt "u8);
+        file.Write(longHeader ? 40u : 16u);
+        int format = saidFormat >= 0 ? saidFormat : floating ? 3 : 1;
+        file.Write((ushort)(longHeader ? 0xFFFE : format));
+        file.Write((ushort)channels);
+        file.Write((uint)rate);
+        file.Write((uint)(rate * channels * width));
+        file.Write((ushort)(channels * width));
+        file.Write((ushort)bits);
+        if (longHeader)
+        {
+            file.Write((ushort)22);
+            file.Write((ushort)bits);
+            file.Write(channels == 1 ? 4u : 3u);
+            file.Write((ushort)format);
+            file.Write(new byte[] { 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 });
+        }
+        if (extraPiece)
+        {
+            file.Write("LIST"u8);
+            file.Write(5u);
+            file.Write(new byte[] { 1, 2, 3, 4, 5, 0 });
+        }
+        file.Write("data"u8);
+        file.Write((uint)(saidLength >= 0 ? saidLength : data.Length));
+        file.Write(data);
+        if (data.Length % 2 == 1) file.Write((byte)0);
+        file.Flush();
+        byte[] bytes = stream.ToArray();
+        BitConverter.TryWriteBytes(bytes.AsSpan(4, 4), (uint)(bytes.Length - 8));
+        return bytes;
+    }
+
+    /// <summary>A tone for the checks: so many moments of a wave that rises and falls, the second channel of a stereo one upside down and half as loud.</summary>
+    public static float[] Tone(int frames, int channels, double loud = 0.8)
+    {
+        var samples = new float[frames * channels];
+        for (int frame = 0; frame < frames; frame++)
+        {
+            double value = loud * Math.Sin(frame * 0.05) * Math.Min(1.0, frame / 50.0);
+            samples[frame * channels] = (float)value;
+            if (channels == 2) samples[frame * channels + 1] = (float)(-0.5 * value);
+        }
+        return samples;
+    }
+
+    static bool Close(float[] got, float[] want, double within)
+    {
+        if (got.Length != want.Length) return false;
+        for (int i = 0; i < got.Length; i++)
+            if (Math.Abs(got[i] - want[i]) > within) return false;
+        return true;
+    }
+
+    static float Peak(float[] samples) => samples.Length == 0 ? 0 : samples.Max(Math.Abs);
+
+    /// <summary>Reading .wav files of every kind there is to read, and writing them out to be played.</summary>
+    static void WavFiles(Action<bool, string> check)
+    {
+        const int rate = 22050, frames = 2000;
+        var kinds = new (string Name, int Bits, bool Floating, bool LongHeader, int Channels, bool ExtraPiece)[]
+        {
+            ("8 bits", 8, false, false, 1, false), ("16 bits", 16, false, false, 1, false), ("16 bits in stereo", 16, false, false, 2, false),
+            ("24 bits, with something else before the samples", 24, false, false, 2, true), ("32 bits", 32, false, false, 1, false),
+            ("32-bit floating point", 32, true, false, 2, false), ("64-bit floating point", 64, true, false, 1, false),
+            ("16 bits with the longer header", 16, false, true, 2, false), ("24 bits with the longer header", 24, false, true, 1, false),
+            ("floating point with the longer header", 32, true, true, 1, true),
+        };
+        foreach (var kind in kinds)
+        {
+            var tone = Tone(frames, kind.Channels);
+            // (Eight bits are 256 steps: a step and a half is as near as it gets.)
+            double within = kind.Bits == 8 ? 0.012 : 0.0001;
+            var read = WavSound.Read(MakeWav(tone, rate, kind.Channels, kind.Bits, kind.Floating, kind.LongHeader, kind.ExtraPiece));
+            bool readRight = read is { Rate: rate } && read.Channels == kind.Channels && read.Frames == frames && Close(read.Samples, tone, within)
+                             && Math.Abs(read.Seconds - frames / (double)rate) < 1e-9;
+            var again = readRight ? WavSound.Read(read!.Write(100)) : null;
+            check(readRight && again is { Rate: rate } && again.Channels == kind.Channels && again.Frames == frames && Close(again.Samples, tone, within + 0.0001),
+                $"a .wav file of {kind.Name} is read, and written out again as the same sound");
+        }
+
+        // What is written is the plainest .wav there is: 16 bits, with the short header.
+        var stereo = new WavSound(rate, 2, Tone(frames, 2));
+        byte[] written = stereo.Write(100);
+        uint U32(int at) => BitConverter.ToUInt32(written, at);
+        int U16(int at) => BitConverter.ToUInt16(written, at);
+        check(written.Length == 44 + frames * 4 && written.AsSpan(0, 4).SequenceEqual("RIFF"u8) && U32(4) == written.Length - 8 && written.AsSpan(8, 8).SequenceEqual("WAVEfmt "u8)
+              && U32(16) == 16 && U16(20) == 1 && U16(22) == 2 && U32(24) == rate && U32(28) == rate * 4 && U16(32) == 4 && U16(34) == 16
+              && written.AsSpan(36, 4).SequenceEqual("data"u8) && U32(40) == frames * 4 && WavSound.LooksLikeWav(written),
+            "what is written is a 16-bit .wav file with the plain header, which every player takes");
+        byte[] sixteen = MakeWav(Tone(frames, 1), rate, 1, 16);
+        check(WavSound.Read(sixteen)!.Write(100).AsSpan().SequenceEqual(sixteen), "a plain 16-bit file at full volume comes out as it went in, to the byte");
+
+        // How loud: the square of the volume.
+        var mono = new WavSound(rate, 1, Tone(frames, 1));
+        float full = Peak(WavSound.Read(mono.Write(100))!.Samples), half = Peak(WavSound.Read(mono.Write(50))!.Samples), seventy = Peak(WavSound.Read(mono.Write(70))!.Samples);
+        check(WavSound.Gain(100) == 1 && WavSound.Gain(50) == 0.25 && WavSound.Gain(0) == 0 && WavSound.Gain(-5) == 0 && WavSound.Gain(400) == 1 && Math.Abs(WavSound.Gain(70) - 0.49) < 1e-9
+              && Math.Abs(full - 0.8) < 0.001 && Math.Abs(half - 0.25 * full) < 0.0002 && Math.Abs(seventy - 0.49 * full) < 0.0002
+              && Peak(WavSound.Read(mono.Write(0))!.Samples) == 0 && WavSound.Read(mono.Write(50))!.Frames == frames,
+            "the volume makes a sound quieter: a quarter of the numbers at 50, nothing at 0, and it is as long as it was");
+        var tooLoud = WavSound.Read(MakeWav([0.5f, 2.5f, -3f, float.NaN, 0.25f], rate, 1, 32, floating: true));
+        check(tooLoud is { Frames: 5 } && tooLoud.Samples is [0.5f, 1f, -1f, 0f, 0.25f] && WavSound.Read(tooLoud.Write(100))!.Samples is [0.5f, > 0.9999f, -1f, 0f, 0.25f],
+            "numbers too big for a sound are kept at the loudest there is, and never come out as something else");
+
+        // A long sound is cut at 30 seconds, and fades out where it is cut.
+        const int slow = 8000;
+        int most = (int)(WavSound.MostSeconds * slow), fade = (int)(WavSound.FadeSeconds * slow);
+        var longSound = new float[31 * slow];
+        Array.Fill(longSound, 0.5f);
+        var cut = WavSound.Read(new WavSound(slow, 1, longSound).Write(100));
+        check(cut is { Rate: slow } && cut.Frames == most && Math.Abs(cut.Seconds - WavSound.MostSeconds) < 1e-9 && Math.Abs(cut.Samples[29 * slow] - 0.5f) < 0.0001
+              && Math.Abs(cut.Samples[most - fade - 1] - 0.5f) < 0.0001 && Math.Abs(cut.Samples[most - fade / 2] - 0.25f) < 0.01 && cut.Samples[most - 1] == 0
+              && cut.Samples[most - 10] < 0.01f, "a sound longer than 30 seconds is cut there, and fades out over its last quarter of a second");
+        var longStereo = new float[31 * slow * 2];
+        Array.Fill(longStereo, -0.5f);
+        var cutStereo = WavSound.Read(new WavSound(slow, 2, longStereo).Write(100));
+        check(cutStereo is { Channels: 2 } && cutStereo.Frames == most && cutStereo.Samples[^1] == 0 && cutStereo.Samples[^2] == 0
+              && Math.Abs(cutStereo.Samples[2 * (most - fade - 1)] + 0.5f) < 0.0001 && Math.Abs(cutStereo.Samples[2 * (most - fade - 1) + 1] + 0.5f) < 0.0001,
+            "both channels of a stereo sound are cut and faded together");
+        var justFits = new float[most];
+        Array.Fill(justFits, 0.5f);
+        var whole = WavSound.Read(new WavSound(slow, 1, justFits).Write(100));
+        check(whole is { } kept && kept.Frames == most && Math.Abs(kept.Samples[^1] - 0.5f) < 0.0001 && Math.Abs(Tone(frames, 1)[^1] - WavSound.Read(mono.Write(100))!.Samples[^1]) < 0.0001,
+            "a sound that is not too long is left as long as it is, and does not fade");
+
+        // What is no sound.
+        byte[] good = MakeWav(Tone(frames, 1), rate, 1, 16);
+        var tone16 = Tone(frames, 1);
+        check(WavSound.Read([]) == null && WavSound.Read(new byte[100]) == null && WavSound.Read("RIFF\0\0\0\0WAVE"u8.ToArray()) == null && WavSound.Read(good[..36]) == null
+              && WavSound.Read(good[..20]) == null && !WavSound.LooksLikeWav("this is no sound at all"u8) && !WavSound.LooksLikeWav(good.AsSpan(0, 11))
+              && WavSound.LooksLikeWav(good) && WavSound.Read(System.Text.Encoding.UTF8.GetBytes("RIFF, they said, and WAVE, but it is a letter")) == null,
+            "what is not a .wav file, or stops before its samples, is no sound");
+        check(WavSound.Read(MakeWav(new float[300], rate, 3, 16)) == null && WavSound.Read(MakeWav(tone16, rate, 1, 16, saidFormat: 2)) == null
+              && WavSound.Read(MakeWav(tone16, rate, 1, 16, saidFormat: 85)) == null && WavSound.Read(MakeWav(tone16, 0, 1, 16)) == null
+              && WavSound.Read(MakeWav(tone16, 900, 1, 16)) == null && WavSound.Read(MakeWav(tone16, rate, 0, 16)) == null
+              && WavSound.Read(MakeWav(tone16, rate, 1, 64)) == null && WavSound.Read(MakeWav(tone16, rate, 1, 16, floating: true)) == null,
+            "a .wav file of a kind that is not understood (compressed, more than two channels, a rate that makes no sense) is no sound either");
+        check(WavSound.Read(MakeWav(tone16, rate, 1, 16, saidLength: 0)) is { Frames: frames } && WavSound.Read(MakeWav(tone16, rate, 1, 16, saidLength: 4_000_000_000)) is { Frames: frames }
+              && WavSound.Read(good[..(44 + 1000)]) is { Frames: 500 } && WavSound.Read(MakeWav(tone16, rate, 1, 16, saidLength: 600)) is { Frames: 300 },
+            "a file that says nothing of its length, or more than there is, is read as far as it goes");
+        bool threw = false;
+        try
+        {
+            for (int length = 0; length < good.Length; length += 7) WavSound.Read(good[..length]);
+            var dice = new Random(7);
+            byte[] longHeader = MakeWav(Tone(200, 2), rate, 2, 24, longHeader: true, extraPiece: true);
+            for (int round = 0; round < 600; round++)
+            {
+                byte[] spoilt = (byte[])(round % 2 == 0 ? good : longHeader).Clone();
+                for (int flips = 0; flips < 4; flips++) spoilt[dice.Next(90)] = (byte)dice.Next(256);
+                WavSound.Read(spoilt)?.Write(dice.Next(101));
+            }
+        }
+        catch (Exception)
+        {
+            threw = true;
+        }
+        check(!threw, "a file that is cut short or spoilt is read without anything going wrong: it is a sound, or it is none");
+    }
+
+    /// <summary>The sounds that come with the program, the user's own, and what plays them.</summary>
+    static void SoundsThereAre(Action<bool, string> check, string folder)
+    {
+        string scratch = Path.Combine(folder, "sounds-check");
+        if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
+        Directory.CreateDirectory(scratch);
+        var library = new SoundLibrary { Folder = Path.Combine(scratch, "sounds") };
+
+        // The four that come with the program are inside it, and are sounds.
+        check(SoundLibrary.BuiltIn.SequenceEqual([("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping")]) && SoundLibrary.Default == "chime"
+              && typeof(SoundLibrary).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("DeskDancer.Sounds.", StringComparison.Ordinal)).Order()
+                  .SequenceEqual(SoundLibrary.BuiltIn.Select(sound => $"DeskDancer.Sounds.{sound.Id}.wav").Order()),
+            "the sounds that come with the program are a chime, an alarm, eating and sleeping, and each is inside the program");
+        foreach (var (id, name) in SoundLibrary.BuiltIn)
+        {
+            byte[]? bytes = library.Bytes(id);
+            var sound = bytes == null ? null : WavSound.Read(bytes);
+            check(library.Has(id) && sound is { Rate: 44100, Channels: 1, Seconds: >= 0.5 and <= 6 } && Peak(sound.Samples) is >= 0.3f and < 1f
+                  && Math.Abs(sound.Samples[^1]) < 0.02f && sound.Samples.Count(sample => Math.Abs(sample) > 0.01f) > sound.Rate / 4
+                  && WavSound.Read(sound.Write(70)) is { } quieter && Math.Abs(Peak(quieter.Samples) - 0.49f * Peak(sound.Samples)) < 0.001f && SoundLibrary.NameOf(id) == name,
+                $"the {name} sound that comes with the program is a sound: {(sound == null ? "it could not be read" : $"{sound.Seconds:0.00} s")}");
+        }
+
+        // What a choice of sound can be.
+        check(SoundLibrary.Clean(null) == "" && SoundLibrary.Clean("") == "" && SoundLibrary.Clean("none") == "none" && SoundLibrary.Clean("alarm") == "alarm"
+              && SoundLibrary.Clean("file:Gong.wav") == "file:Gong.wav" && SoundLibrary.Clean("file:my gong 2.WAV") == "file:my gong 2.WAV" && SoundLibrary.Clean("Alarm") == ""
+              && SoundLibrary.Clean("bell") == "" && SoundLibrary.Clean("file:") == "" && SoundLibrary.Clean("file:gong.mp3") == "" && SoundLibrary.Clean("file:../gong.wav") == ""
+              && SoundLibrary.Clean("file:a/b.wav") == "" && SoundLibrary.Clean("file:a\\b.wav") == "" && SoundLibrary.Clean("file:.hidden.wav") == "" && SoundLibrary.Clean("file:C:gong.wav") == ""
+              && SoundLibrary.Clean("file:" + new string('a', 200) + ".wav") == "" && SoundLibrary.Clean("file:go\nng.wav") == "" && SoundLibrary.Clean("/etc/passwd") == ""
+              && SoundLibrary.CleanUsual("") == "chime" && SoundLibrary.CleanUsual(null) == "chime" && SoundLibrary.CleanUsual("nonsense") == "chime"
+              && SoundLibrary.CleanUsual("none") == "none" && SoundLibrary.CleanUsual("eating") == "eating" && SoundLibrary.CleanUsual("file:Gong.wav") == "file:Gong.wav",
+            "a choice of sound is the usual one, none, one that comes with the program, or a .wav file of the user's by its plain name; anything else is the usual one");
+
+        // The user's own: .wav files in the sounds folder.
+        string gong = Path.Combine(scratch, "Gong.wav"), letter = Path.Combine(scratch, "letter.txt"), fake = Path.Combine(scratch, "fake.wav"), huge = Path.Combine(scratch, "huge.wav");
+        byte[] gongBytes = MakeWav(Tone(3000, 2), 22050, 2, 24, longHeader: true);
+        File.WriteAllBytes(gong, gongBytes);
+        File.WriteAllText(letter, "Dear mate");
+        File.WriteAllText(fake, "Dear mate, this is no sound");
+        using (var big = new FileStream(huge, FileMode.Create))
+        {
+            big.Write(gongBytes);
+            big.SetLength(SoundLibrary.MostFileBytes + 1);
+        }
+        check(library.OwnFiles().Count == 0 && !Directory.Exists(library.Folder) && library.Add(Path.Combine(scratch, "nothing.wav")) == ("no_file", "")
+              && library.Add(letter) == ("not_wav", "") && library.Add(fake) == ("not_wav", "") && library.Add(huge) == ("too_big", "") && library.Add(scratch) == ("no_file", "")
+              && library.OwnFiles().Count == 0, "what is not there, is no .wav file, or is bigger than 10 MB is not taken as a sound");
+        check(new[] { "no_file", "not_wav", "too_big", "too_many", "not_saved" }.Select(SoundLibrary.Problem).Distinct().Count() == 5 && SoundLibrary.Problem("x") == "That did not work.",
+            "and each of those has words of its own");
+        check(library.Add(gong) == ("", "file:Gong.wav") && library.OwnFiles() is ["Gong.wav"] && library.Has("file:Gong.wav") && !library.Has("file:gong2.wav") && !library.Has("")
+              && !library.Has("none") && library.Bytes("file:Gong.wav") is { } kept && kept.AsSpan().SequenceEqual(gongBytes) && File.Exists(gong)
+              && library.Add(gong) == ("", "file:Gong.wav") && library.OwnFiles().Count == 1 && library.Add(Path.Combine(library.Folder, "Gong.wav")) == ("", "file:Gong.wav")
+              && library.Bytes("file:Gong.wav")!.Length == gongBytes.Length && SoundLibrary.NameOf("file:Gong.wav") == "Gong",
+            "a .wav file is copied into the sounds folder, where it is one of the user's own sounds; added again, it takes its own place");
+        check(library.Choices(true).SequenceEqual([("", "The usual sound"), ("none", "No sound"), ("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping"), ("file:Gong.wav", "Gong")])
+              && library.Choices(false).Select(choice => choice.Key).SequenceEqual(["none", "chime", "alarm", "eating", "sleeping", "file:Gong.wav"])
+              && library.Choices(true, "file:Gong.wav").Count == 7 && library.Choices(true, "alarm").Count == 7,
+            "the sounds to choose from are the usual one, none, the four that come with the program, and the user's own");
+        File.WriteAllText(Path.Combine(library.Folder, "notes.txt"), "not a sound");
+        File.WriteAllBytes(Path.Combine(library.Folder, "apple.WAV"), gongBytes);
+        check(library.OwnFiles() is ["apple.WAV", "Gong.wav"] && library.Has("file:apple.WAV"), "a .wav file put into the sounds folder by hand is one of them too, and nothing else in the folder is");
+
+        // What is really played.
+        check(library.Resolve("", "alarm") == "alarm" && library.Resolve(null, "alarm") == "alarm" && library.Resolve("eating", "alarm") == "eating" && library.Resolve("none", "alarm") == "none"
+              && library.Resolve("", "none") == "none" && library.Resolve("file:Gong.wav", "alarm") == "file:Gong.wav" && library.Resolve("", "file:Gong.wav") == "file:Gong.wav"
+              && library.Resolve("nonsense", "sleeping") == "sleeping" && library.Resolve("", "") == "chime" && library.Resolve("", null) == "chime" && library.Resolve("", "nonsense") == "chime",
+            "a reminder plays its own sound, or the usual one; none is none; and the usual one is the chime unless another was chosen");
+        check(!library.Remove("../Gong.wav") && !library.Remove("nothing.wav") && !library.Remove("notes.txt") && library.Remove("Gong.wav") && !library.Remove("Gong.wav")
+              && library.OwnFiles() is ["apple.WAV"] && !library.Has("file:Gong.wav") && library.Bytes("file:Gong.wav") == null && File.Exists(gong)
+              && File.Exists(Path.Combine(library.Folder, "notes.txt")), "one of the user's sounds can be removed (and nothing else can): its file goes from the sounds folder, the one it was copied from stays");
+        check(library.Resolve("file:Gong.wav", "alarm") == "alarm" && library.Resolve("file:Gong.wav", "none") == "none" && library.Resolve("file:Gong.wav", "file:Gong.wav") == "chime"
+              && library.Resolve("", "file:Gong.wav") == "chime" && library.Resolve("file:Gong.wav", "file:apple.WAV") == "file:apple.WAV",
+            "a reminder whose sound has gone plays the usual one, and the chime when the usual one has gone too");
+        check(library.Choices(true, "file:Gong.wav")[^1] == ("file:Gong.wav", "Gong (gone: the usual sound instead)") && library.Choices(false, "file:Gong.wav")[^1] == ("file:Gong.wav", "Gong (gone: the chime instead)")
+              && library.Choices(true).Count == 7 && library.Choices(true, "nonsense").Count == 7, "a sound that has gone is still listed where it was chosen, as gone");
+        if (!OperatingSystem.IsWindows())
+        {
+            // (Windows has no such names to begin with.)
+            string odd = Path.Combine(scratch, "odd: \"name\"?.wav");
+            File.WriteAllBytes(odd, gongBytes);
+            check(library.Add(odd) == ("", "file:odd name.wav") && library.Has("file:odd name.wav") && library.Remove("odd name.wav"), "a file with a name the folder could not keep safely is kept under one it can");
+        }
+
+        // What plays them. (Nothing is heard here: the file that would be played is looked at instead.)
+        var player = new SoundPlayer { Folder = Path.Combine(scratch, "played") };
+        var handed = new List<(string Path, byte[] Bytes)>();
+        player.Hand = path =>
+        {
+            handed.Add((path, File.ReadAllBytes(path)));
+            return true;
+        };
+        byte[] chime = library.Bytes("chime")!;
+        bool began = player is { Played: 0, Started: false } && player.Play(chime, 50) && player is { Played: 1, Started: true } && handed.Count == 1;
+        check(began && File.Exists(handed[0].Path) && Path.GetFullPath(Path.GetDirectoryName(handed[0].Path)!) == Path.GetFullPath(player.Folder) && handed[0].Bytes.AsSpan().SequenceEqual(WavSound.Read(chime)!.Write(50))
+              && Math.Abs(Peak(WavSound.Read(handed[0].Bytes)!.Samples) - 0.25f * Peak(WavSound.Read(chime)!.Samples)) < 0.001f,
+            "a sound is played from a file of its own, made at the volume asked for");
+        bool next = began && player.Play(gongBytes, 100) && player.Played == 2 && handed.Count == 2;
+        check(next && handed[1].Path != handed[0].Path && !File.Exists(handed[0].Path) && File.Exists(handed[1].Path)
+              && WavSound.Read(handed[1].Bytes) is { Channels: 2, Rate: 22050, Frames: 3000 }, "the next sound takes the place of the one before, whose file goes");
+        player.Stop();
+        check(next && player is { Started: false, Stopped: 1, Played: 2 } && !File.Exists(handed[1].Path) && Directory.GetFiles(player.Folder).Length == 0, "stopping a sound takes its file away");
+        player.Stop();
+        check(!player.Play(null, 70) && !player.Play([], 70) && !player.Play(chime, 0) && !player.Play(chime, -3) && player is { Played: 2, Started: false, Stopped: 1 } && handed.Count == 2,
+            "nothing is played without a sound, or with the volume at nothing");
+        byte[] strange = MakeWav(Tone(500, 1), 22050, 1, 16, saidFormat: 85);
+        check(WavSound.Read(strange) == null && player.Play(strange, 30) && handed.Count == 3 && handed[2].Bytes.AsSpan().SequenceEqual(strange) && player.Played == 3,
+            "a .wav file of a kind that cannot be read here is handed to the player as it is");
+        player.Stop();
+    }
+
+    /// <summary>Which colour and which sound a reminder has: chosen, saved, read back, and looked up when its note is shown.</summary>
+    static void SoundsAndColours(Action<bool, string> check, string folder)
+    {
+        long saturday = At(2026, 12, 5, 12);
+        check(ReminderColours.All.SequenceEqual([("gold", "Gold", "#ffd166"), ("red", "Red", "#ff6b6b"), ("orange", "Orange", "#ff9f43"), ("green", "Green", "#5fd38d"),
+                  ("teal", "Teal", "#3fd6c8"), ("blue", "Blue", "#6ea8ff"), ("purple", "Purple", "#b794f6"), ("pink", "Pink", "#ff8fc7")])
+              && ReminderColours.Clean("gold") == "" && ReminderColours.Clean("") == "" && ReminderColours.Clean(null) == "" && ReminderColours.Clean("teal") == "teal"
+              && ReminderColours.Clean("Teal") == "" && ReminderColours.Clean("#ff0000") == "" && ReminderColours.HexOf("") == "#ffd166" && ReminderColours.HexOf("gold") == "#ffd166"
+              && ReminderColours.HexOf("pink") == "#ff8fc7" && ReminderColours.HexOf("ultraviolet") == "#ffd166" && ReminderColours.NameOf("") == "Gold" && ReminderColours.NameOf("blue") == "Blue"
+              && ReminderColours.Choices().Select(choice => choice.Key).SequenceEqual(["", "red", "orange", "green", "teal", "blue", "purple", "pink"])
+              && ReminderColours.Choices()[0].Name == "Gold",
+            "a reminder can be gold (which it is unless told otherwise), red, orange, green, teal, blue, purple or pink");
+
+        // A reminder is made with a sound and a colour, or given them later.
+        var book = ScratchBook();
+        string tea = book.AddTimer("Tea", 4, false, saturday, "", "alarm", "red").Id;
+        string walk = book.AddDate("Walk", saturday + 600, "daily", saturday, "", "file:Gong.wav", "teal").Id;
+        string plain = book.AddTimer("Plain", 9, true, saturday).Id;
+        string odd = book.AddDate("Odd", saturday + 900, "none", saturday, "", "a song", "ultraviolet").Id;
+        check(book.Find(tea) is { Sound: "alarm", Colour: "red" } && book.Find(walk) is { Sound: "file:Gong.wav", Colour: "teal" } && book.Find(plain) is { Sound: "", Colour: "" }
+              && book.Find(odd) is { Sound: "", Colour: "" }, "a reminder is made with a sound and a colour of its own; without them, or with what is neither, it has the usual sound and is gold");
+        int version = book.Version;
+        check(book.SetLook(tea, colour: "blue") && book.Find(tea) is { Colour: "blue", Sound: "alarm" } && book.Version > version && !book.SetLook(tea, colour: "blue")
+              && book.SetLook(tea, sound: "none") && book.Find(tea) is { Colour: "blue", Sound: "none" } && book.SetLook(tea, "pink", "eating") && book.Find(tea) is { Colour: "pink", Sound: "eating" }
+              && !book.SetLook(tea) && !book.SetLook(tea, "pink", "eating"), "its colour and its sound can be changed, each by itself or both at once");
+        check(!book.SetLook(tea, colour: "ultraviolet") && !book.SetLook(tea, sound: "a song") && !book.SetLook(tea, sound: "file:../x.wav") && !book.SetLook("r999", "red", "alarm")
+              && !book.SetLook("", "red") && book.Find(tea) is { Colour: "pink", Sound: "eating" }, "what is no colour or no sound changes nothing, nor does a reminder that is not there");
+        check(book.SetLook(tea, colour: "gold") && book.Find(tea)!.Colour == "" && book.SetLook(tea, colour: "green") && book.SetLook(tea, colour: "") && book.Find(tea)!.Colour == ""
+              && book.SetLook(tea, sound: "") && book.Find(tea)!.Sound == "" && book.SetLook(tea, "red", "alarm"), "gold and the usual sound can be chosen again");
+
+        // What a note is given when it is shown: its reminder's colour and sound as they are then.
+        var teaDue = book.Due(saturday + 240)[0];
+        var walkDue = book.Due(saturday + 600).First(one => one.Id == walk);
+        check(teaDue is { Title: "Tea", Kind: "timer" } && book.ColourOf(teaDue) == "red" && book.SoundOf(teaDue) == "alarm" && walkDue.Kind == "date" && book.ColourOf(walkDue) == "teal"
+              && book.SoundOf(walkDue) == "file:Gong.wav" && book.Due(saturday + 540).First(one => one.Id == plain) is { } plainDue && book.ColourOf(plainDue) == ""
+              && book.SoundOf(plainDue) == "", "a note has its reminder's colour and sound");
+        book.SetLook(tea, "purple", "sleeping");
+        check(book.ColourOf(teaDue) == "purple" && book.SoundOf(teaDue) == "sleeping", "as they are when it is shown, not as they were when it came due");
+        book.Snooze(walkDue, saturday + 600, 5);
+        var snoozedJson = (JsonObject)JsonNode.Parse(book.ToJson())!["snoozed"]![walkDue.Key]!["what"]!;
+        book.SetLook(walk, "orange", "eating");
+        var walkBack = book.Due(saturday + 900).First(one => one.Key == walkDue.Key);
+        check(!snoozedJson.ContainsKey("colour") && !snoozedJson.ContainsKey("sound") && snoozedJson.ContainsKey("title") && book.ColourOf(walkBack) == "orange" && book.SoundOf(walkBack) == "eating",
+            "a reminder that was put off comes back in the colour and with the sound it has by then: neither is kept with what was put off");
+        book.Remove(tea);
+        check(book.ColourOf(teaDue) == "" && book.SoundOf(teaDue) == "", "a reminder that is gone has none of its own");
+
+        // A calendar's are those of all its events.
+        string work = book.AddCalendar(CalendarFile, "work", false, "", At(2026, 12, 1)).Id;
+        // (The stand-up on Monday 7 December, 09:30 in New York, of which a mate says so ten minutes before.)
+        var standUp = book.Occurrences(At(2026, 12, 7), At(2026, 12, 8)).First(one => one.Id == work && !one.AllDay);
+        long monday = standUp.Due;
+        check(book.Due(monday).Any(one => one.Key == standUp.Key) && book.FindCalendar(work) is { Colour: "", Sound: "" } && book.ColourOf(standUp) == "" && book.SoundOf(standUp) == "" && book.SetLook(work, "blue", "sleeping")
+              && book.FindCalendar(work) is { Colour: "blue", Sound: "sleeping" } && book.ColourOf(standUp) == "blue" && book.SoundOf(standUp) == "sleeping"
+              && book.Occurrences(At(2026, 12, 7), At(2027, 2, 1)).Where(one => one.Kind == "event").All(one => book.ColourOf(one) == "blue" && book.SoundOf(one) == "sleeping")
+              && book.ColourOf(book.Due(monday).First(one => one.Id == plain)) == "" && !book.SetLook(work, colour: "mauve") && book.SetLook(work, sound: "none")
+              && book.SoundOf(standUp) == "none", "a calendar has a colour and a sound too, which all its events take");
+
+        // Saved and read back.
+        string file = Path.Combine(folder, "reminders-check-look", "reminders.json");
+        if (Directory.Exists(Path.GetDirectoryName(file))) Directory.Delete(Path.GetDirectoryName(file)!, true);
+        var kept = new ReminderBook { FilePath = file, CalendarsFolder = Path.Combine(folder, "reminders-check-look", "calendars"), Zone = TimeZoneInfo.Utc, ClockBias = 0 };
+        string keptTimer = kept.AddTimer("Stretch", 30, true, saturday, "", "eating", "green").Id;
+        string keptDate = kept.AddDate("Dentist", At(2027, 1, 14, 15, 30), "none", saturday, "https://example.com/dentist", "file:Gong.wav", "pink").Id;
+        string keptPlain = kept.AddTimer("Plain", 5, false, saturday).Id;
+        string keptCalendar = kept.AddCalendar(CalendarFile, "work", true, "https://example.com/work.ics", saturday).Id;
+        kept.SetLook(keptCalendar, "purple", "none");
+        var back = ReminderBook.Load(path: file);
+        check(back.Find(keptTimer) is { Sound: "eating", Colour: "green", Minutes: 30 } && back.Find(keptDate) is { Sound: "file:Gong.wav", Colour: "pink", Link: "https://example.com/dentist" }
+              && back.Find(keptPlain) is { Sound: "", Colour: "" } && back.FindCalendar(keptCalendar) is { Colour: "purple", Sound: "none", Content.Events.Count: 9 }
+              && back.ToJson() == kept.ToJson() && File.ReadAllText(file).Contains("\"colour\": \"green\"") && File.ReadAllText(file).Contains("\"sound\": \"file:Gong.wav\""),
+            "colours and sounds are saved with the book, and read back");
+
+        // A book saved before there were colours and sounds: everything in it is gold, with the usual sound.
+        var older = ScratchBook();
+        older.Apply((JsonObject)JsonNode.Parse("""
+            {"version": 1, "next_id": 4, "options": {"lead": 15, "all_day": 480, "snooze": 5, "week_start": 0, "teller": "", "alert": "hop"},
+             "reminders": [{"id": "r1", "kind": "timer", "title": "Stretch", "on": true, "link": "", "minutes": 30, "repeat": true, "due": 1796472000},
+                           {"id": "r2", "kind": "date", "title": "Dentist", "on": false, "link": "https://example.com/dentist", "at": 1799940600, "repeat": "none", "made": 1796472000}],
+             "calendars": [{"id": "c3", "name": "Work", "from": "web", "source": "https://example.com/work.ics", "on": true, "since": 1796472000, "read": 1796472000, "stamp": 0}],
+             "handled": {}, "snoozed": {}}
+            """)!);
+        check(older.Reminders is [{ Id: "r1", Title: "Stretch", Minutes: 30, Again: true, Sound: "", Colour: "" }, { Id: "r2", Title: "Dentist", On: false, Sound: "", Colour: "", Link: "https://example.com/dentist" }]
+              && older.Calendars is [{ Id: "c3", Name: "Work", FromWeb: true, Colour: "", Sound: "" }] && older.Lead == 15
+              && older.AddTimer("New", 5, false, saturday, "", "alarm", "red").Id == "r4" && older.ToJson().Contains("\"colour\": \"red\""),
+            "a book saved before there were colours and sounds is read as it was: every reminder gold, with the usual sound");
+        var junk = ScratchBook();
+        junk.Apply((JsonObject)JsonNode.Parse("""
+            {"reminders": [{"id": "r1", "kind": "timer", "title": "a", "minutes": 5, "due": 9, "colour": "ultraviolet", "sound": "file:../../etc/passwd"},
+                           {"id": "r2", "kind": "timer", "title": "b", "minutes": 5, "due": 9, "colour": 5, "sound": ["alarm"]},
+                           {"id": "r3", "kind": "date", "title": "c", "at": 5, "colour": "gold", "sound": "none"},
+                           {"id": "r4", "kind": "date", "title": "d", "at": 5, "colour": "pink", "sound": "file:My gong.wav"}],
+             "calendars": [{"id": "c5", "name": "e", "colour": "RED", "sound": "bell"}, {"id": "c6", "name": "f", "colour": "red", "sound": "sleeping"}]}
+            """)!);
+        check(junk.Reminders is [{ Colour: "", Sound: "" }, { Colour: "", Sound: "" }, { Colour: "", Sound: "none" }, { Colour: "pink", Sound: "file:My gong.wav" }]
+              && junk.Calendars is [{ Colour: "", Sound: "" }, { Colour: "red", Sound: "sleeping" }], "a colour or a sound written by hand that is neither is the usual one");
+
+        // The three settings.
+        string settingsFile = Path.Combine(folder, "reminders-check-look", "settings.json");
+        var settings = new Settings { Persist = false };
+        bool fresh = settings is { Sounds: true, SoundVolume: 70, ReminderSound: "chime" };
+        settings.Sounds = false;
+        settings.SoundVolume = 30;
+        settings.ReminderSound = "file:Gong.wav";
+        bool saved = settings.SaveTo(settingsFile) && Settings.LoadFrom(settingsFile) is { Sounds: false, SoundVolume: 30, ReminderSound: "file:Gong.wav" };
+        settings.ResetToDefaults();
+        File.WriteAllText(settingsFile, """{"Bpm": 100, "Reminders": false}""");
+        var before = Settings.LoadFrom(settingsFile);
+        File.WriteAllText(settingsFile, """{"SoundVolume": 500, "ReminderSound": "  ", "Sounds": false}""");
+        var loud = Settings.LoadFrom(settingsFile);
+        File.WriteAllText(settingsFile, """{"SoundVolume": -20, "ReminderSound": null}""");
+        var quiet = Settings.LoadFrom(settingsFile);
+        check(fresh && saved && settings is { Sounds: true, SoundVolume: 70, ReminderSound: "chime" } && before is { Bpm: 100, Reminders: false, Sounds: true, SoundVolume: 70, ReminderSound: "chime" }
+              && loud is { SoundVolume: 100, ReminderSound: "chime", Sounds: false } && quiet is { SoundVolume: 0, ReminderSound: "chime", Sounds: true },
+            "sounds are on, at 70, with the chime, in a new copy and in settings saved before there were sounds; the settings keep what was chosen, and the volume stays between 0 and 100");
     }
 }

@@ -605,6 +605,7 @@ public sealed class MateWindow : Window
         if (_app.Updater is { State: UpdateState.Ready, NewVersion: { } newer })
             menu.Items.Add(Item($"Restart to update to {newer}", _app.RestartToUpdate));
         menu.Items.Add(Check("Reminders", settings.Reminders, _app.SetReminders));
+        menu.Items.Add(Check("Reminder sounds", settings.Sounds, _app.SetSounds));
         menu.Items.Add(Item("Reminders and calendar...", () => _app.OpenReminders()));
         menu.Items.Add(Item("Settings...", () => _app.OpenSettings(this)));
         menu.Items.Add(Item("Quit", () => _app.Quit()));

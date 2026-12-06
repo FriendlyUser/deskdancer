@@ -5,11 +5,12 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
+using DeskDancer.Sounds;
 using DeskDancer.Ui;
 
 namespace DeskDancer.Tools;
 
-/// <summary>Offline tools: contact sheets for checking the choreography, and the example image pack.</summary>
+/// <summary>Offline tools: contact sheets for checking the choreography, the example image pack, and trying a sound out.</summary>
 public static class DevTools
 {
     public static int Run(CliOptions options)
@@ -17,6 +18,48 @@ public static class DevTools
         if (options.RenderTest != null) RenderTest(options.RenderTest, options.Character);
         if (options.ExportSample != null) ExportSample(options.ExportSample);
         return 0;
+    }
+
+    /// <summary>
+    /// --play-sound: plays one of the reminders' sounds as the program itself would, through
+    /// this computer's own player (see <see cref="SoundPlayer"/>), waits until it is over, and
+    /// says how it went. The sound is one that comes with the program (chime, alarm, eating,
+    /// sleeping), one of the user's own ("file:" and its name), or the path of a .wav file.
+    /// Returns 0 if it was played, 1 if it could not be, 2 if there is no such sound.
+    /// </summary>
+    public static int PlaySound(CliOptions options)
+    {
+        var library = new SoundLibrary();
+        string choice = options.PlaySound ?? "";
+        byte[]? bytes = null;
+        try
+        {
+            bytes = library.Has(choice) ? library.Bytes(choice) : File.Exists(choice) ? File.ReadAllBytes(choice) : null;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Could not read {choice}: {ex.Message}");
+        }
+        if (bytes == null)
+        {
+            Console.Error.WriteLine($"There is no sound \"{choice}\". The ones that come with the program: {string.Join(", ", SoundLibrary.BuiltIn.Select(sound => sound.Id))}.");
+            return 2;
+        }
+        var sound = WavSound.Read(bytes);
+        double length = Math.Min(sound?.Seconds ?? WavSound.MostSeconds, WavSound.MostSeconds);
+        var player = new SoundPlayer();
+        if (!player.Play(bytes, options.Volume))
+        {
+            Console.WriteLine("Nothing is played at volume 0.");
+            return 0;
+        }
+        bool played = player.WaitUntilPlayed(length + 15, length);
+        string about = sound == null ? "a file that could not be read as WAV, so as it is" : $"{sound.Seconds:0.00} s, {sound.Rate} Hz, {(sound.Channels == 1 ? "mono" : "stereo")}";
+        Console.WriteLine(played
+            ? $"Played \"{choice}\" ({about}) at volume {options.Volume} with {player.LastBackend}."
+            : $"Could not play \"{choice}\" ({about}){(player.LastBackend == "" ? ": this computer has nothing to play it with" : $": {player.LastBackend} did not play it")}.");
+        player.Stop();
+        return played ? 0 : 1;
     }
 
     static CharacterFrame FrameFor(in LimbPose limbs, string clip, double time, double beat, double energy) => new()

@@ -75,10 +75,16 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     ReminderBook.cs             Timers, dates and calendars; what is due; reminders.json
     ReminderKeeper.cs           Clock watching, the note, fetching web calendars
     ReminderWords.cs            Times, days and problems in words
+    ReminderColours.cs          The colours a reminder's note can have
+  Sounds/                       The sound a reminder makes (desktop only; see 2.10)
+    WavSound.cs                 Reads a .wav file; writes it quieter and no longer than 30 s
+    SoundLibrary.cs             The sounds that come with the app, and the user's own
+    SoundPlayer.cs              Hands a sound to the system's player
   Updates/Updater.cs            Velopack wrapper: check, download, restart
   Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI
   Tools/ReminderChecks.cs       The reminders' own checks, run as one step of the smoke test
-  Tools/DevTools.cs             --render-test and --export-sample
+  Tools/DevTools.cs             --render-test, --export-sample and --play-sound
+sounds/<id>.wav                 The sounds a reminder can make, built into the program
 src/DeskDancer.Android/         Android app (net10.0-android), see 2.8
 characters/<id>/                Shipped character packs (see section 3)
 docs/<id>.png                   README showcase pictures, one per character
@@ -198,8 +204,8 @@ render scaling; macOS works in points.
   `Log.Info` only prints with `--verbose`; `Log.Error` always writes.
 - Fields: `Mates` (character id + scale per mate), `Bpm`, `Wander`, `AutoDance`,
   `AutoActions`, `Collide`, `Mingle`, `Gravity`, `Floor`, `FloorHeight`, `Effects`,
-  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `Reminders`, `CharactersFolder`, `AutoSave`,
-  `DisabledMoves`. Comments and trailing commas are accepted when reading.
+  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `Reminders`, `Sounds`, `SoundVolume`,
+  `ReminderSound`, `CharactersFolder`, `AutoSave`, `DisabledMoves`. Comments and trailing commas are accepted when reading.
 - `DisabledMoves` keys: a built-in move id (`backflip`) or `<character>/<clip>`
   (`domo/action_fart`). If every built-in move is disabled, the loader re-enables them all.
 - With `AutoSave` off, `Save()` only sets `Unsaved`; `Save(now: true)` writes.
@@ -299,10 +305,37 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
   hop, every `NudgeSeconds`. `TellerChoices()` and `AlertChoices()` are what the reminders window's **Who tells
   you** card lists, and `ShowAlert()` is its **Show me**. Both options default to what the
   app did before they existed, and a book saved before then reads as that.
-- Nothing in `Reminders/` is compiled into Android. `Settings.Reminders` (the one switch),
-  `MateBrain.Nudge()` (the hop) and `MateBrain.Alert()` are, and are plain C#: keep
-  `Engine/` free of anything from `Reminders/` (the three words `Alert` goes by are
-  constants of `MateBrain`, which the book repeats).
+- Colour and sound. A reminder and a calendar each have a `Colour` (an id from
+  `ReminderColours`, `""` for the gold every note had before) and a `Sound` (`""` for the
+  usual one, `"none"`, the id of a sound that comes with the app, or `"file:<name>"` for one
+  of the user's own). They are looked up when a note is shown (`Book.ColourOf`,
+  `Book.SoundOf`), not kept on the `Occurrence` or in `snoozed`, so a change shows on a note
+  that is already up. A value that is not known reads as `""`.
+- The sounds (`src/DeskDancer/Sounds/`). The ones that come with the app are the `.wav`
+  files of `sounds/`, built in as resources named `DeskDancer.Sounds.<id>.wav`
+  (`sounds/README.md` says where they come from and how to add one). The user's own are the
+  `.wav` files of `<ConfigDir>/sounds`. `SoundLibrary.Resolve` turns a choice into a sound,
+  falling back to the usual one (`Settings.ReminderSound`) and then to the chime when a file
+  is gone. `App.PlaySound` reads its bytes, `WavSound` makes them quieter (the samples times
+  the square of `SoundVolume / 100`) and cuts them at 30 s, and `SoundPlayer` writes the
+  result to a file in the temporary folder and hands it to the system: `PlaySound` of
+  `winmm.dll` on Windows, `afplay` on macOS, and on Linux the first of `paplay`, `pw-play`
+  and `aplay` that is there and works. A file `WavSound` cannot read is handed over as it
+  is. Nothing here throws into the UI; a failure is logged once. Only the Linux way has been
+  heard working (`paplay`, in the tests' own machine): the Windows and macOS ways are
+  untested. `SoundPlayer.Hand` lets a test take the file instead of a player, so the smoke
+  test makes no noise.
+- When it plays: `ReminderKeeper` plays when a note opens and again every `NudgeSeconds`
+  while it is unanswered, `MostSounds` times at most for a note (a turn counts whether or
+  not anything was heard), and stops the sound when the note is answered or put away. A note
+  that only moves to another mate neither plays again nor starts the count again.
+  `Settings.Sounds` off, a volume of 0 and `"none"` are all silence; the **Play** buttons of
+  the reminders window play whatever `Sounds` says, since pressing one is asking to hear it.
+- Nothing in `Reminders/` or `Sounds/` is compiled into Android. `Settings.Reminders` (the
+  one switch), the three sound settings, `MateBrain.Nudge()` (the hop) and
+  `MateBrain.Alert()` are, and are plain C#: keep `Engine/` and `Settings.cs` free of
+  anything from `Reminders/` and `Sounds/` (the three words `Alert` goes by are constants of
+  `MateBrain`, which the book repeats, and the settings name the chime by its id).
 
 ## 3. The character format
 

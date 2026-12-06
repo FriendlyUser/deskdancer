@@ -19,6 +19,21 @@ static class ReminderLook
 
     public static SolidColorBrush Brush(string colour) => new(Color.Parse(colour));
 
+    static readonly Dictionary<string, IBrush> Colours = [];
+
+    /// <summary>The brush of one of a reminder's colours (see <see cref="ReminderColours"/>); gold for "" and for what is none of them.</summary>
+    public static IBrush Of(string? colour)
+    {
+        string clean = ReminderColours.Clean(colour);
+        if (clean == "") return Gold;
+        if (!Colours.TryGetValue(clean, out var brush)) Colours[clean] = brush = Brush(ReminderColours.HexOf(clean));
+        return brush;
+    }
+
+    /// <summary>A dot in one of a reminder's colours, for the lists of the Reminders window. Its Tag is the colour as it is kept ("" for gold).</summary>
+    public static Avalonia.Controls.Shapes.Ellipse Dot(string? colour, double size = 10) =>
+        new() { Width = size, Height = size, Fill = Of(colour), VerticalAlignment = VerticalAlignment.Center, Tag = ReminderColours.Clean(colour) };
+
     /// <summary>Saves what a window looks like to a PNG.</summary>
     public static void Snapshot(Window window, string path)
     {
@@ -57,7 +72,8 @@ static class ReminderLook
 /// top, and never taking the keyboard from what the user is typing in. It is shown as a
 /// window that belongs to the mate's (its owner), which keeps it in front of the mate's own
 /// window: that one reaches up past the note, to leave the mate room to jump. It stays until
-/// it is answered:
+/// it is answered. Its edge, and the line that says who reminds you, are in the reminder's
+/// colour (<see cref="SetColour"/>): gold, unless the reminder or its calendar was given another.
 /// </para>
 /// <list type="bullet">
 /// <item>Open the link (only when the reminder has a web address): opens it, and is done;</item>
@@ -86,6 +102,9 @@ public sealed class ReminderNote : Window
     public Button DoneButton { get; }
     public Button SnoozeButton { get; }
     public Button OffButton { get; }
+    /// <summary>The colour of the note's edge (one of <see cref="ReminderColours"/>; "" is gold), and the edge itself as it is drawn.</summary>
+    public string Colour { get; private set; } = "";
+    public IBrush? Edge => _panel.BorderBrush;
 
     /// <summary>A note above <paramref name="mate"/>; <paramref name="answered"/> is told which button was pressed: "open", "done", "snooze" or "off".</summary>
     public ReminderNote(MateWindow mate, Action<string> answered)
@@ -149,11 +168,13 @@ public sealed class ReminderNote : Window
     /// <summary>
     /// Fills the note in for <paramref name="what"/> (one of <see cref="ReminderBook.Due"/>),
     /// said by the mate called <paramref name="mate"/> at <paramref name="now"/>.
-    /// <paramref name="more"/> is how many others are waiting behind it, and
-    /// <paramref name="snoozeMinutes"/> what "remind me again" waits.
+    /// <paramref name="more"/> is how many others are waiting behind it,
+    /// <paramref name="snoozeMinutes"/> what "remind me again" waits, and
+    /// <paramref name="colour"/> the colour of its edge (see <see cref="SetColour"/>).
     /// </summary>
-    public void Fill(Occurrence what, string mate, long now, int more, int snoozeMinutes)
+    public void Fill(Occurrence what, string mate, long now, int more, int snoozeMinutes, string colour = "")
     {
+        SetColour(colour);
         NameLine.Text = $"{mate} reminds you";
         TitleLine.Text = ReminderWords.Title(what);
         string soon = ReminderWords.HowSoon(what.Start, now), when = ReminderWords.When(what, now);
@@ -170,6 +191,18 @@ public sealed class ReminderNote : Window
         SnoozeButton.Content = $"In {snoozeMinutes} min";
         OffButton.Content = "Turn reminders off";
         Place();
+    }
+
+    /// <summary>
+    /// Gives the note's edge, and the line that says who reminds you, one of a reminder's
+    /// colours (see <see cref="ReminderColours"/>); "" and anything that is none of them is gold.
+    /// </summary>
+    public void SetColour(string? colour)
+    {
+        string clean = ReminderColours.Clean(colour);
+        if (clean == Colour && ReferenceEquals(_panel.BorderBrush, ReminderLook.Of(clean))) return;
+        Colour = clean;
+        _panel.BorderBrush = NameLine.Foreground = ReminderLook.Of(clean);
     }
 
     /// <summary>Saves what the note looks like to a PNG.</summary>

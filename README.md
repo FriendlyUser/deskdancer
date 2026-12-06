@@ -255,7 +255,8 @@ The right-click menu has everything else:
 - **Character / Size / Add another mate**: switch character, resize from 50% to 300%,
   or put several mates on screen at once. With more than one, they bump into each other
   and meet up to dance: see [More than one mate](#more-than-one-mate) below.
-- **Reminders** and **Reminders and calendar...**: have a mate remind you of things. See
+- **Reminders**, **Reminder sounds** and **Reminders and calendar...**: have a mate remind
+  you of things, with a sound or without. See
   [Reminders and a calendar](#reminders-and-a-calendar) below.
 - **Always on top**, **Click through empty space**, **Settings...**, **Quit**.
 
@@ -269,7 +270,7 @@ change, on one page. Every change takes effect straight away.
 | **This mate** | The character and the size of the mate whose menu you opened it from. |
 | **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, and the tempo. |
 | **On the desktop** | Always on top, and click through empty space. |
-| **Reminders and calendar** | The **Reminders** switch, and a button that opens the [reminders window](#reminders-and-a-calendar). |
+| **Reminders and calendar** | The **Reminders** switch, the **Reminder sounds** switch, and a button that opens the [reminders window](#reminders-and-a-calendar). |
 | **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; switched off, changes last until you quit unless you press **Save now**), **Reset to defaults** (the tempo, the switches and the moves; your mates and characters are kept), and where the settings file is, with **Open folder**. |
 | **Updates** | Which version this is, **Update automatically** (on to begin with), **Check now**, **Restart to update** once a newer version has been downloaded, and **Downloads page**. See [Updates](#updates). |
@@ -318,8 +319,9 @@ Two things to know:
 ### Reminders and a calendar
 
 A mate can remind you of things. When something is due, it hops and holds up a note beside
-it that says what, and when. (Which mate, and whether it hops, dances or does one of its
-actions, is yours to choose: see **Who tells you** below.) The note has up to four buttons:
+it that says what, and when, and a sound plays. (Which mate, and whether it hops, dances or
+does one of its actions, is yours to choose: see **Who tells you** below. So are the sound,
+and the colour of the note: see **Sounds** and **Colours**.) The note has up to four buttons:
 
 | Button | What it does |
 | --- | --- |
@@ -343,11 +345,12 @@ window where all of this is set up:
 | --- | --- |
 | **Reminders** | The switch for all of it. |
 | **Calendar** | A month, with a dot on each day that has something on it. Click a day to see what is on it, and to put a new date on it. |
-| **Coming up** | What is due in the next 30 days, soonest first; or what is on the day you clicked. |
-| **Your reminders** | The ones you made, each with a switch and **Remove**, and the form for a new one. |
-| **Calendars** | The calendar files you added, each with a switch, **Read again** and **Remove**. |
+| **Coming up** | What is due in the next 30 days, soonest first; or what is on the day you clicked. Each has a dot in its colour. |
+| **Your reminders** | The ones you made, each with a round button for its colour and sound, a switch and **Remove**, and the form for a new one. |
+| **Calendars** | The calendar files you added, each with a round button for its colour and sound, a switch, **Read again** and **Remove**. |
 | **When to say it** | How long before a calendar event the mate says it (10 minutes, to begin with), at what time of day it says an all-day event (09:00), how long **Remind me again** waits, and the day weeks start on. |
 | **Who tells you** | Which mate holds up the note, and what it does to catch your eye, with **Show me** to see it done. A dance or an action it does over and over until you answer the note; a hop it does when the note opens and again every three minutes. |
+| **Sounds** | The **Reminder sounds** switch, the **Volume**, **The usual sound**, and your own sounds, with **Add a sound file...** and **Open the sounds folder**. Every **Play** tries a sound out. |
 
 **Who tells you.** To begin with, the first mate out holds up the note, with a little hop.
 Both can be changed:
@@ -376,8 +379,56 @@ A reminder of your own is one of three kinds:
 - **On a day, at a time**: once, or every day, every weekday, every week, month or year.
   One that comes around on the 31st skips the months that have no 31st.
 
-Any of them can have a web link, which is what **Open the link** opens. To change a
-reminder, remove it and make it again.
+Any of them can have a web link, which is what **Open the link** opens, a sound and a
+colour. To change a reminder's colour or its sound, use the round button at the start of
+its line. To change anything else about it, remove it and make it again.
+
+**Sounds.** A sound plays when a note opens, and again every three minutes while the note
+waits for you: five times at most for one note, and it stops when you answer. Four sounds
+come with DeskDancer:
+
+| Sound | What it is |
+| --- | --- |
+| **Chime** | Three bell notes going up. The usual sound, to begin with. |
+| **Alarm** | An alarm clock: two groups of four beeps. |
+| **Eating** | Four crunchy bites and a gulp, for a meal or a snack. |
+| **Sleeping** | The first notes of Brahms' lullaby on a music box, for bedtime. |
+
+All four were made for DeskDancer, from numbers alone: see [sounds/README.md](sounds/README.md).
+
+**The usual sound** on the **Sounds** card is what every reminder and calendar plays unless
+it has one of its own. Give it one in the form when you make the reminder, or afterwards
+with the round button on its line (calendars have the button too, and a calendar's sound
+goes for all its events): **The usual sound**, **No sound**, one of the four, or one of
+your own. **Play** beside a list plays what is chosen in it, and **Play the sound** in the
+round button's menu plays that reminder's.
+
+Your own sounds are WAV files (`.wav`). **Add a sound file...** copies the files you pick
+into a `sounds` folder next to `settings.json`, and they then show in every list of sounds.
+You can also put files into that folder yourself: **Open the sounds folder** shows it. A
+file can be 10 MB at most, and of a long one the first 30 seconds are played. Ordinary WAV
+files work (8, 16, 24 or 32 bits or floating point, mono or stereo); music in another
+form, such as MP3, has to be saved as WAV first. **Remove** beside a sound deletes it from
+that folder. A reminder that played it plays the usual sound from then on, and if it was
+the usual sound itself, the chime plays in its place.
+
+**Volume** goes from **Off** to 100% in steps of ten (70% to begin with). It only makes
+DeskDancer's own sounds quieter than your computer's volume, never louder. Windows plays
+the sounds itself. A Mac plays them with `afplay`, which every Mac has. Linux plays them
+with `paplay`, `pw-play` or `aplay`, whichever is installed (most desktops have one); with
+none of them the notes come as they always did, without a sound.
+
+To have no sound: **Reminder sounds** in a mate's right-click menu, the same switch on the
+Settings window or on the **Sounds** card, or **Volume** at **Off**. For one reminder or
+calendar, choose **No sound** for it. The **Play** buttons work whatever the switch says,
+so you can try a sound out without switching sounds on.
+
+**Colours.** A reminder or a calendar can be gold (which they all are to begin with), red,
+orange, green, teal, blue, purple or pink. The note's edge, and the line on it that says
+who reminds you, are in that colour, and so are the round button on its line and its dots
+under **Coming up**. Choose the colour in the form when you make a reminder, or with the
+round button afterwards. A calendar's colour goes for all its events. A note that is up
+takes a new colour straight away.
 
 **Calendars.** **Add a calendar file...** takes an `.ics` file, which every calendar app
 can save or export. **Add from this address** takes the web address a calendar gives for
@@ -409,16 +460,29 @@ web addresses (`https://` and `http://`) can be opened that way.
 **Switching it off.** Any of these does it, and each takes effect straight away: **Turn
 reminders off** on a note, **Reminders** in a mate's right-click menu, the **Reminders**
 switch on the Settings window, or the one at the top of the reminders window. Switched off,
-nothing is said and no calendar is fetched. Everything is kept, and switching reminders on
+nothing is said, nothing is heard and no calendar is fetched. (To keep the notes and lose
+only the sounds, see **Sounds** above.) Everything is kept, and switching reminders on
 again is like starting DeskDancer: see above for what is still said then. A single reminder
 or calendar can be switched off by itself, with the switch on its line.
 
-Your reminders and calendars are kept in `reminders.json`, with a copy of each calendar
-file in a `calendars` folder, next to `settings.json` (the **Saving** card on the Settings
-window opens that folder). The web address of a calendar is kept there as it is, and such
+Your reminders and calendars are kept in `reminders.json`, each with its colour and its
+sound, with a copy of each calendar file in a `calendars` folder and your own sounds in a
+`sounds` folder, next to `settings.json` (the **Saving** card on the Settings window opens
+that folder). The web address of a calendar is kept there as it is, and such
 an address is all anyone needs to read that calendar, so treat the file as private.
-**Reset to defaults** switches reminders back on. It leaves alone what you made, and your
-choice of mate and of what it does. The Android app has no reminders.
+The switch, the volume and the usual sound are three entries in `settings.json`:
+
+```json
+"Sounds": true,
+"SoundVolume": 70,
+"ReminderSound": "chime"
+```
+
+`ReminderSound` is `"none"`, `"chime"`, `"alarm"`, `"eating"`, `"sleeping"`, or `"file:"`
+and the name of one of your own, as in `"file:gong.wav"`.
+**Reset to defaults** switches reminders and their sounds back on, at 70%, with the chime.
+It leaves alone what you made, each reminder's colour and sound, your own sound files, and
+your choice of mate and of what it does. The Android app has no reminders.
 
 The month on the **Calendar** card is laid out the way
 [calendar-library](https://github.com/peterhoglund/calendar-library) by Peter Höglund (MIT
@@ -658,6 +722,10 @@ where that is on your computer and opens the folder.
 --update-feed <where>   Look for new versions in this folder or at this web address
                         instead of on GitHub, and look straight away: for trying
                         updates out
+--play-sound <sound>    Play one of the reminders' sounds (chime, alarm, eating or
+                        sleeping, or a .wav file) the way a reminder would, say how it
+                        went, and exit: for checking that this computer can play them
+--volume <n>            How loud --play-sound plays it, from 0 to 100 (70 if left out)
 --smoke-test            Run every feature for a few seconds, exit 0 on success
 --render-test <dir>     Render every dance move to PNG contact sheets
 --export-sample <dir>   Write the built-in character out as an example image pack
@@ -681,12 +749,19 @@ src/DeskDancer/
     IcsReader.cs       Reads calendar files (.ics): events, repeats, time zones
     ReminderBook.cs    The reminders and calendars, what is due, and saving them
     ReminderKeeper.cs  Watches the clock, has a mate hold up the note, fetches web calendars
+    ReminderColours.cs The colours a reminder can have
     ReminderWords.cs   Times, days and problems in words
+  Sounds/       The reminders' sounds. No UI code in here either.
+    WavSound.cs        Reads .wav files, and writes them quieter and no longer than 30 seconds
+    SoundLibrary.cs    The sounds that come with the program, and the user's own
+    SoundPlayer.cs     Hands a sound to the system's player
   Tools/        Smoke test, contact sheets and the example pack exporter
 src/DeskDancer.Android/
                 The Android app: the same engine, characters and renderer, compiled in
                 from src/DeskDancer and drawn in an overlay window kept up by a service
 characters/     Character packs that ship with the app
+sounds/         The four sounds a reminder can play, which are built into the program, and
+                the script that made them
 packaging/      What macOS needs in order to treat the build as an app, and the program's icon
 .github/        The workflows below, and the scripts they use to pack a build and try an update
 ```
@@ -713,9 +788,10 @@ and has a mate do it on the screen. It has mates step apart, throws one at anoth
 and bats one with another, and has two meet and dance in step. It checks that a pack holds only
 the animations its mates have shown, that they come back after being taken away, and
 that every animation of every pack can be read. For the reminders it runs about a hundred
-checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats and time
-zones, the hours a clock skips or shows twice, what is due and when, saving and reading
-back. Then it lets a timer run out in the app, and checks that a mate holds up the note,
+and fifty checks of its own (`Tools/ReminderChecks.cs`): calendar files read right, repeats
+and time zones, the hours a clock skips or shows twice, what is due and when, saving and
+reading back, `.wav` files of every kind read and written out quieter and cut to length,
+the four sounds that are built in, and each reminder's colour and sound. Then it lets a timer run out in the app, and checks that a mate holds up the note,
 that the note is on the screen beside the mate, and that each of its answers does what it
 says; and it opens the reminders window, adds a date and a calendar file through it, and
 checks they are listed on their days. It has a mate catch the eye each way there is (a hop,
@@ -723,7 +799,12 @@ a dance, an action, one by name, and what it does in the hand or in the air), ch
 a dance that was chosen is danced again each time it is over while the note is unanswered
 (and a hop only every three minutes), chooses another mate while a note is up and checks
 the note goes over to it, and chooses from the
-window's two lists and presses **Show me**. On Windows and macOS it also reads
+window's two lists and presses **Show me**. It checks that a note has its reminder's colour
+and plays its sound when it opens and every three minutes after, five times at most, that
+nothing plays with sounds switched off, the volume off or **No sound** chosen, and that a
+sound whose file has gone is replaced by the usual one; and it adds a sound file through
+the window, chooses it, and removes it. No sound is heard while it runs: the file that
+would have been played is read back instead. On Windows and macOS it also reads
 pixels back off the screen to confirm that the window is see-through and the character
 is visible, checks that clicks pass through the empty part of the window, and saves
 pictures of the desktop as artifacts. On macOS, where what a click lands on depends on

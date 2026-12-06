@@ -122,8 +122,10 @@ public sealed class SettingsWindow : Window
         // Reminders and the calendar.
         var reminders = Card(left, "Reminders and calendar", out _);
         reminders.Children.Add(Switch("Reminders", nameof(Settings.Reminders), () => settings.Reminders, on => settings.Reminders = on));
+        reminders.Children.Add(Switch("Reminder sounds", nameof(Settings.Sounds), () => settings.Sounds, _app.SetSounds));
         reminders.Children.Add(Note("A mate hops and holds up a note when one of your timers or dates is due, or an event of a calendar you added. " +
-                                    "Switched off, nothing is said until you switch it on again."));
+                                    "Switched off, nothing is said until you switch it on again. " +
+                                    "With reminder sounds on, a sound plays with the note: which one, and how loud, is on the Reminders window."));
         reminders.Children.Add(Buttons(Press("Reminders and calendar...", () => _app.OpenReminders())));
 
         // Your characters.

@@ -105,6 +105,25 @@ public sealed class Settings
     public bool Reminders { get; set; } = true;
 
     /// <summary>
+    /// Reminder sounds: a sound plays when a mate holds up a note, and a few more times while
+    /// the note waits for an answer. Switched off (from a mate's menu, the Settings window or
+    /// the Reminders window), reminders are silent; the "Play" buttons that try a sound out
+    /// still work.
+    /// </summary>
+    public bool Sounds { get; set; } = true;
+
+    /// <summary>How loud the sounds are, from 0 (none at all) to 100.</summary>
+    public int SoundVolume { get; set; } = 70;
+
+    /// <summary>
+    /// The usual sound of a reminder, for every reminder and calendar that has not been given
+    /// one of its own: "none", one that comes with the program ("chime", "alarm", "eating",
+    /// "sleeping"), or "file:" and the name of one of the user's own .wav files in the sounds
+    /// folder beside the settings.
+    /// </summary>
+    public string ReminderSound { get; set; } = "chime";
+
+    /// <summary>
     /// A folder of the user's own choosing for their characters, picked on the Settings
     /// window. It is looked in before the usual one, which is still looked in after it, as
     /// are the characters that come with the program. Null for none.
@@ -173,6 +192,9 @@ public sealed class Settings
         ClickThrough = fresh.ClickThrough;
         AutoUpdate = fresh.AutoUpdate;
         Reminders = fresh.Reminders;
+        Sounds = fresh.Sounds;
+        SoundVolume = fresh.SoundVolume;
+        ReminderSound = fresh.ReminderSound;
         AutoSave = fresh.AutoSave;
         DisabledMoves = [];
     }
@@ -222,6 +244,8 @@ public sealed class Settings
                         loaded.DisabledMoves.RemoveAll(k => Moves.All.Any(m => m.Id.Equals(k, StringComparison.OrdinalIgnoreCase)));
                     if (loaded.Mates.Count == 0) loaded.Mates.Add(new MateSettings());
                     foreach (var m in loaded.Mates) m.Scale = Math.Clamp(m.Scale, 0.25, 4);
+                    loaded.SoundVolume = Math.Clamp(loaded.SoundVolume, 0, 100);
+                    if (string.IsNullOrWhiteSpace(loaded.ReminderSound)) loaded.ReminderSound = "chime";
                     return loaded;
                 }
             }

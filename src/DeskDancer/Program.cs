@@ -10,8 +10,9 @@ namespace DeskDancer;
 public sealed class CliOptions
 {
     public bool Help, Version, Fresh, SmokeTest, Screenshots, Verbose;
-    public string? Character, CharactersFolder, ExportSample, RenderTest, Out, UpdateFeed;
+    public string? Character, CharactersFolder, ExportSample, RenderTest, Out, UpdateFeed, PlaySound;
     public double Seconds = 12;
+    public int Volume = 70;
     public string? Error;
 
     public bool IsTool => ExportSample != null || RenderTest != null;
@@ -33,6 +34,9 @@ public sealed class CliOptions
           --update-feed <where>   Look for new versions in this folder or at this web address
                                   instead of on GitHub, and look straight away: for trying
                                   updates out
+          --play-sound <sound>    Play one of the reminders' sounds (chime, alarm, eating, sleeping,
+                                  or a .wav file) through this computer's player, and say how it went
+          --volume <n>            How loud --play-sound plays it, 0 to 100 (default 70)
           --smoke-test            Start, exercise every feature for a few seconds, exit 0 on success
           --seconds <n>           How long the smoke test runs (default 12)
           --out <dir>             Where the smoke test saves its snapshots
@@ -61,6 +65,11 @@ public sealed class CliOptions
                 case "--render-test": o.RenderTest = Next(); break;
                 case "--out": o.Out = Next(); break;
                 case "--update-feed": o.UpdateFeed = Next(); break;
+                case "--play-sound": o.PlaySound = Next() ?? ""; break;
+                case "--volume":
+                    if (!int.TryParse(Next(), System.Globalization.CultureInfo.InvariantCulture, out o.Volume) || o.Volume < 0 || o.Volume > 100)
+                        o.Error = "--volume needs a number from 0 to 100";
+                    break;
                 case "--seconds":
                     if (!double.TryParse(Next(), System.Globalization.CultureInfo.InvariantCulture, out o.Seconds))
                         o.Error = "--seconds needs a number";
@@ -83,7 +92,7 @@ internal static class Program
         // program started again: but not when it was only asked a question or to run a
         // test, which should be answered by the copy that was asked. Nothing else of
         // DeskDancer's own may run before this.
-        bool passingThrough = args.Any(a => a is "--version" or "--help" or "-h" or "/?" or "--smoke-test" or "--render-test" or "--export-sample");
+        bool passingThrough = args.Any(a => a is "--version" or "--help" or "-h" or "/?" or "--smoke-test" or "--render-test" or "--export-sample" or "--play-sound");
         VelopackApp.Build().SetAutoApplyOnStartup(!passingThrough).Run();
 
         var options = CliOptions.Parse(args);
@@ -111,6 +120,8 @@ internal static class Program
 
         try
         {
+            // (Trying a sound out needs neither windows nor the drawing stack.)
+            if (options.PlaySound != null) return DevTools.PlaySound(options);
             if (options.IsTool)
             {
                 // The render tools need the drawing stack but no windows.

@@ -8,6 +8,7 @@ using Avalonia.Themes.Fluent;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
 using DeskDancer.Reminders;
+using DeskDancer.Sounds;
 using DeskDancer.Tools;
 using DeskDancer.Ui;
 using DeskDancer.Updates;
@@ -38,6 +39,10 @@ public sealed class App : Application
     public ReminderKeeper? Reminders { get; private set; }
     /// <summary>The Reminders window, with the calendar, while it is open.</summary>
     public RemindersWindow? RemindersWindow { get; private set; }
+
+    /// <summary>The sounds a reminder can play (those that come with the program, and the user's own), and what plays them.</summary>
+    public SoundLibrary SoundLibrary { get; } = new();
+    public SoundPlayer SoundPlayer { get; } = new();
 
     Updater? _updater;
     /// <summary>Keeps the program up to date from its releases; see <see cref="Updates.Updater"/>.</summary>
@@ -192,6 +197,74 @@ public sealed class App : Application
             Settings.Reminders = on;
             Settings.Save();
         }
+    }
+
+    /// <summary>
+    /// Plays the sound of a reminder: <paramref name="choice"/> as it is kept (see
+    /// <see cref="SoundLibrary"/>: "" for the usual sound, <see cref="Settings.ReminderSound"/>),
+    /// at the volume the settings say, in place of any that is playing. Nothing is played
+    /// while sounds are switched off (<see cref="Settings.Sounds"/>), with the volume at
+    /// nothing, or for "none". With <paramref name="preview"/> (the "Play" buttons, which try
+    /// a sound out) it is played even while sounds are switched off. Returns what was played
+    /// (one that comes with the program, or "file:" and one of the user's own), or "" for nothing.
+    /// </summary>
+    public string PlaySound(string? choice, bool preview = false)
+    {
+        try
+        {
+            if (!preview && !Settings.Sounds) return "";
+            string sound = SoundLibrary.Resolve(choice, Settings.ReminderSound);
+            if (sound == SoundLibrary.None)
+            {
+                if (preview) SoundPlayer.Stop();
+                return "";
+            }
+            return SoundPlayer.Play(SoundLibrary.Bytes(sound), Settings.SoundVolume) ? sound : "";
+        }
+        catch (Exception ex)
+        {
+            Log.Error("A sound could not be played", ex);
+            return "";
+        }
+    }
+
+    /// <summary>Stops the sound that is playing, if one is.</summary>
+    public void StopSound() => SoundPlayer.Stop();
+
+    /// <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>
+    public void SetSounds(bool on)
+    {
+        if (Settings.Sounds == on) return;
+        Settings.Sounds = on;
+        Settings.Save();
+        if (!on) SoundPlayer.Stop();
+        SettingsWindow?.Refresh();
+        RemindersWindow?.Refresh();
+    }
+
+    /// <summary>Sets how loud the sounds are, from 0 (none at all) to 100.</summary>
+    public void SetSoundVolume(int volume)
+    {
+        volume = Math.Clamp(volume, 0, 100);
+        if (Settings.SoundVolume == volume) return;
+        Settings.SoundVolume = volume;
+        Settings.Save();
+        if (volume == 0) SoundPlayer.Stop();
+        RemindersWindow?.RefreshSoon();
+    }
+
+    /// <summary>
+    /// Chooses the usual sound of a reminder: "none", one that comes with the program, or
+    /// "file:" and one of the user's own. Anything else leaves it as it is.
+    /// </summary>
+    public void SetUsualSound(string choice)
+    {
+        string clean = SoundLibrary.Clean(choice);
+        if (clean == SoundLibrary.Usual || Settings.ReminderSound == clean) return;
+        Settings.ReminderSound = clean;
+        Settings.Save();
+        // (A moment later: this is called from the window's own list, which cannot be filled afresh while it is being chosen from.)
+        RemindersWindow?.RefreshSoon();
     }
 
     /// <summary>
@@ -369,6 +442,7 @@ public sealed class App : Application
     {
         Settings.Save();
         Reminders?.Stop();
+        SoundPlayer.Stop();
         _desktop?.Shutdown(exitCode);
     }
 }

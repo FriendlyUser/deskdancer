@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DeskDancer.Reminders;
+using DeskDancer.Sounds;
 
 namespace DeskDancer.Ui;
 
@@ -21,14 +23,21 @@ namespace DeskDancer.Ui;
 /// that was clicked: the user's own timers and dates, and the events of their calendars.</item>
 /// <item>Your reminders: the timers and dates the user made, each with a switch and a Remove
 /// button, and the form that makes a new one: once in so many minutes, again and again every
-/// so many minutes, or on a day at a time (once, or every day, weekday, week, month or year).</item>
+/// so many minutes, or on a day at a time (once, or every day, weekday, week, month or year),
+/// with a sound and a colour of its own if the user likes.</item>
 /// <item>Calendars: calendar files (.ics) and web addresses of calendars, each with a
 /// switch, "Read again" and Remove.</item>
 /// <item>When to say it: how long before a calendar event, when on the day for an all-day
 /// event, how long "remind me again" waits, and the day weeks start on.</item>
 /// <item>Who tells you: which mate holds up the note, and what it does to catch the eye (a
 /// hop, a dance, or one of its own actions), with "Show me" to see it done.</item>
+/// <item>Sounds: the switch for the reminders' sounds, how loud they are, the usual sound,
+/// and the user's own sounds (.wav files, see <see cref="SoundLibrary"/>): add one, remove
+/// one, open their folder. Every "Play" tries a sound out.</item>
 /// </list>
+/// Each row of "Your reminders" and of "Calendars" starts with a round button in the
+/// reminder's or the calendar's colour (<see cref="LookButtons"/>): it opens a menu that
+/// changes the colour and the sound. The rows of "Coming up" have a dot in that colour.
 /// Everything takes effect straight away, and is kept in the <see cref="ReminderBook"/>.
 /// </summary>
 public sealed class RemindersWindow : Window
@@ -43,12 +52,20 @@ public sealed class RemindersWindow : Window
     readonly App _app;
     readonly ReminderKeeper _keeper;
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
-    readonly TextBlock _comingTitle, _dayNote, _formStatus, _calendarStatus, _alertStatus;
+    readonly TextBlock _comingTitle, _dayNote, _formStatus, _calendarStatus, _alertStatus, _soundStatus;
     readonly Button _everything, _addFromAddress;
     readonly DockPanel _minutesRow, _dayRow, _timeRow, _repeatRow;
     readonly UniformGrid _dayNames = new() { Columns = 7 };
     bool _loading, _refreshWaiting, _closed;
     long? _formDay;
+    /// <summary>The sound and the colour the form gives a new reminder (as they are kept: "" is the usual sound, and gold).</summary>
+    string _formSound = "", _formColour = "";
+    /// <summary>How many of the rows' menus are open (the lists are not made afresh under an open menu), and whether a look at the book was put off for it.</summary>
+    int _menusOpen;
+    bool _refreshMissed;
+
+    /// <summary>The volumes offered, in per cent: 0 is "Off".</summary>
+    public static readonly int[] Volumes = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
     ReminderBook Book => _keeper.Book;
 
@@ -87,6 +104,29 @@ public sealed class RemindersWindow : Window
     /// <summary>What those two list, in the order they list it: the mates by the id of their character ("" for the first mate out), and what a mate does by the word it is saved as.</summary>
     public List<string> TellerIds { get; private set; } = [];
     public List<string> AlertKeys { get; private set; } = [];
+    /// <summary>The form's sound and colour for a new reminder, and the button that tries the sound out.</summary>
+    public ComboBox SoundBox { get; } = Choice(150);
+    public ComboBox ColourBox { get; } = Choice();
+    public Button SoundPlayButton { get; }
+    /// <summary>What those two list, in the order they list it, as it is kept: "" for the usual sound, and for gold.</summary>
+    public List<string> SoundKeys { get; private set; } = [];
+    public List<string> ColourKeys { get; private set; } = [];
+    /// <summary>The Sounds card: the switch, how loud, the usual sound with its "Play", and the user's own sounds (a row each).</summary>
+    public ToggleSwitch SoundSwitch { get; } = new() { OnContent = null, OffContent = null, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+    public ComboBox VolumeBox { get; } = Choice();
+    public ComboBox UsualBox { get; } = Choice(150);
+    public Button UsualPlayButton { get; }
+    public StackPanel OwnSoundList { get; } = new() { Spacing = 6 };
+    /// <summary>What the usual sound's list holds, as it is kept, and the user's own sounds by their files' names.</summary>
+    public List<string> UsualKeys { get; private set; } = [];
+    public List<string> OwnSounds { get; private set; } = [];
+    /// <summary>
+    /// The round button at the start of each row of "Your reminders" and "Calendars", by the
+    /// reminder's or calendar's id: it opens a menu (its flyout) with "Colour" and "Sound",
+    /// each a list of the choices with the one in use ticked (every entry's Tag is what the
+    /// choice is kept as), and "Play the sound".
+    /// </summary>
+    public Dictionary<string, Button> LookButtons { get; } = [];
 
     public RemindersWindow(App app, ReminderKeeper keeper)
     {
@@ -195,6 +235,18 @@ public sealed class RemindersWindow : Window
         _repeatRow = Row("Repeat", RepeatBox);
         own.Children.Add(_repeatRow);
         own.Children.Add(Stacked("Link to open (if you like)", LinkBox));
+        SoundPlayButton = Press("Play", () => Preview(_formSound, _formStatus));
+        own.Children.Add(Row("Sound", WithPlay(SoundBox, SoundPlayButton)));
+        ColourBox.ItemTemplate = new FuncDataTemplate<string>((name, _) => Swatch(ReminderColours.All.FirstOrDefault(one => one.Name == name).Id, name ?? ""));
+        own.Children.Add(Row("Colour", ColourBox));
+        SoundBox.SelectionChanged += (_, _) =>
+        {
+            if (!_loading && SoundBox.SelectedIndex >= 0 && SoundBox.SelectedIndex < SoundKeys.Count) _formSound = SoundKeys[SoundBox.SelectedIndex];
+        };
+        ColourBox.SelectionChanged += (_, _) =>
+        {
+            if (!_loading && ColourBox.SelectedIndex >= 0 && ColourBox.SelectedIndex < ColourKeys.Count) _formColour = ColourKeys[ColourBox.SelectedIndex];
+        };
         own.Children.Add(Buttons(Press("Add the reminder", () => AddFromForm())));
         _formStatus = Note("");
         own.Children.Add(_formStatus);
@@ -260,6 +312,42 @@ public sealed class RemindersWindow : Window
             Book.Save();
         };
 
+        // Sounds: whether a reminder is heard, how loud, what it plays, and the user's own sounds.
+        var sounds = Card(right, "Sounds");
+        sounds.Children.Add(Row("Reminder sounds", SoundSwitch));
+        foreach (int volume in Volumes) VolumeBox.Items.Add(volume == 0 ? "Off" : $"{volume}%");
+        sounds.Children.Add(Row("Volume", VolumeBox));
+        UsualPlayButton = Press("Play", () => Preview(_app.Settings.ReminderSound, _soundStatus));
+        sounds.Children.Add(Row("The usual sound", WithPlay(UsualBox, UsualPlayButton)));
+        sounds.Children.Add(new TextBlock { Text = "Your own sounds", Foreground = Accent, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+        sounds.Children.Add(OwnSoundList);
+        sounds.Children.Add(Buttons(Press("Add a sound file...", ChooseSounds), Press("Open the sounds folder", OpenSoundsFolder)));
+        _soundStatus = Note("");
+        sounds.Children.Add(_soundStatus);
+        sounds.Children.Add(Note("A sound plays when a note opens, and again " +
+                                 $"every {ReminderKeeper.NudgeSeconds / 60} minutes while the note waits for you, {ReminderKeeper.MostSounds} times at most. " +
+                                 "A reminder or a calendar can have a sound of its own: choose it when you make the reminder, or with the round button on its row. " +
+                                 "The others play the usual sound. " +
+                                 $"Your own sounds are WAV files (.wav), {SoundLibrary.MostFileBytes / (1024 * 1024)} MB at most; " +
+                                 $"of a long one, the first {WavSound.MostSeconds:0} seconds are played. " +
+                                 "\"Play\" tries a sound out, also while reminder sounds are switched off."));
+        SoundSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (!_loading) _app.SetSounds(SoundSwitch.IsChecked == true);
+        };
+        VolumeBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || VolumeBox.SelectedIndex < 0) return;
+            _app.SetSoundVolume(Volumes[VolumeBox.SelectedIndex]);
+            Say(_soundStatus, "", false);
+        };
+        UsualBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || UsualBox.SelectedIndex < 0 || UsualBox.SelectedIndex >= UsualKeys.Count) return;
+            _app.SetUsualSound(UsualKeys[UsualBox.SelectedIndex]);
+            Say(_soundStatus, "", false);
+        };
+
         // The page: a title over two columns of cards, as on the Settings window.
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*"), Margin = new Thickness(0, 0, 14, 0) };
         Grid.SetColumn(left, 0);
@@ -290,7 +378,8 @@ public sealed class RemindersWindow : Window
         };
     }
 
-    void RefreshSoon()
+    /// <summary>Fills everything in again a moment from now: not in the middle of whatever it was that changed something.</summary>
+    public void RefreshSoon()
     {
         if (_refreshWaiting || _closed) return;
         _refreshWaiting = true;
@@ -339,11 +428,24 @@ public sealed class RemindersWindow : Window
     public void Refresh()
     {
         if (_closed) return;
+        if (_menusOpen > 0)
+        {
+            // (The rows are made afresh below: not from under a menu that is open on one of them.)
+            _refreshMissed = true;
+            return;
+        }
         long now = Book.Now(), todayDay = IcsReader.DayOf(now);
+        var library = _app.SoundLibrary;
         _loading = true;
         try
         {
             MasterSwitch.IsChecked = _keeper.IsOn;
+            SoundSwitch.IsChecked = _app.Settings.Sounds;
+            VolumeBox.SelectedIndex = Nearest(Volumes, _app.Settings.SoundVolume);
+            string usual = SoundLibrary.CleanUsual(_app.Settings.ReminderSound);
+            UsualKeys = Fill(UsualBox, library.Choices(false, usual), usual, StringComparison.Ordinal);
+            SoundKeys = Fill(SoundBox, library.Choices(true, _formSound), _formSound, StringComparison.Ordinal);
+            ColourKeys = Fill(ColourBox, ReminderColours.Choices(), _formColour);
             LeadBox.SelectedIndex = Array.IndexOf(ReminderBook.Leads, Book.Lead);
             AllDayBox.SelectedIndex = Math.Clamp(Book.AllDayAt / 60, 0, 23);
             SnoozeBox.SelectedIndex = Array.IndexOf(ReminderBook.Snoozes, Book.SnoozeMinutes);
@@ -399,12 +501,31 @@ public sealed class RemindersWindow : Window
         if (Listed.Count == 0)
             ComingList.Children.Add(Note(SelectedDay != null ? "Nothing on this day." : $"Nothing is coming up in the next {ComingDays} days."));
 
+        // The user's own sounds.
+        OwnSounds = library.OwnFiles();
+        OwnSoundList.Children.Clear();
+        foreach (string file in OwnSounds)
+        {
+            var remove = Press("Remove", () => RemoveSound(file));
+            remove.Margin = new Thickness(0);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            buttons.Children.Add(Press("Play", () => Preview(SoundLibrary.FilePrefix + file, _soundStatus)));
+            buttons.Children.Add(remove);
+            var row = new DockPanel();
+            DockPanel.SetDock(buttons, Dock.Right);
+            row.Children.Add(buttons);
+            row.Children.Add(new TextBlock { Text = file, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            OwnSoundList.Children.Add(Boxed(row));
+        }
+        if (OwnSounds.Count == 0) OwnSoundList.Children.Add(Note("None yet. Add a WAV file, or put one in the sounds folder."));
+
         // The user's own reminders.
+        LookButtons.Clear();
         OwnList.Children.Clear();
         foreach (var reminder in Book.Reminders)
         {
             string id = reminder.Id;
-            OwnList.Children.Add(ListRow(reminder.Title, ReminderWords.Summary(reminder, now, Book), reminder.On,
+            OwnList.Children.Add(ListRow(LookButton(id, reminder.Colour, reminder.Sound), reminder.Title, ReminderWords.Summary(reminder, now, Book), reminder.On,
                 on => Book.SetOn(id, on, Book.Now()),
                 Press("Remove", () => Book.Remove(id))));
         }
@@ -416,7 +537,7 @@ public sealed class RemindersWindow : Window
         {
             string id = calendar.Id;
             string name = calendar.Name != "" ? calendar.Name : "Calendar";
-            CalendarList.Children.Add(ListRow(name, $"{(calendar.FromWeb ? "from the web" : "a file")}, events: {calendar.Content.Events.Count}", calendar.On,
+            CalendarList.Children.Add(ListRow(LookButton(id, calendar.Colour, calendar.Sound), name, $"{(calendar.FromWeb ? "from the web" : "a file")}, events: {calendar.Content.Events.Count}", calendar.On,
                 on => Book.SetCalendarOn(id, on, Book.Now()),
                 Press("Read again", () => _ = ReadAgain(id)),
                 Press("Remove", () => Book.RemoveCalendar(id))));
@@ -431,16 +552,183 @@ public sealed class RemindersWindow : Window
     /// A list that holds them already is left as it is: it may be open. Returns what each
     /// choice is saved as, in the order they are listed.
     /// </summary>
-    static List<string> Fill(ComboBox box, List<(string Key, string Name)> choices, string chosen)
+    static List<string> Fill(ComboBox box, List<(string Key, string Name)> choices, string chosen, StringComparison comparing = StringComparison.OrdinalIgnoreCase)
     {
         if (!box.Items.Select(item => item as string).SequenceEqual(choices.Select(choice => choice.Name)))
         {
             box.Items.Clear();
             foreach (var choice in choices) box.Items.Add(choice.Name);
         }
-        int at = choices.FindIndex(choice => string.Equals(choice.Key, chosen, StringComparison.OrdinalIgnoreCase));
+        int at = choices.FindIndex(choice => string.Equals(choice.Key, chosen, comparing));
         if (box.SelectedIndex != at) box.SelectedIndex = at;
         return choices.Select(choice => choice.Key).ToList();
+    }
+
+    /// <summary>Which of some numbers is nearest to a value.</summary>
+    static int Nearest(int[] among, int value)
+    {
+        int nearest = 0;
+        for (int i = 1; i < among.Length; i++)
+            if (Math.Abs(among[i] - value) < Math.Abs(among[nearest] - value)) nearest = i;
+        return nearest;
+    }
+
+    // ---- Sounds and colours ----
+
+    /// <summary>
+    /// Tries a sound out, as the "Play" buttons do: <paramref name="choice"/> as it is kept
+    /// ("" for the usual sound). It is played even while reminder sounds are switched off.
+    /// Returns what was played (see <see cref="App.PlaySound"/>), or "" for nothing, and says
+    /// which under the card (on <paramref name="line"/>; under the Sounds card when left out).
+    /// </summary>
+    public string Preview(string choice, TextBlock? line = null)
+    {
+        line ??= _soundStatus;
+        string played = _app.PlaySound(choice, preview: true);
+        if (played != "") Say(line, $"Playing: {SoundLibrary.NameOf(played)}.", false);
+        else if (_app.SoundLibrary.Resolve(choice, _app.Settings.ReminderSound) == SoundLibrary.None) Say(line, "No sound is chosen, so there is nothing to play.", false);
+        else if (_app.Settings.SoundVolume <= 0) Say(line, "The volume is off, so nothing is heard.", true);
+        else Say(line, "That sound could not be read.", true);
+        return played;
+    }
+
+    async void ChooseSounds()
+    {
+        try
+        {
+            var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Add a sound file",
+                AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("WAV sounds") { Patterns = ["*.wav", "*.WAV"] }, FilePickerFileTypes.All],
+            });
+            var paths = picked.Select(file => file.TryGetLocalPath()).Where(path => path != null).Select(path => path!).ToList();
+            if (paths.Count > 0) AddSounds(paths);
+            else if (picked.Count > 0) Say(_soundStatus, SoundLibrary.Problem("no_file"), true);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not choose a sound file", ex);
+            Say(_soundStatus, SoundLibrary.Problem("no_file"), true);
+        }
+    }
+
+    /// <summary>
+    /// Takes .wav files into the sounds folder, as picking them with "Add a sound file..."
+    /// does, and says how it went. Returns what the new sounds are kept as ("file:" and the
+    /// file's name), those that could be taken.
+    /// </summary>
+    public List<string> AddSounds(IEnumerable<string> paths)
+    {
+        var said = new List<string>();
+        var added = new List<string>();
+        bool anyProblem = false;
+        foreach (string path in paths)
+        {
+            var (problem, choice) = _app.SoundLibrary.Add(path);
+            anyProblem |= problem != "";
+            if (problem == "") added.Add(choice);
+            said.Add(problem == "" ? $"Added: {SoundLibrary.NameOf(choice)}." : $"{System.IO.Path.GetFileName(path)}: {SoundLibrary.Problem(problem)}");
+        }
+        Refresh();
+        Say(_soundStatus, string.Join(" ", said), anyProblem);
+        return added;
+    }
+
+    /// <summary>
+    /// Deletes one of the user's own sounds (by its file's name), as its "Remove" does.
+    /// A reminder that played it plays the usual sound from then on. Returns false if it could not be deleted.
+    /// </summary>
+    public bool RemoveSound(string name)
+    {
+        bool removed = _app.SoundLibrary.Remove(name);
+        Refresh();
+        Say(_soundStatus, removed ? $"Removed: {SoundLibrary.NameOf(SoundLibrary.FilePrefix + name)}." : "That sound could not be removed.", !removed);
+        return removed;
+    }
+
+    void OpenSoundsFolder()
+    {
+        string? problem;
+        try
+        {
+            Directory.CreateDirectory(_app.SoundLibrary.Folder);
+            problem = _app.OpenFolder(_app.SoundLibrary.Folder);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not make the sounds folder", ex);
+            problem = "Could not make the sounds folder: " + ex.Message;
+        }
+        Say(_soundStatus, problem ?? "", problem != null);
+    }
+
+    /// <summary>What the Sounds card last said.</summary>
+    public string SoundStatus => _soundStatus.Text ?? "";
+
+    /// <summary>
+    /// Gives a reminder or a calendar (by its id) a colour, a sound, or both, as the menu of
+    /// its round button does: see <see cref="ReminderBook.SetLook"/>.
+    /// </summary>
+    public bool SetLook(string id, string? colour = null, string? sound = null) => Book.SetLook(id, colour, sound);
+
+    /// <summary>The round button of a row, in the colour of its reminder or calendar, with the menu that changes its colour and its sound.</summary>
+    Button LookButton(string id, string colour, string sound)
+    {
+        var button = new Button
+        {
+            Content = ReminderLook.Dot(colour, 14),
+            Padding = new Thickness(7),
+            CornerRadius = new CornerRadius(14),
+            Margin = new Thickness(0, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(button, $"Colour and sound ({ReminderColours.NameOf(colour)}, {SoundLibrary.NameOf(sound).ToLowerInvariant()})");
+        var colours = new MenuItem { Header = "Colour" };
+        foreach (var (key, name) in ReminderColours.Choices())
+            colours.Items.Add(LookItem(Swatch(key, name), key, key == colour, () => SetLook(id, colour: key)));
+        var sounds = new MenuItem { Header = "Sound" };
+        foreach (var (key, name) in _app.SoundLibrary.Choices(true, sound))
+            sounds.Items.Add(LookItem(name, key, key == sound, () => SetLook(id, sound: key)));
+        var play = new MenuItem { Header = "Play the sound" };
+        play.Click += (_, _) => Preview(sound, _soundStatus);
+        var menu = new MenuFlyout { Items = { colours, sounds, new Separator(), play } };
+        menu.Opened += (_, _) => _menusOpen++;
+        menu.Closed += (_, _) =>
+        {
+            _menusOpen = Math.Max(0, _menusOpen - 1);
+            if (_menusOpen == 0 && _refreshMissed)
+            {
+                _refreshMissed = false;
+                RefreshSoon();
+            }
+        };
+        button.Flyout = menu;
+        LookButtons[id] = button;
+        return button;
+    }
+
+    /// <summary>One choice in a row's menu: ticked when it is the one in use; its Tag is what the choice is kept as.</summary>
+    static MenuItem LookItem(object header, string key, bool chosen, Action choose)
+    {
+        var item = new MenuItem { Header = header, Tag = key, ToggleType = MenuItemToggleType.Radio, IsChecked = chosen };
+        item.Click += (_, _) => choose();
+        return item;
+    }
+
+    /// <summary>A colour as the lists show it: a dot in it, and its name.</summary>
+    static Control Swatch(string? colour, string name) => new StackPanel
+    {
+        Orientation = Orientation.Horizontal, Spacing = 8,
+        Children = { ReminderLook.Dot(colour, 12), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } },
+    };
+
+    /// <summary>A list with a "Play" button beside it.</summary>
+    static StackPanel WithPlay(ComboBox box, Button play)
+    {
+        play.Margin = new Thickness(0);
+        ToolTip.SetTip(play, "Try this sound out");
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Children = { box, play } };
     }
 
     /// <summary>
@@ -479,6 +767,11 @@ public sealed class RemindersWindow : Window
         words.Children.Add(new TextBlock { Text = when, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
         if (where != "") words.Children.Add(new TextBlock { Text = where, Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
         var row = new DockPanel();
+        // (A dot in the colour of its reminder or its calendar.)
+        var dot = ReminderLook.Dot(Book.ColourOf(one));
+        dot.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(dot, Dock.Left);
+        row.Children.Add(dot);
         if (one.Link != "")
         {
             var open = Press("Open the link", () => _keeper.OpenLink(one.Link));
@@ -492,10 +785,15 @@ public sealed class RemindersWindow : Window
         return Boxed(row);
     }
 
-    /// <summary>A row of a list: a name over a line about it, with a switch and buttons on the right.</summary>
-    Control ListRow(string name, string about, bool on, Action<bool> switched, params Button[] buttons)
+    /// <summary>
+    /// A row of a list: the round button for its colour and sound (<see cref="LookButton"/>),
+    /// a name over a line about it, and a switch and buttons on the right.
+    /// </summary>
+    Control ListRow(Button look, string name, string about, bool on, Action<bool> switched, params Button[] buttons)
     {
         var row = new DockPanel();
+        DockPanel.SetDock(look, Dock.Left);
+        row.Children.Add(look);
         var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         var box = new ToggleSwitch { OnContent = null, OffContent = null, MinWidth = 0, IsChecked = on, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         ToolTip.SetTip(box, "Switch on or off");
@@ -529,15 +827,19 @@ public sealed class RemindersWindow : Window
         if (KindBox.SelectedIndex == 2)
         {
             long when = FormDay * IcsReader.Day + Math.Max(0, HourBox.SelectedIndex) * 3600L + Math.Max(0, MinuteBox.SelectedIndex) * 60L;
-            problem = Book.AddDate(title, when, ReminderBook.Repeats[Math.Max(0, RepeatBox.SelectedIndex)], now, link).Problem;
+            problem = Book.AddDate(title, when, ReminderBook.Repeats[Math.Max(0, RepeatBox.SelectedIndex)], now, link, _formSound, _formColour).Problem;
         }
         else if (MinutesBox.Value is not { } minutes || minutes != Math.Floor(minutes)) problem = "bad_minutes";
-        else problem = Book.AddTimer(title, (int)Math.Clamp(minutes, 0, 1000000), KindBox.SelectedIndex == 1, now, link).Problem;
+        else problem = Book.AddTimer(title, (int)Math.Clamp(minutes, 0, 1000000), KindBox.SelectedIndex == 1, now, link, _formSound, _formColour).Problem;
         Say(_formStatus, problem == "" ? "Added." : ReminderWords.Problem(problem), problem != "");
         if (problem == "")
         {
             TitleBox.Text = "";
             LinkBox.Text = "";
+            // (The next one starts as any new reminder does: gold, with the usual sound.)
+            _formSound = _formColour = "";
+            SoundBox.SelectedIndex = SoundKeys.IndexOf("");
+            ColourBox.SelectedIndex = ColourKeys.IndexOf("");
         }
         return problem;
     }
