@@ -138,9 +138,10 @@ jerk of the head and splay when it lands, the arms float up as it drops and flop
 lands, and the hem swings. In a clip that repeats, the springs are run round it three times, so
 the end meets the beginning.
 
-**Things.** The apple is a solid like the rest of it, lit the same way. The stars, the
-glow, the bubble, the dust and the rays a smack throws off are painted flat on the
-finished frame, in front of it or behind.
+**Things.** The apple is a solid like the rest of it, lit the same way, and so are the bowl
+of Berry Bowl and what is in it: Aguav Berries, Chesto Berries and Poké Blocks, lying on a
+low heap. The stars, the glow, the bubble, the dust, the rays a smack throws off and the
+smell on the air are painted flat on the finished frame, in front of it or behind.
 
 ## The clips
 
@@ -155,19 +156,27 @@ finished frame, in front of it or behind.
 | `dance_metronome.webp` | **Metronome**, eight beats: both arms up, and the whole of it rocks from side to side, tick, tock, a foot coming off the floor each time and the hem of its fur trailing behind, while a light gathers at each hand; then it spins right round with a hop and the light goes off in a ring of stars. |
 | `dance_apple_toss.webp` | **Apple Toss**, eight beats: it brings an apple out from behind its back, tosses it from hand to hand over its head, its head and eyes following it all the way, then throws it high, tips its head back with its mouth as wide as it goes, and catches it as it comes down in front of its face: a chomp, a munch, crumbs, and a gulp. |
 | `action_nod_off.webp` | **Nod Off**, an action, played once through in seven and a half seconds: it yawns, its eyelids sink, its head nods lower each time, and it is asleep on its feet, tipping slowly over with a bubble growing at its mouth. The bubble bursts; it starts awake with a hop, shakes its head with its eyes screwed shut, and grins. |
+| `action_berry_bowl.webp` | **Berry Bowl**, an action, played once through in twenty-one and a half seconds. A light gathers in the air beside it and a bowl heaped with berries and Poké Blocks pops out of it, riding on a little cloud. It jumps, and stares; the smell reaches it, and it shuts its eyes, puts its nose up and sniffs, turning to the bowl. It creeps up to it on tiptoe, nose first and paws out, in six steps. It gasps, takes the bowl in its paws and breathes it in twice. It eats an Aguav Berry from its paw, then a Poké Block; it tosses a Chesto Berry up and catches it in its mouth, head back. Then it has the rest with its face in the bowl, crumbs flying. It comes up with its cheeks full, chews and swallows, and looks into the empty bowl, which pops away again. It pats its belly, sighs, and burps. |
 | `drag.webp` | Being carried: it hangs there, swinging a little, eyes wide and its mouth open, arms out, its feet hanging down below its hem and paddling up and down in turn. |
 | `fall.webp` | Dropping through the air: arms flung up and fluttering, mouth wide open, ears streaming back, feet kicking. |
 
 Clip dances get no motion from the app, so the hops, the jump and the spin are drawn in.
-Each starts and ends standing as the idle clip begins, and so does the action, whose last
-frame is that very pose. At the usual 120 BPM the three dances loop in four seconds and
+Each starts and ends standing as the idle clip begins, and so do the actions, whose last
+frame is that very pose.
+
+Berry Bowl is the one clip that takes the mate somewhere: nearly half its height, towards
+the bowl. The creeping is drawn on the spot, and `character.json` says how far it has got at
+each moment (`travel`), which is how far the app moves the mate. The bowl hangs in the air
+where it appeared, so until it is in Munchlax's paws it is drawn coming the other way by as
+much. Where the screen has no room on that side, the app plays the whole action the other
+way round. At the usual 120 BPM the three dances loop in four seconds and
 Tummy Bop in one.
 
 The app keeps every frame of a clip it is showing unpacked in memory. `make_frames.py`
 prints the total when it finishes: about 194 MB for every clip but the action at once,
 but standing about, Munchlax holds only its idle clip, 28 MB, and each of the others is
-read when it is needed and dropped a minute after it was last shown. The action is never
-unpacked at all: the app reads its frames from the file as it shows them. A frame is held
+read when it is needed and dropped a minute after it was last shown. The actions are never
+unpacked at all: the app reads their frames from the file as it shows them. A frame is held
 for as long as nothing has moved, and each clip is cropped to what it uses. The walk and
 falling are drawn at 25 frames a second, the dances, the action and being carried at 20,
 standing and sitting at 12 and the nap at 10. Frames are saved at one pixel to a unit
@@ -178,7 +187,8 @@ usually shown. On disk the pack is about 6 MB: the colours are saved a little lo
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` (`idle`, `walk`, `sit`,
-`sleep`, `bop`, `belly_drum`, `metronome`, `apple_toss`, `nod_off`, `dangle`, `falling`).
+`sleep`, `bop`, `belly_drum`, `metronome`, `apple_toss`, `nod_off`, `berry_bowl`, `dangle`,
+`falling`).
 It is given the time in seconds and returns a pose: only what differs from `BASE`, which
 lists every setting with a note beside it. A pose can set:
 
@@ -209,12 +219,16 @@ lists every setting with a note beside it. A pose can set:
 - `foot_l`, `foot_r`: each foot moved out, up and forwards, in units; its toes tipped up,
   and turned outwards, in degrees
 - `hem`: the hem of its fur swung to its left and forwards, added to what the springs give
-- `things`: solid things beside it, each `("apple", where, how big, turned, rolled)`, with
-  where it is in the room
+- `things`: solid things beside it, each `(what, where, how big, turned, rolled)`, with
+  where it is in the room. They are `apple`, `bowl`, `heap` (what the bowl is heaped with),
+  `aguav`, `chesto`, `block_pink`, `block_blue` and `block_gold`. A sixth value, `True`,
+  says that it holds the thing, which then goes with it when the pose is stood on the floor
 - `fx`: flat things painted over it, each `(name, x, y, options)`, with where it is on the
   frame, in units across and up from the anchor. The names are `star`, `glow`, `bubble`,
-  `pop`, `dust`, `pom` and `crumb`; the options are `size`, `alpha`, `back` to put it
-  behind Munchlax, and `rot` (degrees) for `star`, `pom` and `crumb`. The function
+  `pop`, `dust`, `pom`, `crumb` and `whiff` (a smell on the air); the options are `size`,
+  `alpha`, `back` to put it behind Munchlax, `rot` (degrees) for `star`, `pom`, `crumb` and
+  `whiff`, `tint` for a `crumb` of one of the things in the bowl, and `fixed` for something
+  that belongs to the room and must stay where it is put when the pose is stood. The function
   `where(pose, part, point)` says where a point of one of its parts is in a pose, in the
   room and on the frame, before the pose is stood on the floor; what is placed by it is
   moved with the pose when it is stood
@@ -228,7 +242,8 @@ name in the menu, its length, how many frames a second to sample it at, whether 
 and whether it stands on the floor (being carried and falling do not). A clip that loops
 must end as it began. To add a dance, write another function and add a line to `CLIPS`; a
 key starting with `dance_` appears under **Dance move**, and one starting with `action_`
-under **Actions**.
+under **Actions**. An action that takes the mate somewhere also has a line in `TRAVEL`:
+the function that says how far it has got by each moment, and when it starts and stops.
 
 `HEIGHT` is how tall it stands on screen at 100%, in pixels. `height` in `character.json`
 is worked out from it, and comes out a little larger, because the app makes the whole idle
