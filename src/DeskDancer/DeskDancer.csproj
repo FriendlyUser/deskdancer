@@ -22,6 +22,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
+    <!-- The colour picker of the Reminders window (a reminder can have any colour). -->
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.0" />
     <!-- Installs the program and keeps it up to date from its GitHub releases. The vpk tool
          that packs a release has to be this same version: see .github/pack.sh. -->
     <PackageReference Include="Velopack" Version="1.2.161" />

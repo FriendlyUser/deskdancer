@@ -71,6 +71,8 @@ public sealed class App : Application
             }
             // The settings say where the user keeps their own characters, so they are read first.
             Library.ChosenFolder = Settings.CharactersFolder;
+            // And their own sounds, if they chose a folder for those.
+            SoundLibrary.Chosen = SoundLibrary.CleanFolder(Settings.SoundsFolder);
         }
         Library.ExtraFolder = Options.CharactersFolder;
         Library.Scan();
@@ -89,6 +91,11 @@ public sealed class App : Application
         }
 
         Styles.Add(new FluentTheme());
+        // The colour picker of the Reminders window is in a package of its own, with a look of its own to go with the theme.
+        Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://DeskDancer/"))
+        {
+            Source = new Uri("avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml"),
+        });
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -254,6 +261,40 @@ public sealed class App : Application
     }
 
     /// <summary>
+    /// Takes the user's own sounds from <paramref name="folder"/> from now on (a folder of
+    /// sounds they already have), or from the usual sounds folder for null or "". The folder
+    /// has to be there: it is not made, and nothing in it is ever deleted or written over.
+    /// Returns what went wrong, or null if nothing did.
+    /// </summary>
+    public string? SetSoundsFolder(string? folder)
+    {
+        string clean = "";
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            clean = SoundLibrary.CleanFolder(folder);
+            bool there = false;
+            try
+            {
+                // (Choosing the usual folder is the same as choosing none, and that one need not be there yet.)
+                there = clean == "" ? Path.GetFullPath(folder.Trim()) != "" : Directory.Exists(clean);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
+            {
+                there = false;
+            }
+            if (!there) return $"There is no folder {folder.Trim()}.";
+        }
+        if (SoundLibrary.Chosen != clean || (Settings.SoundsFolder ?? "") != clean)
+        {
+            SoundLibrary.Chosen = clean;
+            Settings.SoundsFolder = clean == "" ? null : clean;
+            Settings.Save();
+        }
+        RemindersWindow?.RefreshSoon();
+        return null;
+    }
+
+    /// <summary>
     /// Chooses the usual sound of a reminder: "none", one that comes with the program, or
     /// "file:" and one of the user's own. Anything else leaves it as it is.
     /// </summary>
@@ -283,6 +324,18 @@ public sealed class App : Application
         window.Closed += (_, _) => RemindersWindow = null;
         RemindersWindow = window;
         window.Show();
+        return window;
+    }
+
+    /// <summary>
+    /// Opens the Reminders window (or brings it to the front) at its Sounds card: the switch,
+    /// the volume, the usual sound, and the user's own sounds and their folder. Null where
+    /// there are no reminders.
+    /// </summary>
+    public RemindersWindow? OpenReminderSounds()
+    {
+        var window = OpenReminders();
+        window?.ShowSounds();
         return window;
     }
 

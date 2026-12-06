@@ -803,7 +803,7 @@ public static class ReminderChecks
         string scratch = Path.Combine(folder, "sounds-check");
         if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
         Directory.CreateDirectory(scratch);
-        var library = new SoundLibrary { Folder = Path.Combine(scratch, "sounds") };
+        var library = new SoundLibrary { UsualFolder = Path.Combine(scratch, "sounds") };
 
         // The four that come with the program are inside it, and are sounds.
         check(SoundLibrary.BuiltIn.SequenceEqual([("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping")]) && SoundLibrary.Default == "chime"
@@ -844,7 +844,7 @@ public static class ReminderChecks
         check(library.OwnFiles().Count == 0 && !Directory.Exists(library.Folder) && library.Add(Path.Combine(scratch, "nothing.wav")) == ("no_file", "")
               && library.Add(letter) == ("not_wav", "") && library.Add(fake) == ("not_wav", "") && library.Add(huge) == ("too_big", "") && library.Add(scratch) == ("no_file", "")
               && library.OwnFiles().Count == 0, "what is not there, is no .wav file, or is bigger than 10 MB is not taken as a sound");
-        check(new[] { "no_file", "not_wav", "too_big", "too_many", "not_saved" }.Select(SoundLibrary.Problem).Distinct().Count() == 5 && SoundLibrary.Problem("x") == "That did not work.",
+        check(new[] { "no_file", "not_wav", "too_big", "too_many", "already_there", "not_saved" }.Select(SoundLibrary.Problem).Distinct().Count() == 6 && SoundLibrary.Problem("x") == "That did not work.",
             "and each of those has words of its own");
         check(library.Add(gong) == ("", "file:Gong.wav") && library.OwnFiles() is ["Gong.wav"] && library.Has("file:Gong.wav") && !library.Has("file:gong2.wav") && !library.Has("")
               && !library.Has("none") && library.Bytes("file:Gong.wav") is { } kept && kept.AsSpan().SequenceEqual(gongBytes) && File.Exists(gong)
@@ -879,6 +879,50 @@ public static class ReminderChecks
             File.WriteAllBytes(odd, gongBytes);
             check(library.Add(odd) == ("", "file:odd name.wav") && library.Has("file:odd name.wav") && library.Remove("odd name.wav"), "a file with a name the folder could not keep safely is kept under one it can");
         }
+
+        // A folder of the user's own choosing: its sounds are the ones to choose from, and nothing in it is deleted or written over.
+        string mine = Path.Combine(scratch, "my sounds"), deeper = Path.Combine(mine, "more");
+        Directory.CreateDirectory(deeper);
+        byte[] bellBytes = MakeWav(Tone(900, 1), 22050, 1, 16);
+        File.WriteAllBytes(Path.Combine(mine, "Bell.wav"), bellBytes);
+        File.WriteAllBytes(Path.Combine(mine, "zebra.WAV"), gongBytes);
+        File.WriteAllBytes(Path.Combine(deeper, "Deep.wav"), gongBytes);
+        File.WriteAllText(Path.Combine(mine, "readme.txt"), "not a sound");
+        check(library.Chosen == "" && !library.UsesChosen && !library.ChosenGone && library.CanRemove && library.Folder == library.UsualFolder && library.CleanFolder(null) == ""
+              && library.CleanFolder("  ") == "" && library.CleanFolder(library.UsualFolder) == "" && library.CleanFolder(library.UsualFolder + Path.DirectorySeparatorChar) == ""
+              && library.CleanFolder(mine + Path.DirectorySeparatorChar) == Path.GetFullPath(mine) && library.CleanFolder("bad\0name") == "",
+            "the sounds folder is the usual one unless another is chosen; choosing the usual one is choosing none");
+        library.Chosen = library.CleanFolder(mine);
+        check(library.UsesChosen && !library.ChosenGone && !library.CanRemove && library.Folder == Path.GetFullPath(mine) && library.OwnFiles() is ["Bell.wav", "zebra.WAV"]
+              && library.Scan() is { Found: 2, Files.Count: 2 } && library.Has("file:Bell.wav") && !library.Has("file:Deep.wav") && !library.Has("file:apple.WAV")
+              && library.Bytes("file:Bell.wav") is { } bell && bell.AsSpan().SequenceEqual(bellBytes) && library.Resolve("file:Bell.wav", "alarm") == "file:Bell.wav"
+              && library.Resolve("file:apple.WAV", "alarm") == "alarm" && library.Choices(true).Select(choice => choice.Key).SequenceEqual(["", "none", "chime", "alarm", "eating", "sleeping", "file:Bell.wav", "file:zebra.WAV"]),
+            "in a folder the user chose, the sounds are its .wav files: not those of the folders inside it, and not those of the usual folder");
+        check(!library.Remove("Bell.wav") && !library.Remove("zebra.WAV") && File.Exists(Path.Combine(mine, "Bell.wav")) && File.Exists(Path.Combine(mine, "zebra.WAV")) && library.OwnFiles().Count == 2,
+            "nothing is deleted from a folder the user chose");
+        string otherBell = Path.Combine(scratch, "elsewhere", "Bell.wav"), sameBell = Path.Combine(scratch, "elsewhere", "same", "Bell.wav"), drum = Path.Combine(scratch, "elsewhere", "Drum.wav");
+        Directory.CreateDirectory(Path.GetDirectoryName(sameBell)!);
+        File.WriteAllBytes(otherBell, gongBytes);
+        File.WriteAllBytes(sameBell, bellBytes);
+        File.WriteAllBytes(drum, gongBytes);
+        check(library.Add(otherBell) == ("already_there", "") && File.ReadAllBytes(Path.Combine(mine, "Bell.wav")).AsSpan().SequenceEqual(bellBytes) && library.Add(sameBell) == ("", "file:Bell.wav")
+              && library.Add(Path.Combine(mine, "Bell.wav")) == ("", "file:Bell.wav") && File.ReadAllBytes(Path.Combine(mine, "Bell.wav")).AsSpan().SequenceEqual(bellBytes)
+              && SoundLibrary.Problem("already_there") == "There is already a sound of that name in the folder: it was left as it is.",
+            "nor is a file there written over: another sound of the same name is not added, and the same sound again is no trouble");
+        check(library.Add(drum) == ("", "file:Drum.wav") && File.ReadAllBytes(Path.Combine(mine, "Drum.wav")).AsSpan().SequenceEqual(gongBytes) && library.OwnFiles() is ["Bell.wav", "Drum.wav", "zebra.WAV"]
+              && !File.Exists(Path.Combine(library.UsualFolder, "Drum.wav")) && File.Exists(drum), "a sound that is added is copied into the folder the user chose");
+        for (int i = 0; i < SoundLibrary.MostFiles; i++) File.WriteAllBytes(Path.Combine(mine, $"many {i:00}.wav"), bellBytes);
+        check(library.Scan() is { Found: SoundLibrary.MostFiles + 3, Files.Count: SoundLibrary.MostFiles } && library.OwnFiles().Count == SoundLibrary.MostFiles
+              && library.Add(Path.Combine(scratch, "Gong.wav")) == ("too_many", "") && !File.Exists(Path.Combine(mine, "Gong.wav")),
+            "of a folder with a great many sounds the first fifty are listed, and how many there are is known");
+        string away = mine + " (away)";
+        Directory.Move(mine, away);
+        check(!library.UsesChosen && library.ChosenGone && library.CanRemove && library.Chosen == Path.GetFullPath(mine) && library.Folder == library.UsualFolder && library.OwnFiles() is ["apple.WAV"]
+              && !library.Has("file:Bell.wav") && library.Resolve("file:Bell.wav", "alarm") == "alarm", "while the folder the user chose is not there, the usual one stands in for it");
+        Directory.Move(away, mine);
+        check(library.UsesChosen && !library.ChosenGone && library.Has("file:Bell.wav") && library.OwnFiles().Count == SoundLibrary.MostFiles, "and when it is back, its sounds are too");
+        library.Chosen = "";
+        check(library.Folder == library.UsualFolder && library.OwnFiles() is ["apple.WAV"] && library.CanRemove && File.Exists(Path.Combine(mine, "Bell.wav")), "the usual folder can be gone back to; the chosen one is left as it is");
 
         // What plays them. (Nothing is heard here: the file that would be played is looked at instead.)
         var player = new SoundPlayer { Folder = Path.Combine(scratch, "played") };
@@ -925,11 +969,29 @@ public static class ReminderChecks
         check(ReminderColours.All.SequenceEqual([("gold", "Gold", "#ffd166"), ("red", "Red", "#ff6b6b"), ("orange", "Orange", "#ff9f43"), ("green", "Green", "#5fd38d"),
                   ("teal", "Teal", "#3fd6c8"), ("blue", "Blue", "#6ea8ff"), ("purple", "Purple", "#b794f6"), ("pink", "Pink", "#ff8fc7")])
               && ReminderColours.Clean("gold") == "" && ReminderColours.Clean("") == "" && ReminderColours.Clean(null) == "" && ReminderColours.Clean("teal") == "teal"
-              && ReminderColours.Clean("Teal") == "" && ReminderColours.Clean("#ff0000") == "" && ReminderColours.HexOf("") == "#ffd166" && ReminderColours.HexOf("gold") == "#ffd166"
+              && ReminderColours.Clean("Teal") == "" && ReminderColours.Clean("ff0000") == "" && ReminderColours.HexOf("") == "#ffd166" && ReminderColours.HexOf("gold") == "#ffd166"
               && ReminderColours.HexOf("pink") == "#ff8fc7" && ReminderColours.HexOf("ultraviolet") == "#ffd166" && ReminderColours.NameOf("") == "Gold" && ReminderColours.NameOf("blue") == "Blue"
               && ReminderColours.Choices().Select(choice => choice.Key).SequenceEqual(["", "red", "orange", "green", "teal", "blue", "purple", "pink"])
               && ReminderColours.Choices()[0].Name == "Gold",
             "a reminder can be gold (which it is unless told otherwise), red, orange, green, teal, blue, purple or pink");
+
+        // Or any colour at all: one of the user's own, kept as "#rrggbb".
+        check(ReminderColours.IsCustom("#12abef") && ReminderColours.IsCustom("#12ABEF") && !ReminderColours.IsCustom("#12abe") && !ReminderColours.IsCustom("#12abeff") && !ReminderColours.IsCustom("12abeff")
+              && !ReminderColours.IsCustom("#12abeg") && !ReminderColours.IsCustom("#12 bef") && !ReminderColours.IsCustom("") && !ReminderColours.IsCustom(null) && !ReminderColours.IsCustom("teal")
+              && ReminderColours.Clean("#12ABEF") == "#12abef" && ReminderColours.Clean("#12abef") == "#12abef" && ReminderColours.Clean("#12abef80") == "" && ReminderColours.Clean("#fff") == ""
+              && ReminderColours.Clean(" #12abef") == "" && ReminderColours.Clean("#FFD166") == "#ffd166" && ReminderColours.Clean("#ff6b6b") == "#ff6b6b",
+            "a colour of the user's own is kept as #rrggbb in small letters, and stays their own even where it is the same as one of the eight");
+        check(ReminderColours.HexOf("#12ABEF") == "#12abef" && ReminderColours.NameOf("#12ABEF") == "Custom (#12abef)" && ReminderColours.Choices("#12ABEF") is { Count: 9 } nine
+              && nine[^1] == ("#12abef", "Custom (#12abef)") && nine.Take(8).SequenceEqual(ReminderColours.Choices()) && ReminderColours.Choices("teal").Count == 8
+              && ReminderColours.Choices("").Count == 8 && ReminderColours.Choices("mauve").Count == 8, "it is called Custom, with what it is, and is listed after the eight where it is the one chosen");
+        static double Luma(string hex) => 0.299 * Convert.ToInt32(hex[1..3], 16) + 0.587 * Convert.ToInt32(hex[3..5], 16) + 0.114 * Convert.ToInt32(hex[5..7], 16);
+        string navy = ReminderColours.TextHexOf("#102040"), black = ReminderColours.TextHexOf("#000000");
+        check(ReminderColours.LegibleLuma == 140 && ReminderColours.All.All(one => ReminderColours.TextHexOf(one.Id) == one.Hex && Luma(one.Hex) >= ReminderColours.LegibleLuma)
+              && ReminderColours.TextHexOf("") == "#ffd166" && ReminderColours.TextHexOf("#FFFFFF") == "#ffffff" && ReminderColours.TextHexOf("#7FE0FF") == "#7fe0ff" && black == "#8c8c8c"
+              && ReminderColours.IsCustom(navy) && navy != "#102040" && Math.Abs(Luma(navy) - ReminderColours.LegibleLuma) <= 1
+              && Convert.ToInt32(navy[5..7], 16) > Convert.ToInt32(navy[3..5], 16) && Convert.ToInt32(navy[3..5], 16) > Convert.ToInt32(navy[1..3], 16)
+              && new[] { "#000000", "#0000ff", "#ff0000", "#3a0050", "#102040", "#8b8b8b", "#006400" }.All(dark => Luma(ReminderColours.TextHexOf(dark)) >= ReminderColours.LegibleLuma - 1),
+            $"words on the note in a dark colour are made light enough to read, and no lighter (navy #102040 is read as {navy}); a colour that is light enough is left as it is");
 
         // A reminder is made with a sound and a colour, or given them later.
         var book = ScratchBook();
@@ -947,6 +1009,12 @@ public static class ReminderChecks
               && !book.SetLook("", "red") && book.Find(tea) is { Colour: "pink", Sound: "eating" }, "what is no colour or no sound changes nothing, nor does a reminder that is not there");
         check(book.SetLook(tea, colour: "gold") && book.Find(tea)!.Colour == "" && book.SetLook(tea, colour: "green") && book.SetLook(tea, colour: "") && book.Find(tea)!.Colour == ""
               && book.SetLook(tea, sound: "") && book.Find(tea)!.Sound == "" && book.SetLook(tea, "red", "alarm"), "gold and the usual sound can be chosen again");
+        string own = book.AddTimer("Own", 7, false, saturday, "", "", "#12ABEF").Id;
+        check(book.Find(own)!.Colour == "#12abef" && book.ColourOf(own) == "#12abef" && book.ColourOf(tea) == "red" && book.ColourOf("r999") == "" && !book.SetLook(own, colour: "#12ABEF")
+              && book.SetLook(own, colour: "#00FF7f") && book.Find(own)!.Colour == "#00ff7f" && !book.SetLook(own, colour: "#00ff7") && !book.SetLook(own, colour: "#00ff7f00")
+              && book.Find(own)!.Colour == "#00ff7f" && book.SetLook(own, colour: "teal") && book.SetLook(own, colour: "#ffd166") && book.Find(own)!.Colour == "#ffd166"
+              && book.ToJson().Contains("\"colour\": \"#ffd166\"") && book.Remove(own),
+            "a reminder can be made in a colour of the user's own, or given one later; what is not quite a colour changes nothing");
 
         // What a note is given when it is shown: its reminder's colour and sound as they are then.
         var teaDue = book.Due(saturday + 240)[0];
@@ -983,11 +1051,13 @@ public static class ReminderChecks
         string keptTimer = kept.AddTimer("Stretch", 30, true, saturday, "", "eating", "green").Id;
         string keptDate = kept.AddDate("Dentist", At(2027, 1, 14, 15, 30), "none", saturday, "https://example.com/dentist", "file:Gong.wav", "pink").Id;
         string keptPlain = kept.AddTimer("Plain", 5, false, saturday).Id;
+        string keptOwn = kept.AddTimer("Own", 6, false, saturday, "", "", "#12ABEF").Id;
         string keptCalendar = kept.AddCalendar(CalendarFile, "work", true, "https://example.com/work.ics", saturday).Id;
         kept.SetLook(keptCalendar, "purple", "none");
         var back = ReminderBook.Load(path: file);
         check(back.Find(keptTimer) is { Sound: "eating", Colour: "green", Minutes: 30 } && back.Find(keptDate) is { Sound: "file:Gong.wav", Colour: "pink", Link: "https://example.com/dentist" }
-              && back.Find(keptPlain) is { Sound: "", Colour: "" } && back.FindCalendar(keptCalendar) is { Colour: "purple", Sound: "none", Content.Events.Count: 9 }
+              && back.Find(keptPlain) is { Sound: "", Colour: "" } && back.Find(keptOwn) is { Colour: "#12abef" } && File.ReadAllText(file).Contains("\"colour\": \"#12abef\"")
+              && back.FindCalendar(keptCalendar) is { Colour: "purple", Sound: "none", Content.Events.Count: 9 }
               && back.ToJson() == kept.ToJson() && File.ReadAllText(file).Contains("\"colour\": \"green\"") && File.ReadAllText(file).Contains("\"sound\": \"file:Gong.wav\""),
             "colours and sounds are saved with the book, and read back");
 

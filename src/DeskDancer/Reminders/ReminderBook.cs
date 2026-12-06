@@ -657,7 +657,10 @@ public sealed class ReminderBook
     /// The colour of what a note says: its reminder's, or its calendar's, as it is now ("" for
     /// gold, and for a reminder or a calendar that is no longer in the book).
     /// </summary>
-    public string ColourOf(Occurrence what) => Find(what.Id)?.Colour ?? FindCalendar(what.Id)?.Colour ?? "";
+    public string ColourOf(Occurrence what) => ColourOf(what.Id);
+
+    /// <summary>The colour of a reminder or a calendar (by its id), as it is kept; "" (gold) too for an id that is neither.</summary>
+    public string ColourOf(string id) => Find(id)?.Colour ?? FindCalendar(id)?.Colour ?? "";
 
     /// <summary>
     /// The sound of what a note says, as it was chosen: its reminder's, or its calendar's, as

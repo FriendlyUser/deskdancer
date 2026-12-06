@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
 using DeskDancer.Platform;
@@ -151,9 +152,9 @@ public static class SmokeTest
         // each file that would have been played is kept here instead. The user's own sounds
         // are kept with the results of the run, not beside the user's settings.
         var soundsPlayed = new List<byte[]>();
-        app.SoundLibrary.Folder = Path.Combine(outDir, "sounds");
+        app.SoundLibrary.UsualFolder = Path.Combine(outDir, "sounds");
         app.SoundPlayer.Folder = Path.Combine(outDir, "sounds-played");
-        if (Directory.Exists(app.SoundLibrary.Folder)) Directory.Delete(app.SoundLibrary.Folder, true);
+        if (Directory.Exists(app.SoundLibrary.UsualFolder)) Directory.Delete(app.SoundLibrary.UsualFolder, true);
         app.SoundPlayer.Hand = path =>
         {
             soundsPlayed.Add(File.ReadAllBytes(path));
@@ -170,6 +171,10 @@ public static class SmokeTest
         // What the steps on sounds and colours pass from one to the next, and a few looks for their note to lay itself out.
         long soundAt = 0;
         int looksAtColour = 0;
+        // The colour picker, opened in one step and looked at in the next, once it has laid itself out.
+        ColourDialog? colourPicker = null;
+        // How light a colour is, as the eye has it: what decides whether words in it can be read on a note.
+        static double Luma(Color colour) => 0.299 * colour.R + 0.587 * colour.G + 0.114 * colour.B;
         // True if the day (a day number) has a dot on it in the Reminders window's month.
         bool HasDot(RemindersWindow window, long day) =>
             window.DayButtons.FirstOrDefault(button => button.Tag is long shown && shown == day) is { Content: StackPanel { Children: [_, { Opacity: > 0.5 }] } };
@@ -1335,6 +1340,19 @@ public static class SmokeTest
                 keeper.Tick(at + 2 * nudge);
                 if (player.Played != played + 2 || !PlayedLast("eating") || keeper.Note != note || note.Colour != "pink" || EdgeOf(note) != "#ff8fc7")
                     RemindersFail($"a note should take its reminder's new sound and colour while it is up ({note.Colour}, {EdgeOf(note)})");
+                // (Any colour at all: the edge is in the colour itself, and the words in it too, made lighter where it is too dark to read.)
+                book.SetLook(timer, colour: "#3A0050");
+                keeper.Tick(at + 2 * nudge);
+                if (note.Colour != "#3a0050" || note.Edge is not ISolidColorBrush { Color: var darkEdge } || darkEdge != Color.Parse("#3a0050")
+                    || note.NameLine.Foreground is not ISolidColorBrush { Color: var darkWords } || Luma(darkWords) < ReminderColours.LegibleLuma - 1 || Luma(darkEdge) > 60)
+                    RemindersFail($"a note in a dark colour of the user's own should have its edge in that colour and its words lightened ({note.Colour}, {note.Edge}, {note.NameLine.Foreground})");
+                note.Snapshot(Path.Combine(outDir, "4-reminder-note-own-colour.png"));
+                book.SetLook(timer, colour: "#7FE0FF");
+                keeper.Tick(at + 2 * nudge);
+                if (note.Colour != "#7fe0ff" || EdgeOf(note) != "#7fe0ff") RemindersFail($"a note in a light colour of the user's own should be in that colour, words and all ({note.Colour}, {EdgeOf(note)})");
+                book.SetLook(timer, colour: "pink");
+                keeper.Tick(at + 2 * nudge);
+                if (player.Played != played + 2 || note.Colour != "pink" || EdgeOf(note) != "#ff8fc7") RemindersFail("changing a note's colour should not play its sound again");
                 // (Handed to another mate, it is the same note still: not heard afresh, and its count goes on.)
                 if (app.Mates.FirstOrDefault(mate => !Same(mate.Character.Id, first.Character.Id)) is { } other)
                 {
@@ -1594,19 +1612,23 @@ public static class SmokeTest
 
                 // Sounds and colours. The form gives a new reminder a sound (which "Play" tries out) and a colour.
                 string[] soundKeys = ["", "none", "chime", "alarm", "eating", "sleeping"], colourKeys = ["", "red", "orange", "green", "teal", "blue", "purple", "pink"];
+                var palette = window.FormColours;
                 if (!window.SoundKeys.SequenceEqual(soundKeys) || window.SoundBox.ItemCount != 6 || window.SoundBox.SelectedIndex != 0 || window.SoundBox.Items[0] as string != "The usual sound"
-                    || !window.ColourKeys.SequenceEqual(colourKeys) || window.ColourBox.ItemCount != 8 || window.ColourBox.SelectedIndex != 0 || window.ColourBox.Items[0] as string != "Gold")
-                    RemindersFail("the form should offer the usual sound, none and the four sounds that come with the program, and the eight colours, with the usual sound and gold chosen");
+                    || !palette.Swatches.Keys.SequenceEqual(colourKeys) || palette.Swatches.Values.Any(swatch => !swatch.IsVisible || swatch.Content is not Ellipse) || palette.Colour != ""
+                    || window.FormColour != "" || !palette.IsRinged("") || colourKeys.Skip(1).Any(palette.IsRinged) || palette.OwnSwatch.IsVisible || palette.Own != ""
+                    || palette.PickButton.Content as string != "Custom colour..." || !window.GetLogicalDescendants().Contains(palette))
+                    RemindersFail("the form should offer the usual sound, none and the four sounds that come with the program, and a round button for each of the eight colours with \"Custom colour...\" after them, with the usual sound and gold chosen");
                 window.KindBox.SelectedIndex = 0;
                 window.TitleBox.Text = "Lunch";
                 window.MinutesBox.Value = 30;
                 window.SoundBox.SelectedIndex = window.SoundKeys.IndexOf("eating");
-                window.ColourBox.SelectedIndex = window.ColourKeys.IndexOf("green");
+                Press(palette.Swatches["green"]);
+                if (window.FormColour != "green" || !palette.IsRinged("green") || palette.IsRinged("")) RemindersFail("pressing a colour's round button on the form did not choose it");
                 int tried = app.SoundPlayer.Played;
                 Press(window.SoundPlayButton);
                 if (app.SoundPlayer.Played != tried + 1 || !PlayedLast("eating") || window.FormStatus != "Playing: Eating.") RemindersFail("the form's \"Play\" did not try the sound out: " + window.FormStatus);
                 if (window.AddFromForm() != "" || book.Reminders is not [_, _, { Title: "Lunch", IsTimer: true, Sound: "eating", Colour: "green" } lunch]
-                    || window.SoundBox.SelectedIndex != 0 || window.ColourBox.SelectedIndex != 0)
+                    || window.SoundBox.SelectedIndex != 0 || window.FormColour != "" || !palette.IsRinged("") || palette.IsRinged("green"))
                     RemindersFail("the form did not make a green reminder that plays \"Eating\", or did not go back to the usual sound and gold: " + window.FormStatus);
                 window.Refresh();
                 // Each reminder and each calendar starts with a round button in its colour, whose menu changes the colour and the sound.
@@ -1616,10 +1638,11 @@ public static class SmokeTest
                     RemindersFail("each reminder and each calendar should have a round button in its colour, with a menu");
                 var colourEntries = lookMenu.Items.OfType<MenuItem>().FirstOrDefault(item => item.Header as string == "Colour")?.Items.OfType<MenuItem>().ToList() ?? [];
                 var soundEntries = lookMenu.Items.OfType<MenuItem>().FirstOrDefault(item => item.Header as string == "Sound")?.Items.OfType<MenuItem>().ToList() ?? [];
-                if (!colourEntries.Select(item => item.Tag as string).SequenceEqual(colourKeys) || colourEntries.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["green"]
+                if (!colourEntries.Select(item => item.Tag as string).SequenceEqual([.. colourKeys, RemindersWindow.PickTag]) || colourEntries[^1].Header as string != "Custom colour..."
+                    || colourEntries.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["green"]
                     || !soundEntries.Select(item => item.Tag as string).SequenceEqual(soundKeys) || soundEntries.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["eating"]
                     || soundEntries[0].Header as string != "The usual sound" || lookMenu.Items.OfType<MenuItem>().LastOrDefault() is not { Header: "Play the sound" } playEntry)
-                    RemindersFail("the round button's menu should list the colours and the sounds, with the reminder's own ticked, and \"Play the sound\"");
+                    RemindersFail("the round button's menu should list the colours (and \"Custom colour...\") and the sounds, with the reminder's own ticked, and \"Play the sound\"");
                 tried = app.SoundPlayer.Played;
                 Choose(playEntry);
                 if (app.SoundPlayer.Played != tried + 1 || !PlayedLast("eating") || window.SoundStatus != "Playing: Eating.") RemindersFail("the menu's \"Play the sound\" did not play the reminder's sound");
@@ -1646,6 +1669,71 @@ public static class SmokeTest
                 if (holiday < 0 || !dots.SequenceEqual(window.Listed.Select(book.ColourOf)) || dots[holiday] != "blue")
                     RemindersFail("an event of a calendar should have a dot in the calendar's colour: " + string.Join(", ", dots));
                 window.ShowToday();
+
+                // Any colour at all. "Custom colour..." opens the colour picker; here an answer is given in its place.
+                var asked = new List<string>();
+                string? answer = "#12ABEF";
+                window.AskColour = start =>
+                {
+                    asked.Add(start);
+                    return Task.FromResult<string?>(answer);
+                };
+                Press(palette.PickButton);
+                if (asked is not [""] || window.FormColour != "#12abef" || palette.Colour != "#12abef" || palette.Own != "#12abef" || !palette.OwnSwatch.IsVisible
+                    || palette.OwnSwatch.Content is not Ellipse { Tag: "#12abef" } || !palette.IsRinged("#12abef") || palette.IsRinged(""))
+                    RemindersFail($"\"Custom colour...\" on the form should take the colour picked, and show a round button for it ({window.FormColour})");
+                Press(palette.Swatches["red"]);
+                if (window.FormColour != "red" || !palette.IsRinged("red") || palette.IsRinged("#12abef") || !palette.OwnSwatch.IsVisible)
+                    RemindersFail("one of the eight chosen after a colour of the user's own should leave their own on offer");
+                Press(palette.OwnSwatch);
+                if (window.FormColour != "#12abef" || !palette.IsRinged("#12abef") || palette.IsRinged("red")) RemindersFail("the round button of the user's own colour did not choose it again");
+                answer = null;
+                Press(palette.PickButton);
+                if (asked is not ["", "#12abef"] || window.FormColour != "#12abef") RemindersFail("leaving the colour picker without a colour should change nothing, and it should start on the colour in use");
+                window.KindBox.SelectedIndex = 0;
+                window.TitleBox.Text = "Any colour";
+                window.MinutesBox.Value = 20;
+                if (window.AddFromForm() != "" || book.Reminders[^1] is not { Title: "Any colour", Colour: "#12abef", Sound: "" } any || window.FormColour != "" || !palette.IsRinged(""))
+                {
+                    RemindersFail("the form did not make a reminder in a colour of the user's own, or did not go back to gold: " + window.FormStatus);
+                    return;
+                }
+                window.Refresh();
+                if (window.LookButtons[any.Id] is not { Content: Ellipse { Tag: "#12abef" }, Flyout: MenuFlyout anyMenu })
+                {
+                    RemindersFail("a reminder in a colour of the user's own should have a round button in that colour");
+                    return;
+                }
+                var anyColours = anyMenu.Items.OfType<MenuItem>().First(item => item.Header as string == "Colour").Items.OfType<MenuItem>().ToList();
+                if (!anyColours.Select(item => item.Tag as string).SequenceEqual([.. colourKeys, "#12abef", RemindersWindow.PickTag])
+                    || anyColours.Where(item => item.IsChecked).Select(item => item.Tag as string).ToList() is not ["#12abef"])
+                    RemindersFail("the menu of a reminder in a colour of the user's own should list that colour after the eight, ticked");
+                answer = "#3A0050";
+                Choose(anyColours[^1]);
+                if (asked[^1] != "#12abef" || book.Find(any.Id)!.Colour != "#3a0050") RemindersFail("\"Custom colour...\" in a row's menu should give the reminder the colour picked: " + book.Find(any.Id)!.Colour);
+                answer = null;
+                if (window.PickLook(any.Id).Result != null || book.Find(any.Id)!.Colour != "#3a0050") RemindersFail("leaving the colour picker without a colour should leave the reminder as it is");
+                answer = "#3a0050";
+                if (window.PickLook(any.Id).Result != "#3a0050" || asked[^1] != "#3a0050") RemindersFail("picking the colour a reminder already has is still an answer");
+                answer = "not a colour";
+                if (window.PickLook(any.Id).Result != null || window.PickLook("r999").Result != null || book.Find(any.Id)!.Colour != "#3a0050") RemindersFail("what is no colour should change nothing");
+                // (A calendar can have one too, and its events' dots are in it.)
+                answer = "#00C2A8";
+                if (window.PickLook(book.Calendars[0].Id).Result != "#00c2a8" || book.Calendars[0].Colour != "#00c2a8") RemindersFail("a calendar could not be given a colour of the user's own");
+                window.Refresh();
+                if (window.LookButtons[any.Id].Content is not Ellipse { Tag: "#3a0050" } || window.LookButtons[book.Calendars[0].Id].Content is not Ellipse { Tag: "#00c2a8" }
+                    || !window.ComingList.Children.Select(row => row.GetLogicalDescendants().OfType<Ellipse>().FirstOrDefault()?.Tag as string).Contains("#3a0050"))
+                    RemindersFail("the round buttons and the dots do not show the colours that were picked");
+                window.SetLook(book.Calendars[0].Id, colour: "blue");
+                book.Remove(any.Id);
+                window.AskColour = start => ColourDialog.Ask(window, start);
+
+                // The colour picker itself: opened here on teal, and looked at in the next step, once it has laid itself out.
+                colourPicker = new ColourDialog("teal");
+                colourPicker.Show(window);
+                if (colourPicker.Colour != "#3fd6c8" || colourPicker.Result != null || colourPicker.Title != "Choose a colour" || colourPicker.View.IsAlphaEnabled || colourPicker.View.IsAlphaVisible)
+                    RemindersFail("the colour picker should start on the colour in use, with nothing see-through about it: " + colourPicker.Colour);
+
                 // (The reminder made here goes again: the next step counts what is left. The date stays teal, and the calendar blue.)
                 book.Remove(lunch.Id);
                 window.Refresh();
@@ -1659,6 +1747,35 @@ public static class SmokeTest
                 var window = app.RemindersWindow!;
                 // (As it stands on the screen, before anything here touches it.)
                 window.Snapshot(Path.Combine(outDir, "5-reminders.png"));
+
+                // The colour picker that the step before opened: Avalonia's own, with a sample of a note under it.
+                if (colourPicker is not { IsVisible: true, Bounds: { Width: > 200, Height: > 200 } } picker)
+                {
+                    RemindersFail("the colour picker did not open");
+                    return;
+                }
+                var spectrum = picker.View.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ColorSpectrum>().FirstOrDefault();
+                if (spectrum is not { IsVisible: true, Bounds: { Width: > 100, Height: > 100 } } || picker.View.GetVisualDescendants().OfType<TabItem>().Count() != 3
+                    || !picker.View.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ColorSlider>().Any(slider => slider.IsVisible))
+                    RemindersFail("the colour picker has nothing to pick a colour with (a spectrum, a slider, and its three pages): its look was not found");
+                if (picker.Sample.BorderBrush is not ISolidColorBrush { Color: var tealEdge } || tealEdge != Color.Parse("#3fd6c8") || picker.SampleLine.Foreground is not ISolidColorBrush { Color: var tealWords }
+                    || tealWords != tealEdge || picker.HexLine.Text != "#3fd6c8")
+                    RemindersFail("the colour picker's sample should be in the colour it is on: " + picker.HexLine.Text);
+                ReminderLook.Snapshot(picker, Path.Combine(outDir, "5-colour-picker.png"));
+                // (A colour with something see-through about it is taken as the colour alone.)
+                picker.View.Color = Color.FromArgb(40, 0x3a, 0x00, 0x50);
+                if (picker.Colour != "#3a0050" || picker.View.Color.A != 255 || picker.Sample.BorderBrush is not ISolidColorBrush { Color: var plumEdge } || plumEdge != Color.Parse("#3a0050")
+                    || picker.SampleLine.Foreground is not ISolidColorBrush { Color: var plumWords } || Luma(plumWords) < ReminderColours.LegibleLuma - 1
+                    || picker.HexLine.Text?.StartsWith("#3a0050 (the words on a note are made lighter", StringComparison.Ordinal) != true)
+                    RemindersFail($"the colour picker's sample should follow the colour, with the words of a dark one lightened ({picker.Colour}, {picker.HexLine.Text})");
+                Press(picker.UseButton);
+                if (picker.Result != "#3a0050" || picker.IsVisible) RemindersFail("\"Use this colour\" should answer with the colour and close the colour picker");
+                var unused = new ColourDialog("#12ABEF");
+                unused.Show(window);
+                bool began = unused.Colour == "#12abef";
+                Press(unused.CancelButton);
+                if (!began || unused.Result != null || unused.IsVisible) RemindersFail("Cancel should close the colour picker with no colour");
+                colourPicker = null;
                 window.Refresh();
                 // Coming up: the timer, in 45 minutes, and the weekly date, tomorrow at 09:30 and the
                 // four weeks after it that fall within the thirty days.
@@ -1766,8 +1883,77 @@ public static class SmokeTest
                 window.Refresh();
                 if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime" } || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping"]))
                     RemindersFail("the Sounds card did not go back to how it was");
+
+                // Another folder: one of sounds the user already has. Its .wav files are the ones to choose from, and nothing in it is deleted or written over.
+                string mine = Path.Combine(outDir, "my-sounds"), away = Path.Combine(outDir, "my-sounds-away");
+                foreach (string old in new[] { mine, away })
+                    if (Directory.Exists(old)) Directory.Delete(old, true);
+                Directory.CreateDirectory(Path.Combine(mine, "deeper"));
+                byte[] horn = ReminderChecks.MakeWav(ReminderChecks.Tone(3000, 1), 22050, 1, 16);
+                File.WriteAllBytes(Path.Combine(mine, "Horn.wav"), horn);
+                File.WriteAllBytes(Path.Combine(mine, "Dinner bell.wav"), horn);
+                File.WriteAllBytes(Path.Combine(mine, "deeper", "Hidden.wav"), horn);
+                File.WriteAllText(Path.Combine(mine, "notes.txt"), "not a sound");
+                string where = window.SoundsFolderLine.Text ?? "";
+                if (window.UsualFolderButton.IsVisible || where != "In the usual sounds folder: " + Path.Combine(outDir, "sounds") || window.ChooseFolderButton.Content as string != "Choose a folder..."
+                    || window.ScanButton.Content as string != "Scan again" || !window.ChooseFolderButton.IsVisible || !window.ScanButton.IsVisible)
+                    RemindersFail("the Sounds card should say where the sounds are, and offer another folder and another look: " + where);
+                if (window.SetSoundsFolder(Path.Combine(outDir, "no-such-folder")) || app.Settings.SoundsFolder != null || app.SoundLibrary.Chosen != "" || !window.SoundStatus.StartsWith("There is no folder ", StringComparison.Ordinal))
+                    RemindersFail("a folder that is not there should not be taken as the sounds folder: " + window.SoundStatus);
+                if (!window.SetSoundsFolder(mine) || app.Settings.SoundsFolder != Path.GetFullPath(mine) || window.OwnSounds is not ["Dinner bell.wav", "Horn.wav"] || !window.UsualFolderButton.IsVisible
+                    || window.SoundsFolderLine.Text != "In the folder you chose: " + Path.GetFullPath(mine) || !window.SoundStatus.EndsWith("Found 2 sounds.", StringComparison.Ordinal)
+                    || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping", "file:Dinner bell.wav", "file:Horn.wav"])
+                    || window.OwnSoundList.GetLogicalDescendants().OfType<Button>().Select(button => button.Content as string).ToList() is not ["Play", "Play"])
+                    RemindersFail("choosing a folder should list its .wav files (not those of the folders inside it), each with \"Play\" and no \"Remove\": " + window.SoundStatus);
+                taken = window.AddSounds([bellFile]);
+                if (taken.Count != 0 || !window.SoundStatus.Contains("There is already a sound of that name in the folder: it was left as it is.") || !File.ReadAllBytes(Path.Combine(mine, "Dinner bell.wav")).AsSpan().SequenceEqual(horn))
+                    RemindersFail("a file in a folder the user chose should never be written over: " + window.SoundStatus);
+                if (window.RemoveSound("Horn.wav") || !File.Exists(Path.Combine(mine, "Horn.wav")) || !window.SoundStatus.StartsWith("Nothing is deleted from a folder you chose", StringComparison.Ordinal))
+                    RemindersFail("nothing should be deleted from a folder the user chose: " + window.SoundStatus);
+                // (A sound put into the folder while the window is open is found by "Scan again".)
+                File.WriteAllBytes(Path.Combine(mine, "Whistle.wav"), horn);
+                Press(window.ScanButton);
+                if (window.OwnSounds is not ["Dinner bell.wav", "Horn.wav", "Whistle.wav"] || window.SoundStatus != "Found 3 sounds." || window.SoundKeys[^1] != "file:Whistle.wav")
+                    RemindersFail("\"Scan again\" should find a sound put into the folder since: " + window.SoundStatus);
+                window.UsualBox.SelectedIndex = window.UsualKeys.IndexOf("file:Whistle.wav");
+                heard = player.Played;
+                Press(window.UsualPlayButton);
+                if (app.Settings.ReminderSound != "file:Whistle.wav" || player.Played != heard + 1 || !soundsPlayed[^1].AsSpan().SequenceEqual(WavSound.Read(horn)!.Write(70)) || window.SoundStatus != "Playing: Whistle.")
+                    RemindersFail("a sound of the folder the user chose could not be chosen as the usual sound and played: " + window.SoundStatus);
+                window.Refresh();
+                window.GetLogicalDescendants().OfType<ScrollViewer>().First().ScrollToEnd();
+                window.UpdateLayout();
+                window.Snapshot(Path.Combine(outDir, "7-reminders-sounds-folder.png"));
+                // (While the folder is not there, an unplugged drive say, the usual one stands in, and the card says so.)
+                Directory.Move(mine, away);
+                Press(window.ScanButton);
+                Press(window.UsualPlayButton);
+                if (window.SoundsFolderLine.Text?.StartsWith("The folder you chose is not there: " + Path.GetFullPath(mine), StringComparison.Ordinal) != true || window.OwnSounds.Count != 0
+                    || !window.UsualFolderButton.IsVisible || app.Settings.SoundsFolder != Path.GetFullPath(mine) || !PlayedLast("chime") || window.UsualBox.Items[^1] as string != "Whistle (gone: the chime instead)")
+                    RemindersFail("while the folder the user chose is not there, the card should say so and the usual folder stand in: " + window.SoundsFolderLine.Text);
+                Directory.Move(away, mine);
+                Press(window.ScanButton);
+                if (window.OwnSounds.Count != 3 || window.SoundsFolderLine.Text != "In the folder you chose: " + Path.GetFullPath(mine)) RemindersFail("a chosen folder that is back should be used again");
+                Press(window.UsualFolderButton);
+                if (app.Settings.SoundsFolder != null || app.SoundLibrary.Chosen != "" || window.UsualFolderButton.IsVisible || window.OwnSounds.Count != 0
+                    || !window.SoundStatus.StartsWith("Your sounds are in the usual folder again: ", StringComparison.Ordinal) || Directory.GetFiles(mine).Length != 4 || !File.Exists(Path.Combine(mine, "deeper", "Hidden.wav")))
+                    RemindersFail("\"Use the usual folder\" should go back to it, and leave the chosen folder as it was: " + window.SoundStatus);
+                window.UsualBox.SelectedIndex = window.UsualKeys.IndexOf("chime");
+                window.Refresh();
+                if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime", SoundsFolder: null } || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping"]))
+                    RemindersFail("the Sounds card did not go back to how it was after another folder was tried");
+
+                // "Choose the sounds..." on the Settings window opens this window at its Sounds card, which is at the foot of a long page.
+                var wholePage = window.GetLogicalDescendants().OfType<ScrollViewer>().First();
+                wholePage.Offset = default;
+                window.UpdateLayout();
+                bool sameWindow = window.PageOffset == 0 && app.OpenReminderSounds() == window;
+                window.UpdateLayout();
+                double switchAt = window.SoundSwitch.TranslatePoint(default, wholePage)?.Y ?? -1;
+                if (!sameWindow || window.PageOffset <= 0 || window.SoundsCardAt < window.PageOffset || switchAt < 0 || switchAt > wholePage.Bounds.Height - 30)
+                    RemindersFail($"opening the window at its Sounds card should bring that card into view (the page is at {window.PageOffset:0}, the card at {window.SoundsCardAt:0}, its switch {switchAt:0} down the window)");
                 player.Stop();
-                Note("the Reminders window gives each reminder and calendar a colour and a sound (in the form, and from the round button on its row), and its Sounds card switches sounds off, sets how loud, chooses the usual sound and takes the user's own .wav files");
+                Note("the Reminders window gives each reminder and calendar a colour (one of eight, or any colour from the colour picker) and a sound (in the form, and from the round button on its row), and its Sounds card switches sounds off, sets how loud, chooses the usual sound, takes the user's own .wav files, and can use a folder of sounds the user already has and look in it again");
                 window.Close();
             }, WaitingFor: () => app.RemindersWindow is { IsVisible: true, Bounds.Width: > 0 } && ++looksAtReminders > 4 ? null : "the Reminders window did not open"),
             new(0.6592, "reminders closed", () =>

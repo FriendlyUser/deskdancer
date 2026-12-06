@@ -70,12 +70,13 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     SettingsWindow.cs           The Settings window (desktop only)
     ReminderNote.cs             The note a mate holds up for a reminder (desktop only)
     RemindersWindow.cs          The reminders window: month, coming up, reminders, calendars
+    ColourPalette.cs            The round colour buttons of its form, and the colour picker window
   Reminders/                    Reminders and calendars, no UI (desktop only; see 2.10)
     IcsReader.cs                Reads calendar files (.ics): events, repeats, time zones
     ReminderBook.cs             Timers, dates and calendars; what is due; reminders.json
     ReminderKeeper.cs           Clock watching, the note, fetching web calendars
     ReminderWords.cs            Times, days and problems in words
-    ReminderColours.cs          The colours a reminder's note can have
+    ReminderColours.cs          The colours a reminder's note can have: eight, or any "#rrggbb"
   Sounds/                       The sound a reminder makes (desktop only; see 2.10)
     WavSound.cs                 Reads a .wav file; writes it quieter and no longer than 30 s
     SoundLibrary.cs             The sounds that come with the app, and the user's own
@@ -205,7 +206,7 @@ render scaling; macOS works in points.
 - Fields: `Mates` (character id + scale per mate), `Bpm`, `Wander`, `AutoDance`,
   `AutoActions`, `Collide`, `Mingle`, `Gravity`, `Floor`, `FloorHeight`, `Effects`,
   `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `Reminders`, `Sounds`, `SoundVolume`,
-  `ReminderSound`, `CharactersFolder`, `AutoSave`, `DisabledMoves`. Comments and trailing commas are accepted when reading.
+  `ReminderSound`, `SoundsFolder`, `CharactersFolder`, `AutoSave`, `DisabledMoves`. Comments and trailing commas are accepted when reading.
 - `DisabledMoves` keys: a built-in move id (`backflip`) or `<character>/<clip>`
   (`domo/action_fart`). If every built-in move is disabled, the loader re-enables them all.
 - With `AutoSave` off, `Save()` only sets `Unsaved`; `Save(now: true)` writes.
@@ -306,15 +307,32 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
   you** card lists, and `ShowAlert()` is its **Show me**. Both options default to what the
   app did before they existed, and a book saved before then reads as that.
 - Colour and sound. A reminder and a calendar each have a `Colour` (an id from
-  `ReminderColours`, `""` for the gold every note had before) and a `Sound` (`""` for the
+  `ReminderColours`, `""` for the gold every note had before, or a colour of the user's own
+  as `"#rrggbb"` in small letters, which stays that even where it equals one of the eight)
+  and a `Sound` (`""` for the
   usual one, `"none"`, the id of a sound that comes with the app, or `"file:<name>"` for one
   of the user's own). They are looked up when a note is shown (`Book.ColourOf`,
   `Book.SoundOf`), not kept on the `Occurrence` or in `snoozed`, so a change shows on a note
   that is already up. A value that is not known reads as `""`.
+- Any colour. `ColourPalette` (the form's row of round buttons) and each row's **Colour**
+  menu end in **Custom colour...**, which calls `RemindersWindow.AskColour`: by default
+  `ColourDialog.Ask`, a small window around Avalonia's `ColorView` (the
+  `Avalonia.Controls.ColorPicker` package; its look is added to the app's styles in
+  `App.cs`, without which the control draws nothing) with alpha switched off. The smoke
+  test puts its own answer in `AskColour`, and opens a `ColourDialog` to look at it. The
+  note's edge and the dots are in the colour as picked; words in it go through
+  `ReminderColours.TextHexOf`, which mixes a dark colour with white until its luma
+  (0.299 r + 0.587 g + 0.114 b) is 140. Buddy Studio Desktop uses the same rule and number.
 - The sounds (`src/DeskDancer/Sounds/`). The ones that come with the app are the `.wav`
   files of `sounds/`, built in as resources named `DeskDancer.Sounds.<id>.wav`
   (`sounds/README.md` says where they come from and how to add one). The user's own are the
-  `.wav` files of `<ConfigDir>/sounds`. `SoundLibrary.Resolve` turns a choice into a sound,
+  `.wav` files of `<ConfigDir>/sounds` (`SoundLibrary.UsualFolder`), or of a folder they
+  chose on the Sounds card (`Settings.SoundsFolder`, `SoundLibrary.Chosen`; `App.SetSoundsFolder`).
+  `SoundLibrary.Folder` is the one in use: the chosen folder while it exists, the usual one
+  otherwise (`ChosenGone`). In a chosen folder nothing is deleted (`Remove` refuses, and the
+  rows have no **Remove**) and nothing is written over (`Add` answers `"already_there"` for
+  a different file of the same name). Only the top level is listed, 50 files at most;
+  `Scan()` also says how many there are. `SoundLibrary.Resolve` turns a choice into a sound,
   falling back to the usual one (`Settings.ReminderSound`) and then to the chime when a file
   is gone. `App.PlaySound` reads its bytes, `WavSound` makes them quieter (the samples times
   the square of `SoundVolume / 100`) and cuts them at 30 s, and `SoundPlayer` writes the
@@ -420,7 +438,7 @@ How each was made is in `characters/<id>/_source/README.md`. Broadly:
 
 - .NET 10 SDK (CI uses `actions/setup-dotnet@v5` with `10.0.x`). There is no `global.json`.
 - Packages: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`,
-  `Avalonia.Fonts.Inter` 12.2.0, `Velopack` 1.2.161 (desktop); `Avalonia.Android` 12.2.0
+  `Avalonia.Fonts.Inter`, `Avalonia.Controls.ColorPicker` 12.2.0, `Velopack` 1.2.161 (desktop); `Avalonia.Android` 12.2.0
   (Android). SkiaSharp comes in through Avalonia.
 - Android: `dotnet workload install android`, JDK 17 (Temurin in CI), Android SDK.
 - Set `AVALONIA_TELEMETRY_OPTOUT=1` when building (the scripts and workflows do).
@@ -483,7 +501,13 @@ There are **no unit test projects** and no `dotnet test` step. Testing is end-to
 - `.github/android/smoke.sh` + `check.py`: on an Android 14 emulator, installs the APK,
   grants the overlay permission, shows Mochi, dances, drags, runs Domo's Fart and Apple Tree,
   picks a user folder through the system picker, opens it in Files, and unticks Backflip.
-  `check.py` (Pillow, numpy) judges the screenshots.
+  `check.py` (Pillow, numpy) judges the screenshots. Before the app starts it waits for the
+  phone's load to fall (`am wait-for-broadcast-idle`, then a one-minute load under 6, four
+  minutes at most). An app with an "Application Not Responding" window in
+  `dumpsys window windows` at that point (the launcher, when it happens) is force-stopped and
+  started again, and its main thread's stack is printed from `/data/anr`. After that,
+  `patience` taps **Wait** on such a window; the drag is repeated only when such a window
+  took the swipe.
 
 ### 4.4 CI workflows
 
