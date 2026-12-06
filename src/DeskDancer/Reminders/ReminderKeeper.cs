@@ -297,10 +297,11 @@ public sealed class ReminderKeeper
         Note = new ReminderNote(mate, Answer);
         Note.Fill(what, mate.Character.DisplayName, now, _due.Count - 1, Book.SnoozeMinutes);
         // The note belongs to the window of the mate that holds it, so the system keeps it in
-        // front of that window. The mate's window is far taller than the mate: its empty part
-        // reaches up past where the note floats, and while the mate hops or dances to catch
-        // the eye that part takes every click. Left to itself the note could end up behind
-        // it, with the mate drawn over the note and its buttons out of reach.
+        // front of that window. The mate's window is far taller than the mate: it reaches up
+        // past where the note floats, and while the mate hops or dances to catch the eye all
+        // of it takes clicks. Left to itself the note could end up behind it, with the mate
+        // drawn over the note and its buttons out of reach. (At rest the note is clear of the
+        // part that takes clicks in any case: see ReminderNote.Place.)
         if (mate.IsVisible) Note.Show(mate);
         else Note.Show();
         _nudgeAt = now + NudgeSeconds;

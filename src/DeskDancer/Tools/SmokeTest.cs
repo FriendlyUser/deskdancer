@@ -1079,6 +1079,10 @@ public static class SmokeTest
                 Note($"the note is at {note.Position}, {size.Width}x{size.Height}; the mate's body is {body}; the screen's work area is {screen}");
                 if (size.Width < 200 || size.Height < 60) RemindersFail("the note has not been laid out");
                 if (at.Intersects(body)) RemindersFail("the note covers the mate that holds it");
+                // Nor the part of the mate's window that takes clicks while it rests, which reaches above its head (further, the bigger the mate).
+                var solid = mate.SolidOnScreen;
+                if (!solid.Contains(body.TopLeft) || solid.Y >= body.Y) RemindersFail($"the part of a resting mate that takes clicks ({solid}) should hold its body ({body}) and reach above it");
+                if (at.Intersects(solid)) RemindersFail($"the note ({at}) lies over the part of the mate that takes clicks ({solid}): its buttons could not be clicked there");
                 if (at.X < screen.X - 2 || at.Y < screen.Y - 2 || at.Right > screen.Right + 2 || at.Bottom > screen.Bottom + 2) RemindersFail("the note is not whole on the screen");
                 note.Snapshot(Path.Combine(outDir, "4-reminder-note.png"));
                 // Every mate's menu starts with the same answers.

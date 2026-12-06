@@ -297,6 +297,28 @@ public sealed class MateWindow : Window
         }
     }
 
+    /// <summary>
+    /// The part of the stage that takes clicks while the mate rests (see
+    /// <see cref="UpdateClickThrough"/>), on the screen, in the same units: wider than the
+    /// mate's body and 0.22 of its height taller, so the bigger the mate, the further it
+    /// reaches above its head. A reminder's note is held up clear of all of it: a note placed
+    /// just above the body had its buttons, which are along its bottom, under this box
+    /// whenever the mate was big enough.
+    /// </summary>
+    public PixelRect SolidOnScreen
+    {
+        get
+        {
+            double h = Brain.H;
+            double halfW = (Math.Max(0.5 * _character.AspectRatio, 0.2 + 0.2 * _character.AspectRatio) + 0.16) * h;
+            // (One step of the grid the box is snapped to, each way.)
+            int grid = Math.Max(4, (int)(h * 0.06));
+            int left = (int)Math.Floor(Brain.FootX - halfW) - grid, right = (int)Math.Ceiling(Brain.FootX + halfW) + grid;
+            int top = (int)Math.Floor(Brain.FootY - 1.22 * h) - grid, bottom = (int)Math.Ceiling(Brain.FootY + 0.1 * h) + grid;
+            return new PixelRect(left, top, right - left, bottom - top);
+        }
+    }
+
     /// <summary>The work area of the screen the mate is on, in the same units.</summary>
     public PixelRect ScreenArea => WorkArea();
 
