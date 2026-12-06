@@ -1192,24 +1192,72 @@ public static class SmokeTest
                 if (keeper.Teller() != first || keeper.Holder != first || keeper.TellerChoices()[^1] != ("nobody-by-this-name", "nobody-by-this-name (not out just now)")
                     || keeper.TellerChoices().Count != ids.Count + 1 || book.Teller != "nobody-by-this-name")
                     RemindersFail("with the mate that was chosen not out, the first mate should hold the note");
-                // Left unanswered, the mate does it again every few minutes: a dance, once that is chosen.
-                book.SetOptions(teller: "", alert: ReminderBook.AlertDance);
+                // Left unanswered with a hop chosen, the mate hops again every few minutes, and not before.
+                book.SetOptions(teller: "");
                 book.Save();
+                keeper.Tick(at);
                 var held = keeper.Note;
+                // (The mate's own time stands still while this step runs: it is moved on by hand,
+                // with nothing it might start by itself meanwhile.)
+                bool actsByItself = app.Settings.AutoActions;
+                app.Settings.AutoActions = false;
+                void Later(double seconds)
+                {
+                    for (double left = seconds; left > 0; left -= 0.1) first.Brain.Update(0.1);
+                }
+                Later(2);
+                int asked = keeper.TimesAsked;
                 keeper.Tick(at + ReminderKeeper.NudgeSeconds - 1);
-                if (keeper.LastAlert != "hop" || keeper.Note != held) RemindersFail("the mate should leave it at that until the note has been up a while");
+                if (keeper.Repeats || keeper.TimesAsked != asked || keeper.LastAlert != "hop" || keeper.Note != held)
+                    RemindersFail("with a hop chosen, the mate should leave it at that until the note has been up a while");
                 keeper.Tick(at + ReminderKeeper.NudgeSeconds + 1);
-                if (keeper.LastAlert != "dance" || !first.Brain.IsDancing || keeper.Note != held || keeper.Holder != first)
-                    RemindersFail($"left unanswered, the mate did not dance to catch the eye ({keeper.LastAlert}, {first.Brain.State})");
-                // What it cannot do is a hop, and is still listed as what was chosen.
+                if (keeper.TimesAsked != asked + 1 || keeper.LastAlert != "hop" || !first.Brain.CatchingTheEye || keeper.Note != held)
+                    RemindersFail("left unanswered for a few minutes, the mate did not hop again");
+                // A dance is chosen: the mate dances once its hop is over, and again as soon as each
+                // dance is done, until the note is answered. It is not asked again while it dances.
+                at += ReminderKeeper.NudgeSeconds + 1;
+                book.SetOptions(alert: ReminderBook.AlertDance);
+                book.Save();
+                asked = keeper.TimesAsked;
+                keeper.Tick(at + 1);
+                if (!keeper.Repeats || keeper.TimesAsked != asked || first.Brain.IsDancing) RemindersFail("the mate should finish its hop before it starts the dance that was chosen");
+                Later(2);
+                keeper.Tick(at + 2);
+                if (keeper.TimesAsked != asked + 1 || keeper.LastAlert != "dance" || !first.Brain.IsDancing || keeper.Note != held || keeper.Holder != first)
+                    RemindersFail($"with a dance chosen, the mate did not dance to catch the eye ({keeper.LastAlert}, {first.Brain.State})");
+                keeper.Tick(at + 3);
+                keeper.Tick(at + 4);
+                if (keeper.TimesAsked != asked + 1 || !first.Brain.IsDancing) RemindersFail("the mate should not be asked again while it is still dancing");
+                for (int round = 2; round <= 4; round++)
+                {
+                    first.Brain.StopDance();        // (its dance is over)
+                    if (first.Brain.CatchingTheEye) RemindersFail("a mate whose dance is over should be free for the next");
+                    keeper.Tick(at + 3 + round);
+                    if (keeper.TimesAsked != asked + round || keeper.LastAlert != "dance" || !first.Brain.IsDancing || keeper.Note != held)
+                        RemindersFail($"the mate did not dance again when its dance was over, with the note still unanswered (round {round}: {keeper.LastAlert}, {first.Brain.State})");
+                }
+                // What it cannot do is a hop, and is still listed as what was chosen. It is then hopped
+                // every few minutes, like the hop that is chosen: not once a second.
+                first.Brain.StopDance();
                 book.SetOptions(alert: "nobody/dance_of_theirs");
                 if (keeper.ShowAlert() != "hop" || keeper.AlertChoices()[^1] != ("nobody/dance_of_theirs", "Another mate's own (a hop instead)")) RemindersFail("another mate's own dance should be a hop");
+                Later(2);
+                asked = keeper.TimesAsked;
+                keeper.Tick(at + 10);
+                if (keeper.TimesAsked != asked + 1 || keeper.LastAlert != "hop" || keeper.Repeats) RemindersFail("a mate that cannot do what was chosen should hop, and not be asked over and over");
+                Later(2);
+                keeper.Tick(at + 12);
+                keeper.Tick(at + 10 + ReminderKeeper.NudgeSeconds - 1);
+                if (keeper.TimesAsked != asked + 1) RemindersFail("a mate that can only hop should hop again every few minutes, and not before");
+                keeper.Tick(at + 10 + ReminderKeeper.NudgeSeconds + 1);
+                if (keeper.TimesAsked != asked + 2 || keeper.Note != held) RemindersFail("a mate that can only hop did not hop again after a few minutes");
+                app.Settings.AutoActions = actsByItself;
                 first.Brain.StopDance();
                 book.SetOptions(teller: "", alert: "");
                 book.Remove(timer);
                 keeper.Tick();
                 if (keeper.Showing != null || keeper.Note != null || book is not { Teller: "", Alert: ReminderBook.AlertHop }) RemindersFail("the note stayed up, or the choices did not go back");
-                Note($"the note is held by the mate that is chosen ({told}), and by the first mate while that one is not out; unanswered, the mate catches the eye again, with the dance that was chosen");
+                Note($"the note is held by the mate that is chosen ({told}), and by the first mate while that one is not out; unanswered, the mate dances the dance that was chosen again and again (4 times here), and with a hop chosen, or a dance it cannot do, hops every {ReminderKeeper.NudgeSeconds / 60} minutes");
             }, WaitingFor: () => app.Mates.Select(NotOnTheFloor).FirstOrDefault(where => where != null) is { } where ? "a mate is not on the floor: " + where : null),
             // The Reminders window, opened as the menu's "Reminders and calendar..." opens it.
             new(0.6584, "reminders window", () =>

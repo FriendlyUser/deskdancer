@@ -28,8 +28,10 @@ namespace DeskDancer.Reminders;
 /// Which mate, and what it does: the first mate out, with a hop, unless the user chose
 /// otherwise on the Reminders window (<see cref="ReminderBook.Teller"/> and
 /// <see cref="ReminderBook.Alert"/>; see <see cref="Teller"/>, <see cref="TellerChoices"/> and
-/// <see cref="AlertChoices"/>). The mate does it when the note opens, and again every
-/// <see cref="NudgeSeconds"/> while the note is left unanswered.
+/// <see cref="AlertChoices"/>). The mate does it when the note opens. A dance or an action
+/// that was chosen it then does again and again, starting afresh each time it is done, until
+/// the note is answered; the hop it does again every <see cref="NudgeSeconds"/>, as does a
+/// mate that cannot do what was chosen (it hops instead).
 /// </para>
 /// <para>
 /// Calendars from the web are fetched again every <see cref="RefreshSeconds"/>, and a
@@ -50,7 +52,10 @@ public sealed class ReminderKeeper
     public const long RefreshSeconds = 6 * 3600, RetrySeconds = 30 * 60;
     /// <summary>How often the computer's time zone is looked at again, in seconds.</summary>
     public const long ZoneSeconds = 300;
-    /// <summary>How often the mate catches the eye again while its note is left unanswered, in seconds.</summary>
+    /// <summary>
+    /// How often the mate hops again while its note is left unanswered, in seconds. (A dance
+    /// or an action that was chosen is not left that long: see <see cref="Repeats"/>.)
+    /// </summary>
     public const long NudgeSeconds = 180;
 
     readonly App _app;
@@ -63,6 +68,8 @@ public sealed class ReminderKeeper
     public MateWindow? Holder { get; private set; }
     /// <summary>What the mate holding the note last did to catch the eye: "hop", "dance" or "action"; "" before the first note.</summary>
     public string LastAlert { get; private set; } = "";
+    /// <summary>How many times the mate has been asked to catch the eye for the note that is open (see <see cref="Repeats"/>).</summary>
+    public int TimesAsked { get; private set; }
     /// <summary>For the checks: called instead of fetching from the web, with the address; answers with the problem ("" for none) and the text.</summary>
     public Func<string, Task<(string Problem, string Text)>>? Fetcher;
     /// <summary>For the checks: called with the link instead of opening it in the browser.</summary>
@@ -73,6 +80,9 @@ public sealed class ReminderKeeper
     string _holderIs = "";
     int _seenVersion = -1;
     long _lookAt, _nudgeAt;
+    /// <summary>What the holder was last asked to do for its note, and whether it turned out it cannot (it hopped, though it was on the floor).</summary>
+    string _asked = "";
+    bool _cannot;
     /// <summary>The book goes by the computer's own time zone (not one a test gave it), so a change to it is followed.</summary>
     readonly bool _followsZone;
     long _zoneLookAt;
@@ -206,12 +216,9 @@ public sealed class ReminderKeeper
             }
             else if (Holder != null && Holder == Teller() && Holder.Character.Id == _holderIs)
             {
-                if (now >= _nudgeAt)
-                {
-                    // Left unanswered (the user may have been away): the mate catches the eye again.
-                    _nudgeAt = now + NudgeSeconds;
-                    LastAlert = Holder.Brain.Alert(Book.Alert);
-                }
+                // Left unanswered: a dance or an action that was chosen is done again as soon as
+                // the mate is through with it; a hop every few minutes (the user may be away).
+                if (Repeats ? !Holder.Brain.CatchingTheEye && !Holder.Brain.InHandOrAir : now >= _nudgeAt) CatchTheEye(Holder, now);
                 return;
             }
             // The mate holding the note was removed or became another character, or another
@@ -286,6 +293,26 @@ public sealed class ReminderKeeper
     /// </summary>
     public string ShowAlert() => Teller() is { } mate ? LastAlert = mate.Brain.Alert(Book.Alert) : "";
 
+    /// <summary>
+    /// True while the mate holding the note does what was chosen over and over until the note
+    /// is answered: a dance or an action was chosen (at random, or one by name), and the mate
+    /// can do it. With a hop chosen, or a mate that can only hop, it is every
+    /// <see cref="NudgeSeconds"/> instead.
+    /// </summary>
+    public bool Repeats => Showing != null && Book.Alert is not ("" or ReminderBook.AlertHop) && !(_cannot && _asked == Book.Alert);
+
+    /// <summary>Has the mate holding the note do what was chosen, and notes whether it could.</summary>
+    void CatchTheEye(MateWindow mate, long now)
+    {
+        // (In the hand or in the air every mate hops: that says nothing of what it can do.)
+        bool couldTry = !mate.Brain.InHandOrAir;
+        _nudgeAt = now + NudgeSeconds;
+        _asked = Book.Alert;
+        TimesAsked++;
+        LastAlert = mate.Brain.Alert(Book.Alert);
+        _cannot = couldTry && LastAlert == ReminderBook.AlertHop;
+    }
+
     // ---- The note ----
 
     void OpenNote(Occurrence what, MateWindow mate, long now)
@@ -304,8 +331,8 @@ public sealed class ReminderKeeper
         // part that takes clicks in any case: see ReminderNote.Place.)
         if (mate.IsVisible) Note.Show(mate);
         else Note.Show();
-        _nudgeAt = now + NudgeSeconds;
-        LastAlert = mate.Brain.Alert(Book.Alert);
+        TimesAsked = 0;
+        CatchTheEye(mate, now);
         // (What it says is the user's own business: only the kind goes in the log.)
         Log.Info($"A reminder is showing ({what.Kind})");
         NoteChanged?.Invoke();
