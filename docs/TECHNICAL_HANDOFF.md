@@ -503,8 +503,10 @@ There are **no unit test projects** and no `dotnet test` step. Testing is end-to
   picks a user folder through the system picker, opens it in Files, and unticks Backflip.
   `check.py` (Pillow, numpy) judges the screenshots. Before the app starts it waits for the
   phone's load to fall (`am wait-for-broadcast-idle`, then a one-minute load under 6, four
-  minutes at most). `patience` looks for an "Application Not Responding" window in
-  `dumpsys window windows` and taps **Wait**; the drag is repeated only when such a window
+  minutes at most). An app with an "Application Not Responding" window in
+  `dumpsys window windows` at that point (the launcher, when it happens) is force-stopped and
+  started again, and its main thread's stack is printed from `/data/anr`. After that,
+  `patience` taps **Wait** on such a window; the drag is repeated only when such a window
   took the swipe.
 
 ### 4.4 CI workflows

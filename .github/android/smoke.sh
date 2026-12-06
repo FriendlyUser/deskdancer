@@ -13,7 +13,8 @@
 #
 # A newly started emulator is slow, and Android may put up a box saying that its own home
 # screen "isn't responding", which takes every touch. The test waits for the phone to calm
-# down before it starts, and answers such a box with "Wait" wherever one is up (see patience).
+# down before it starts, starts the home screen afresh if it is stuck by then, and answers
+# such a box with "Wait" wherever one is up later (see patience).
 set -uo pipefail
 
 apk=$1
@@ -83,6 +84,26 @@ box_up() {
   windows=$(adb shell dumpsys window windows 2> /dev/null)
   [[ $windows == *"Application Not Responding"* ]]
 }
+# Which app that is, from the name of the box's window.
+hung_app() {
+  adb shell dumpsys window windows 2> /dev/null | tr -d '\r' \
+    | sed -n 's/.*Application Not Responding: \([A-Za-z0-9._]*\).*/\1/p' | head -1
+}
+# What Android has to say about an app it found not responding: the reason in its log, and
+# from its newest trace file what the app's main thread was doing. $1 names the copy kept.
+hung_report() {
+  local newest
+  echo "-- what Android's log says about it"
+  adb logcat -d -b system -b main 2> /dev/null | grep -E "ANR in |ActivityManager: (Reason|Load): " \
+    | sed -E 's/^.*ActivityManager: //' | cut -c1-300 | tail -6
+  newest=$(adb shell su 0 ls -t /data/anr 2> /dev/null | tr -d '\r' | head -1)
+  if [ -n "$newest" ]; then
+    adb shell su 0 cat "/data/anr/$newest" > "$out/anr-$1.txt" 2> /dev/null
+    echo "-- its main thread, from $newest"
+    grep -m 3 -E "^(Subject|Cmd line):" "$out/anr-$1.txt" | cut -c1-300
+    awk '/^"main" /{on=1} on{print} on&&/^$/{exit}' "$out/anr-$1.txt" | cut -c1-200 | head -45
+  fi
+}
 # Answers such a box with "Wait", so that it is not in the way of the next touch. There can be
 # more than one, one behind the other, and one can take a moment to go, so this looks again
 # until none is left: four times at most. Says whether there was a box to answer. $1 names the
@@ -92,7 +113,7 @@ patience() {
   for round in 1 2 3 4; do
     box_up || break
     answered=0
-    echo "(Android says an app isn't responding: choosing Wait)"
+    echo "(Android says $(hung_app) isn't responding: choosing Wait)"
     tap_text "Wait" "wait-$1-$round" || true
     sleep 3
   done
@@ -115,21 +136,42 @@ adb shell wm density
 # itself, and that is when its home screen is slowest to answer and Android's "isn't
 # responding" boxes come thickest. Give it up to two minutes to get through what it has
 # queued, then wait until it has calmed down (the load of the last minute under $calm), four
-# minutes at most, and answer any box that is up before the app is started.
+# minutes at most.
+calm=6
+wait_for_calm() {
+  local load
+  for _ in $(seq 1 "$1"); do
+    load=$(adb shell cat /proc/loadavg 2> /dev/null | tr -d '\r' | cut -d' ' -f1 | cut -d. -f1)
+    if [ -n "$load" ] && [ "$load" -lt "$calm" ]; then
+      return 0
+    fi
+    sleep 10
+  done
+  return 1
+}
 log "letting the phone settle"
 phone_state
 timeout 120 adb shell am wait-for-broadcast-idle 2> /dev/null | tail -1
 phone_state
-calm=6
-for _ in $(seq 1 24); do
-  load=$(adb shell cat /proc/loadavg 2> /dev/null | tr -d '\r' | cut -d' ' -f1 | cut -d. -f1)
-  if [ -n "$load" ] && [ "$load" -lt "$calm" ]; then
-    break
-  fi
-  sleep 10
+wait_for_calm 24
+phone_state
+# On some runs the phone's home screen comes out of that first rush stuck for good: the box
+# comes back after every "Wait", for as long as the test runs, and is in every picture. A
+# person would close the home screen and let Android start it again, so that is done here,
+# before the test has started: three times at most. (After this, a box is answered with
+# "Wait", so that nothing behind the mate changes while it is being looked at.)
+for round in 1 2 3; do
+  stuck=$(hung_app)
+  [ -n "$stuck" ] || break
+  echo "(Android says $stuck isn't responding before the test has started: starting it afresh)"
+  hung_report "settle-$round"
+  adb shell am force-stop "$stuck"
+  adb shell input keyevent KEYCODE_HOME
+  sleep 20
+  wait_for_calm 12
+  phone_state
 done
 patience settle
-phone_state
 adb logcat -c
 
 log "home screen, before"
@@ -324,6 +366,10 @@ adb shell input keyevent KEYCODE_HOME
 sleep 2
 
 adb logcat -d > "$out/logcat.txt"
+if grep -q -F "ANR in " "$out/logcat.txt"; then
+  log "what Android found not responding during the test"
+  grep -E "ANR in |ActivityManager: Reason: " "$out/logcat.txt" | sed -E 's/^.*ActivityManager: //' | cut -c1-300 | tail -12
+fi
 log "app log"
 grep -E " DeskDancer| DOTNET|AndroidRuntime|FATAL|monodroid" "$out/logcat.txt" | tail -60
 

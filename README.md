@@ -870,9 +870,10 @@ appeared on the screen is printed in the job's log.
 
 A newly started emulator is busy with itself, and Android may then say that its own home
 screen "isn't responding". That box takes every touch on the screen. So the test first waits
-for the phone to calm down, and answers such a box with **Wait** whenever one is up. If the
-box took the swipe meant for the mate, the swipe is made again. A touch that is lost with no
-such box in the way still fails the test.
+for the phone to calm down. If the home screen is stuck by then, the test starts it afresh,
+and prints what Android says it was stuck on. Later on it answers such a box with **Wait**.
+If the box took the swipe meant for the mate, the swipe is made again. A touch that is lost
+with no such box in the way still fails the test.
 
 ### Making a release
 
