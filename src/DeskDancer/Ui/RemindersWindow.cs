@@ -60,6 +60,8 @@ public sealed class RemindersWindow : Window
     readonly DockPanel _minutesRow, _dayRow, _timeRow, _repeatRow;
     readonly UniformGrid _dayNames = new() { Columns = 7 };
     bool _loading, _refreshWaiting, _closed;
+    readonly ScrollViewer _scroller;
+    readonly TextBlock _soundsHeading;
     long? _formDay;
     /// <summary>The sound and the colour the form gives a new reminder (as they are kept: "" is the usual sound, and gold).</summary>
     string _formSound = "", _formColour = "";
@@ -326,7 +328,7 @@ public sealed class RemindersWindow : Window
         };
 
         // Sounds: whether a reminder is heard, how loud, what it plays, and the user's own sounds.
-        var sounds = Card(right, "Sounds");
+        var sounds = Card(right, "Sounds", out _soundsHeading);
         sounds.Children.Add(Row("Reminder sounds", SoundSwitch));
         foreach (int volume in Volumes) VolumeBox.Items.Add(volume == 0 ? "Off" : $"{volume}%");
         sounds.Children.Add(Row("Volume", VolumeBox));
@@ -381,7 +383,8 @@ public sealed class RemindersWindow : Window
         var page = new DockPanel { Margin = new Thickness(14, 10, 0, 14) };
         DockPanel.SetDock(title, Dock.Top);
         page.Children.Add(title);
-        page.Children.Add(new ScrollViewer { Content = columns, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        _scroller = new ScrollViewer { Content = columns, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        page.Children.Add(_scroller);
         Content = new Border { Background = Page, Child = page };
 
         Refresh();
@@ -761,6 +764,35 @@ public sealed class RemindersWindow : Window
         }
         Say(_soundStatus, problem ?? "", problem != null);
     }
+
+    /// <summary>
+    /// Brings the Sounds card to the top of what is showing, as "Choose the sounds..." on the
+    /// Settings window does: it is at the foot of a long page. Returns false while the window
+    /// has not laid itself out yet (it is then done as soon as it has).
+    /// </summary>
+    public bool ShowSounds()
+    {
+        if (_closed) return false;
+        if (Bounds.Width < 1 || _scroller.Content is not Control cards || cards.Bounds.Height < 1)
+        {
+            if (!_soundsWanted)
+            {
+                _soundsWanted = true;
+                Opened += (_, _) => Dispatcher.UIThread.Post(() => ShowSounds(), DispatcherPriority.Loaded);
+            }
+            return false;
+        }
+        UpdateLayout();
+        if (_soundsHeading.TranslatePoint(default, cards) is not { } at) return false;
+        _scroller.Offset = new Vector(0, Math.Max(0, at.Y - 24));
+        return true;
+    }
+
+    bool _soundsWanted;
+
+    /// <summary>How far down its page the window is showing, and where on that page the Sounds card starts.</summary>
+    public double PageOffset => _scroller.Offset.Y;
+    public double SoundsCardAt => _scroller.Content is Control cards && _soundsHeading.TranslatePoint(default, cards) is { } at ? at.Y : -1;
 
     /// <summary>What the Sounds card last said.</summary>
     public string SoundStatus => _soundStatus.Text ?? "";

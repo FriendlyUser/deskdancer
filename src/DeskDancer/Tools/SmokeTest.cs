@@ -1942,6 +1942,16 @@ public static class SmokeTest
                 window.Refresh();
                 if (app.Settings is not { Sounds: true, SoundVolume: 70, ReminderSound: "chime", SoundsFolder: null } || !window.UsualKeys.SequenceEqual(["none", "chime", "alarm", "eating", "sleeping"]))
                     RemindersFail("the Sounds card did not go back to how it was after another folder was tried");
+
+                // "Choose the sounds..." on the Settings window opens this window at its Sounds card, which is at the foot of a long page.
+                var wholePage = window.GetLogicalDescendants().OfType<ScrollViewer>().First();
+                wholePage.Offset = default;
+                window.UpdateLayout();
+                bool sameWindow = window.PageOffset == 0 && app.OpenReminderSounds() == window;
+                window.UpdateLayout();
+                double switchAt = window.SoundSwitch.TranslatePoint(default, wholePage)?.Y ?? -1;
+                if (!sameWindow || window.PageOffset <= 0 || window.SoundsCardAt < window.PageOffset || switchAt < 0 || switchAt > wholePage.Bounds.Height - 30)
+                    RemindersFail($"opening the window at its Sounds card should bring that card into view (the page is at {window.PageOffset:0}, the card at {window.SoundsCardAt:0}, its switch {switchAt:0} down the window)");
                 player.Stop();
                 Note("the Reminders window gives each reminder and calendar a colour (one of eight, or any colour from the colour picker) and a sound (in the form, and from the round button on its row), and its Sounds card switches sounds off, sets how loud, chooses the usual sound, takes the user's own .wav files, and can use a folder of sounds the user already has and look in it again");
                 window.Close();

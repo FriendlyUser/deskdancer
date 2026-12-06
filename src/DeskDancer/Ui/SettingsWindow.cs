@@ -19,8 +19,9 @@ namespace DeskDancer.Ui;
 /// <item>This mate: which character it is and how big.</item>
 /// <item>What the mates do: wandering, dancing and acting on their own, gravity, sparkles, the tempo.</item>
 /// <item>On the desktop: always on top, click-through.</item>
-/// <item>Reminders and calendar: the switch for every reminder at once, and a button that
-/// opens the Reminders window (see <see cref="RemindersWindow"/>).</item>
+/// <item>Reminders and calendar: the switch for every reminder at once, the one for their
+/// sounds, a button that opens the Reminders window (see <see cref="RemindersWindow"/>) and
+/// one that opens it at its Sounds card.</item>
 /// <item>Your characters: where they are kept, with buttons to open that folder, copy its
 /// path, choose another one and look for characters again.</item>
 /// <item>Saving: whether changes are saved as they are made, Save now, Reset to defaults,
@@ -125,8 +126,9 @@ public sealed class SettingsWindow : Window
         reminders.Children.Add(Switch("Reminder sounds", nameof(Settings.Sounds), () => settings.Sounds, _app.SetSounds));
         reminders.Children.Add(Note("A mate hops and holds up a note when one of your timers or dates is due, or an event of a calendar you added. " +
                                     "Switched off, nothing is said until you switch it on again. " +
-                                    "With reminder sounds on, a sound plays with the note: which one, and how loud, is on the Reminders window."));
-        reminders.Children.Add(Buttons(Press("Reminders and calendar...", () => _app.OpenReminders())));
+                                    "With reminder sounds on, a sound plays with the note. \"Choose the sounds...\" opens the Reminders window where they are: " +
+                                    "which sound, how loud, and your own sound files and their folder."));
+        reminders.Children.Add(Buttons(Press("Reminders and calendar...", () => _app.OpenReminders()), Press("Choose the sounds...", () => _app.OpenReminderSounds())));
 
         // Your characters.
         var characters = Card(right, "Your characters", out _);

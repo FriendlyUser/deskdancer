@@ -328,6 +328,18 @@ public sealed class App : Application
     }
 
     /// <summary>
+    /// Opens the Reminders window (or brings it to the front) at its Sounds card: the switch,
+    /// the volume, the usual sound, and the user's own sounds and their folder. Null where
+    /// there are no reminders.
+    /// </summary>
+    public RemindersWindow? OpenReminderSounds()
+    {
+        var window = OpenReminders();
+        window?.ShowSounds();
+        return window;
+    }
+
+    /// <summary>
     /// Opens the Settings window, or brings it to the front. <paramref name="mate"/> is the
     /// mate whose menu asked for it: the window can change that mate's character and size.
     /// </summary>
