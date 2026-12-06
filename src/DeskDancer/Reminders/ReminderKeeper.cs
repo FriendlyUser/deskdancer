@@ -12,7 +12,7 @@ namespace DeskDancer.Reminders;
 /// (<see cref="Book"/>): the user's own timers and dates, and the events of the calendars
 /// (.ics files) they added. The keeper looks at it once a second (<see cref="Tick"/>) and
 /// shows what is due, one thing at a time, in a <see cref="ReminderNote"/> above a mate. The
-/// note stays until it is answered (<see cref="Answer"/>): done, again in a few minutes, open
+/// note stays until it is answered (<see cref="Answer(string)"/>): done, again in a few minutes, open
 /// the link, or switch reminders off.
 /// </para>
 /// <para>
@@ -326,10 +326,11 @@ public sealed class ReminderKeeper
     /// <summary>
     /// The user's answer to the note that is open: "done", "snooze", "open" (opens the link,
     /// and is done) or "off" (switches every reminder off; this one comes back when they are
-    /// on again). <paramref name="atTime"/> is now, when left out.
+    /// on again).
     /// </summary>
     public void Answer(string what) => Answer(what, -1);
 
+    /// <summary>The same, at <paramref name="atTime"/> (now, when below zero): the checks give the time.</summary>
     public void Answer(string what, long atTime)
     {
         if (Showing is not { } about) return;
