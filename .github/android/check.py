@@ -17,7 +17,11 @@ Checks, in order:
   * a character put in a folder on the phone, once that folder is chosen in the folder
     picker, is copied in, can be put on the screen and is visible there;
   * the folder opens in the Files app;
-  * a move unticked in the settings is switched off.
+  * a move unticked in the settings is switched off;
+  * a reminder that comes up while the mate is out has the mate catch the eye and hold up a
+    note, in a window of its own above it that can be seen, and puts up a notification on the
+    reminder's own channel (its sound); the note's Done answers it, and takes both away;
+  * another reminder is answered with the Done button of its notification.
 Where the two windows were comes from Android itself (dumpsys window), taken right after
 the screenshot. The bare home screen is the one taken after the mate was put away, when
 the launcher has long settled. Outlines of what changed are printed as text, so the result
@@ -250,6 +254,52 @@ if not any("documentsui" in l for l in resumed):
     failures.append("the folder did not open in the Files app")
 if "move 'backflip' switched off" not in log:
     failures.append("unticking Backflip in the settings did not switch it off")
+
+# ---- Reminders ----
+print("\nreminders:")
+for line in log.splitlines():
+    if re.search(r"DeskDancer: (reminder|catching the eye)", line):
+        print("  " + line.split("DeskDancer: ", 1)[1][:160])
+if "reminder note held up (date)" not in log:
+    failures.append("the mate did not hold up a note when the reminder came up")
+if "catching the eye: " not in log:
+    failures.append("the mate did not catch the eye for the reminder")
+notes = re.findall(r"reminder note at \((-?\d+),(-?\d+) (\d+)x(\d+)\)", log)
+shot = load("5-reminder-note")
+if notes and shot is not None and home is not None:
+    x, y, w, h = map(int, notes[0])
+    diff = difference(home, shot)
+    on_note = box(diff.shape, (x, y, w, h), int(home.shape[0] * 0.06))
+    share = (diff > 40)[on_note].mean() if on_note.any() else 0
+    print(f"the note ({w}x{h} at {x},{y}): {share:.0%} of it differs from the home screen")
+    if share < 0.3:
+        failures.append(f"the reminder note cannot be seen ({share:.0%} of it differs from the home screen)")
+    windows = overlay_windows(read("5-reminder-windows.txt"))
+    print("overlay windows with the note up (x, y, w, h):", windows)
+    if len(windows) < 3:
+        failures.append("the reminder note has no window of its own")
+elif not notes:
+    failures.append("the reminder note never said where it was")
+
+
+def reminders_up(dump):
+    """The notifications on a reminder channel that are up. (dumpsys also lists some that were
+    taken down, as an archive, but those are not NotificationRecords.)"""
+    return [l for l in dump.splitlines() if "NotificationRecord(" in l and "channel=reminder-" in l]
+
+
+mine = reminders_up(read("5-notifications.txt"))
+print("reminder notifications up:", len(mine))
+if not any("channel=reminder-alarm" in l for l in mine):
+    failures.append("no notification on the alarm sound's channel was put up for the reminder")
+if "reminder answered from the note: done" not in log:
+    failures.append("the note's Done did not answer the reminder")
+if "reminder note put away" not in log:
+    failures.append("the note was not put away once the reminder was answered")
+if any("channel=reminder-alarm" in l for l in reminders_up(read("5-notifications-after.txt"))):
+    failures.append("the reminder's notification stayed up after it was answered on the note")
+if "reminder answered from the notification: done" not in log:
+    failures.append("the notification's Done did not answer the reminder")
 
 if failures:
     print("\nFAILED:")

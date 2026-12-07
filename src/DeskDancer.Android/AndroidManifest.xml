@@ -6,5 +6,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Reminders: an alarm wakes the app when one is due (exact, once the user allows it on the
+       Reminders screen), and is set again when the phone starts. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <application android:label="DeskDancer" android:allowBackup="false" android:supportsRtl="true" />
 </manifest>

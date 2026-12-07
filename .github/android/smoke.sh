@@ -8,8 +8,10 @@
 # actions, Fart and Apple Tree (which takes him across the screen), taking screenshots
 # along the way. Then it puts a character in a folder on the phone, chooses that folder in the
 # phone's folder picker by tapping through it, shows the character, opens the folder in the
-# Files app and switches a move off in the settings. check.py then looks at the screenshots
-# and the log and decides whether it passed.
+# Files app and switches a move off in the settings. Before the mate is put away it has a
+# reminder come up twice: the mate holds up a note, answered with its Done button, and then
+# one is answered with the Done button of its notification. check.py then looks at the
+# screenshots and the log and decides whether it passed.
 #
 # A newly started emulator is slow, and Android may put up a box saying that its own home
 # screen "isn't responding", which takes every touch. The test waits for the phone to calm
@@ -293,6 +295,66 @@ shot 4-tree
 # Then he runs off one way and back the other, faints and gets up, for twenty-three
 # seconds in all, and stands about.
 wait_until_done action_apple_tree 120
+
+# ---- Reminders: the mate holds up a note, and the notification can answer it too ----
+
+# Waits up to $2 seconds for the app's log to have $1 in it at least $3 times (once when left out).
+wait_for_log() {
+  local want=$1 limit=$2 times=${3:-1} waited=0
+  while [ "$waited" -lt "$limit" ]; do
+    if [ "$(adb logcat -d -s DeskDancer:I | grep -c -F "$want")" -ge "$times" ]; then
+      echo "the app said '$want' after about ${waited}s"
+      return 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  echo "the app did not say '$want' within ${limit}s"
+  return 1
+}
+
+log "a reminder: the mate holds up a note"
+patience reminder
+# One that happens once, in blue and with the alarm sound, in eight seconds.
+adb shell am start -W -n $pkg/.MainActivity --es command remind --es title "Drink some water" \
+  --ei seconds 8 --es colour blue --es sound alarm
+if wait_for_log "reminder note at (" 60; then
+  sleep 2
+  shot 5-reminder-note
+  adb shell dumpsys window windows > "$out/5-reminder-windows.txt"
+  adb shell dumpsys notification --noredact > "$out/5-notifications.txt"
+  grep -E "pkg=$pkg|channel=reminder-" "$out/5-notifications.txt" | cut -c1-200 | head -6 || true
+  note=$(adb logcat -d -s DeskDancer:I | grep -o 'reminder note at ([0-9-]*,[0-9-]* [0-9]*x[0-9]*) done=([0-9-]*,[0-9-]*)' | tail -1)
+  echo "$note"
+  if [[ $note =~ done=\(([0-9]+),([0-9]+)\) ]]; then
+    for try in 1 2 3; do
+      echo "tapping the note's Done at (${BASH_REMATCH[1]},${BASH_REMATCH[2]})"
+      adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+      wait_for_log "reminder answered from the note: done" 8 && break
+      patience "note-$try" || break
+    done
+  fi
+  sleep 2
+  shot 5-reminder-answered
+  adb shell dumpsys notification --noredact > "$out/5-notifications-after.txt"
+fi
+
+log "a reminder answered from its notification"
+patience notification
+adb shell am start -W -n $pkg/.MainActivity --es command remind --es title "Stretch" --ei seconds 5
+if wait_for_log "notification put up" 60 2; then
+  sleep 2
+  adb shell cmd statusbar expand-notifications
+  sleep 3
+  shot 5-shade
+  for try in 1 2 3; do
+    tap_text "Done" "shade-done-$try" && wait_for_log "reminder answered from the notification: done" 8 && break
+    patience "shade-$try"
+    sleep 2
+  done
+  adb shell cmd statusbar collapse
+  sleep 2
+fi
 
 log "still running?"
 adb shell pidof $pkg && echo "running" || echo "NOT RUNNING"

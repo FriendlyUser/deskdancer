@@ -6,14 +6,16 @@ using Android.OS;
 using Android.Views;
 using Android.Widget;
 using DeskDancer.Engine;
+using DeskDancer.Reminders;
 using AUri = Android.Net.Uri;
 
 namespace DeskDancer.Droid;
 
 /// <summary>
-/// The settings screen: permission, character, the folder of the user's own characters, the
-/// moves to use, and buttons to put the mate on the screen, make it dance, have it do one of
-/// its character's actions and put it away. Long-pressing the mate brings this back.
+/// The settings screen: permission, character, reminders (on a screen of their own,
+/// <see cref="RemindersActivity"/>), the folder of the user's own characters, the moves to use,
+/// and buttons to put the mate on the screen, make it dance, have it do one of its character's
+/// actions and put it away. Long-pressing the mate brings this back.
 ///
 /// Scripts can drive it too, which is how the CI test does:
 /// <c>adb shell am start -n io.github.friendlyuser.deskdancer/.MainActivity --es command start|dance|rest|stop [--es character mochi]</c>
@@ -26,6 +28,9 @@ namespace DeskDancer.Droid;
 /// up: <c>choose-folder [--es folder Documents/DeskDancer]</c> opens the folder picker there,
 /// <c>open-folder</c> opens the chosen folder in the Files app, and
 /// <c>show-moves [--es move backflip]</c> opens the list of moves and scrolls to one.
+/// <c>--es command remind --es title "Drink some water" [--ei seconds 20] [--es colour blue]
+/// [--es sound alarm]</c> adds a reminder that happens once, so many seconds from now (20 when
+/// left out), and gets out of the way; <c>reminders</c> opens the Reminders screen.
 /// </summary>
 [Activity(Name = "io.github.friendlyuser.deskdancer.MainActivity", Label = "DeskDancer",
           MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask)]
@@ -38,7 +43,7 @@ public sealed class MainActivity : Activity
     Button _allow = null!;
     RadioGroup _characters = null!;
     readonly Dictionary<int, string> _characterIds = [];
-    TextView _folderStatus = null!;
+    TextView _folderStatus = null!, _remindersStatus = null!;
     Button _chooseFolder = null!, _openFolder = null!, _reloadFolder = null!, _forgetFolder = null!;
     Button _movesHeader = null!;
     LinearLayout _movesList = null!;
@@ -117,6 +122,10 @@ public sealed class MainActivity : Activity
         column.AddView(_characters);
         FillCharacters();
 
+        Text("Reminders", 20);
+        _remindersStatus = Text("", 14);
+        Action("Reminders", () => StartActivity(new Intent(this, typeof(RemindersActivity))));
+
         Text("Your own characters", 20);
         Text("Keep characters of your own in a folder on the phone, one folder for each, laid out " +
              "as on a computer. DeskDancer copies them in from there, and again whenever you come " +
@@ -178,6 +187,25 @@ public sealed class MainActivity : Activity
         _status.Text = !allowed
             ? "First, let DeskDancer display over other apps. Android asks you to switch this on yourself."
             : MateService.Running ? "Your mate is on the screen." : "Ready. Put the mate on the screen below.";
+        PhoneReminders.Check(this);
+        var book = PhoneReminders.Book;
+        long now = PhoneReminders.Now();
+        var next = book.Upcoming(now, 30, 1).FirstOrDefault();
+        _remindersStatus.Text = !Stage.Settings.Reminders ? "Reminders are off."
+            : PhoneReminders.Due.Count > 0 ? $"Due now: {ReminderWords.Title(PhoneReminders.Due[0])}" + (PhoneReminders.Due.Count > 1 ? $", and {PhoneReminders.Due.Count - 1} more." : ".")
+            : book.Reminders.Count == 0 ? "Timers and dates: your mate holds up a note when one comes up."
+            : next == null ? $"Reminders: {book.Reminders.Count}." : $"Next: {ReminderWords.Title(next)}, {ReminderWords.When(next, now)}.";
+    }
+
+    /// <summary>Adds a reminder that happens once, <paramref name="seconds"/> from now: the emulator test's way in.</summary>
+    void Remind(string title, int seconds, string colour, string sound)
+    {
+        var book = PhoneReminders.Book;
+        long now = PhoneReminders.Now();
+        var (problem, _) = book.AddDate(title, now + Math.Max(1, seconds), "none", now, sound: sound, colour: colour);
+        Android.Util.Log.Info(MateOverlay.Tag, problem == "" ? $"reminder added (date), due in {Math.Max(1, seconds)} s" : $"reminder not added: {problem}");
+        PhoneReminders.Check(this);
+        Refresh();
     }
 
     // ---- Characters ----
@@ -500,6 +528,11 @@ public sealed class MainActivity : Activity
             case "act": Send(MateService.ActionAct, action: intent.GetStringExtra("action")); break;
             case "stop": Stop(); break;
             case "reload": SyncFolder(announce: true); break;
+            case "remind":
+                Remind(intent.GetStringExtra("title") ?? "Reminder", intent.GetIntExtra("seconds", 20),
+                    intent.GetStringExtra("colour") ?? "", intent.GetStringExtra("sound") ?? "");
+                break;
+            case "reminders": StartActivity(new Intent(this, typeof(RemindersActivity))); return;
             // These need the screen, or open something over it, so it stays.
             case "choose-folder":
                 PickFolder(intent.GetStringExtra("folder") is { } path ? CharacterFolder.OnPhone(path) : null);

@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Graphics.Drawables;
 using Android.OS;
+using DeskDancer.Reminders;
 
 namespace DeskDancer.Droid;
 
@@ -10,6 +11,11 @@ namespace DeskDancer.Droid;
 /// Keeps the mate on the screen while other apps are in front. Android only lets that go on
 /// for a service that shows a notification, which doubles as its remote: tap it for the
 /// settings, or use its Dance and Put away buttons.
+/// <para>
+/// While it runs it also looks at the reminders (<see cref="PhoneReminders.Check"/>) every
+/// half minute, and at the moment the next one is due, so the mate holds up its note on time
+/// whatever Android does with the alarm.
+/// </para>
 /// </summary>
 [Service(Name = "io.github.friendlyuser.deskdancer.MateService", Exported = false,
          ForegroundServiceType = ForegroundService.TypeSpecialUse)]
@@ -29,9 +35,16 @@ public sealed class MateService : Service
     const int NotificationId = 1;
     const string ChannelId = "mate";
 
+    /// <summary>How often, at the most, the reminders are looked at while the mate is out, in seconds.</summary>
+    const long LookSeconds = 30;
+
     MateOverlay? _overlay;
+    readonly Handler _handler = new(Looper.MainLooper!);
+    Action? _look;
 
     public static bool Running { get; private set; }
+    /// <summary>The service while it runs: the reminders hand the mate its note through it.</summary>
+    public static MateService? Current { get; private set; }
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -48,6 +61,7 @@ public sealed class MateService : Service
         // Started with startForegroundService, this has to happen within a few seconds.
         GoForeground();
         Running = true;
+        Current = this;
         try
         {
             Stage.EnsureReady(this);
@@ -63,6 +77,7 @@ public sealed class MateService : Service
             if (action == ActionDance) _overlay.ToggleDance();
             else if (action == ActionRest) _overlay.Rest();
             else if (action == ActionAct && intent?.GetStringExtra(ExtraAction) is { } id) _overlay.DoAction(id);
+            LookSoon();
         }
         catch (Exception ex)
         {
@@ -76,10 +91,59 @@ public sealed class MateService : Service
 
     public override void OnDestroy()
     {
+        if (_look != null) _handler.RemoveCallbacks(_look);
         _overlay?.Close();
         _overlay = null;
         Running = false;
+        if (Current == this) Current = null;
         base.OnDestroy();
+    }
+
+    /// <summary>Has the mate hold up a note for what is due, or put its note away (null).</summary>
+    public void ShowReminder(Occurrence? what, int more) => _overlay?.ShowNote(what, more);
+
+    /// <summary>Looks at the reminders now, and from then on as often as <see cref="Look"/> says.</summary>
+    void LookSoon()
+    {
+        _look ??= Look;
+        _handler.RemoveCallbacks(_look);
+        _handler.Post(_look);
+    }
+
+    void Look()
+    {
+        try
+        {
+            PhoneReminders.Check(this);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not look at the reminders", ex);
+            Android.Util.Log.Error(MateOverlay.Tag, ex.ToString());
+        }
+        LookAgainSoon();
+    }
+
+    /// <summary>
+    /// Works out again when to look at the reminders next: when the next one is due, or in
+    /// <see cref="LookSeconds"/> at the most. (The book has changed: one was added, say.)
+    /// </summary>
+    public void LookAgainSoon()
+    {
+        if (_look == null || !Running) return;
+        long wait = LookSeconds;
+        try
+        {
+            long now = PhoneReminders.Now();
+            long next = PhoneReminders.Book.NextDue(now, LookSeconds);
+            if (next > now) wait = Math.Clamp(next - now, 1, LookSeconds);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not work out when the next reminder is due", ex);
+        }
+        _handler.RemoveCallbacks(_look);
+        _handler.PostDelayed(_look, wait * 1000);
     }
 
     void GoForeground()

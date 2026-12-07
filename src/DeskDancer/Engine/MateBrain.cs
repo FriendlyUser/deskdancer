@@ -396,7 +396,7 @@ public sealed class MateBrain
     /// is switched on or not. A mate that is asleep or sitting gets up for any of them. A mate
     /// that cannot do what was chosen (its character has no such dance or action, or it is in
     /// the hand or in the air) hops instead. Returns what it did: "hop", "dance" or "action".
-    /// (The reminders are the desktop's alone, and this knows nothing of them.)
+    /// (The reminders call it, on the desktop and on the phone; this knows nothing of them.)
     /// </summary>
     public string Alert(string how)
     {

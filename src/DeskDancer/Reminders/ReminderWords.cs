@@ -64,6 +64,17 @@ public static class ReminderWords
             : $"{Day(start, now)} {Clock(start)} - {Day(end, now)} {Clock(end)}";
     }
 
+    /// <summary>
+    /// What a note (or a phone's notification) says under the name of what is due: "Your timer
+    /// is up", or when it is and how soon ("Today 14:30 (in 10 min)").
+    /// </summary>
+    public static string NoteLine(Occurrence what, long now)
+    {
+        if (what.Kind == "timer") return "Your timer is up";
+        string soon = HowSoon(what.Start, now), when = When(what, now);
+        return what.AllDay || soon == "" ? when : $"{when} ({soon})";
+    }
+
     /// <summary>A length of time in minutes: "45 min", "2 h", "2 h 5 min".</summary>
     public static string Length(long minutes) =>
         minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
