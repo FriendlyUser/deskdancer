@@ -171,6 +171,9 @@ public sealed class MateService : Service
             .SetContentText("Your mate is on the screen. Tap for settings.")
             .SetContentIntent(openSettings)
             .SetOngoing(true)
+            // A group of its own, as the reminders have: otherwise Android bundles it with a
+            // reminder's notification under a heading of its own making, which stays behind.
+            .SetGroup("mate")
             .AddAction(new Notification.Action.Builder(icon, "Dance", dance).Build())
             .AddAction(new Notification.Action.Builder(icon, "Put away", stop).Build())
             .Build();

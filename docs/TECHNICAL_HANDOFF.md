@@ -260,7 +260,10 @@ render scaling; macOS works in points.
   their reminder is answered, switched off or removed. `Answer(context, key, how, from)` is
   the one way a reminder is answered, from the note, a notification or the screen. There
   is one notification channel per sound (`reminder-<sound>`), since on Android 8+ the
-  channel, not the notification, owns the sound. Keys already notified are kept in the
+  channel, not the notification, owns the sound. The reminders and the mate's own
+  notification each have a group (`reminders`, `mate`), so Android does not bundle them
+  under a summary of its own (`ranker_group`), which it left up, on the reminder's channel,
+  after the reminder was answered. Keys already notified are kept in the
   `reminders-shown` preferences, so a restart does not ring again.
 - `ReminderReceivers.cs`: `ReminderAlarmReceiver` (not exported) takes the alarm and the
   notification buttons; `ReminderStartReceiver` sets the alarm again after a restart, an

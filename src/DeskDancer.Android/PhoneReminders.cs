@@ -285,6 +285,9 @@ public static class PhoneReminders
             .SetContentText(ReminderWords.NoteLine(what, now))
             .SetColor(ColourOf(Book.ColourOf(what)))
             .SetCategory(Notification.CategoryReminder)
+            // Not bundled by Android with the mate's notification (see MateService): a group with
+            // no summary is shown one by one.
+            .SetGroup(ChannelGroup)
             .SetContentIntent(open)
             .SetOnlyAlertOnce(true)
             .AddAction(new Notification.Action.Builder(icon, "Done", Answering(app, ActionDone, what.Key)).Build())

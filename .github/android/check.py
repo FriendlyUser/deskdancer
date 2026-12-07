@@ -316,15 +316,26 @@ def reminders_up(dump):
     return [l for l in dump.splitlines() if "NotificationRecord(" in l and "channel=reminder-" in l]
 
 
+def show(records):
+    """id, tag and channel of each, for the log."""
+    for record in records:
+        found = re.search(r" id=(-?\d+) tag=(\S+) .*?channel=(\S+)", record)
+        print("  ", " ".join(found.groups()) if found else record.strip()[:160])
+
+
 mine = reminders_up(read("5-notifications.txt"))
-print("reminder notifications up:", len(mine))
+print("reminder notifications up (id, tag, channel):", len(mine))
+show(mine)
+left = reminders_up(read("5-notifications-after.txt"))
+print("and once the note's Done was tapped:", len(left))
+show(left)
 if not any("channel=reminder-alarm" in l for l in mine):
     failures.append("no notification on the alarm sound's channel was put up for the reminder")
 if "reminder answered from the note: done" not in log:
     failures.append("the note's Done did not answer the reminder")
 if "reminder note put away" not in log:
     failures.append("the note was not put away once the reminder was answered")
-if any("channel=reminder-alarm" in l for l in reminders_up(read("5-notifications-after.txt"))):
+if any("channel=reminder-alarm" in l for l in left):
     failures.append("the reminder's notification stayed up after it was answered on the note")
 if "reminder answered from the notification: done" not in log:
     failures.append("the notification's Done did not answer the reminder")
