@@ -315,8 +315,9 @@ wait_for_log() {
 
 log "a reminder: the mate holds up a note"
 patience reminder
-# One that happens once, in blue and with the alarm sound, in eight seconds.
-adb shell am start -W -n $pkg/.MainActivity --es command remind --es title "Drink some water" \
+# One that happens once, in blue and with the alarm sound, in eight seconds. (adb shell joins
+# its words into one line for the phone's shell, so a title of several words is quoted twice.)
+adb shell am start -W -n $pkg/.MainActivity --es command remind --es title "'Drink some water'" \
   --ei seconds 8 --es colour blue --es sound alarm
 if wait_for_log "reminder note at (" 60; then
   sleep 2
