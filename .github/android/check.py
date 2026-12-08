@@ -17,7 +17,12 @@ Checks, in order:
   * a character put in a folder on the phone, once that folder is chosen in the folder
     picker, is copied in, can be put on the screen and is visible there;
   * the folder opens in the Files app;
-  * a move unticked in the settings is switched off.
+  * a move unticked in the settings is switched off;
+  * a reminder that comes up while the mate is out has the mate catch the eye and hold up a
+    note, in a window of its own above it, drawn on its paper with an edge in the reminder's
+    colour, and puts up a notification on the reminder's own channel (its sound); the note's
+    Done answers it, and takes both away;
+  * another reminder is answered with the Done button of its notification.
 Where the two windows were comes from Android itself (dumpsys window), taken right after
 the screenshot. The bare home screen is the one taken after the mate was put away, when
 the launcher has long settled. Outlines of what changed are printed as text, so the result
@@ -54,6 +59,12 @@ def difference(a, b):
     return np.abs(a - b).max(axis=2)
 
 
+def near(pixels, hex_colour, within):
+    """Which pixels are within this much of the colour, in every channel."""
+    colour = np.array([int(hex_colour[i:i + 2], 16) for i in (1, 3, 5)])
+    return np.abs(pixels - colour).max(axis=-1) <= within
+
+
 def outline(mask, cols=60):
     ys, xs = np.nonzero(mask)
     if len(xs) == 0:
@@ -71,15 +82,17 @@ def outline(mask, cols=60):
 
 
 def overlay_windows(dump):
-    """(x, y, w, h) of this app's overlay windows, biggest first."""
+    """(x, y, w, h) of this app's overlay windows, biggest first. A side Android sizes to what
+    is in the window (dumpsys says "wrap", or "fill") counts as 0."""
     found, mine = [], False
+    side = lambda v: int(v) if v.lstrip("-").isdigit() else 0
     for line in dump.splitlines():
         if "Window #" in line:
             mine = f"u0 {PKG}}}" in line
         elif mine and "ty=APPLICATION_OVERLAY" in line:
-            m = re.search(r"mAttrs=\{\((-?\d+),(-?\d+)\)\((\d+)x(\d+)\)", line)
+            m = re.search(r"mAttrs=\{\((-?\d+),(-?\d+)\)\((\d+|wrap|fill)x(\d+|wrap|fill)\)", line)
             if m:
-                found.append(tuple(map(int, m.groups())))
+                found.append(tuple(side(v) for v in m.groups()))
     return sorted(found, key=lambda r: r[2] * r[3], reverse=True)
 
 
@@ -250,6 +263,82 @@ if not any("documentsui" in l for l in resumed):
     failures.append("the folder did not open in the Files app")
 if "move 'backflip' switched off" not in log:
     failures.append("unticking Backflip in the settings did not switch it off")
+
+# ---- Reminders ----
+print("\nreminders:")
+for line in log.splitlines():
+    if re.search(r"DeskDancer: (reminder|catching the eye)", line):
+        print("  " + line.split("DeskDancer: ", 1)[1][:160])
+if "reminder note held up (date)" not in log:
+    failures.append("the mate did not hold up a note when the reminder came up")
+if "catching the eye: " not in log:
+    failures.append("the mate did not catch the eye for the reminder")
+if "reminder added (date), due in 8 s" not in log:
+    failures.append("the remind command's extras did not reach the app (the first reminder was not due in 8 s)")
+notes = re.findall(r"reminder note at \((-?\d+),(-?\d+) (\d+)x(\d+)\)", log)
+shot = load("5-reminder-note")
+if notes and shot is not None and home is not None:
+    x, y, w, h = map(int, notes[0])
+    diff = difference(home, shot)
+    on_note = box(diff.shape, (x, y, w, h), int(home.shape[0] * 0.06))
+    share = (diff > 40)[on_note].mean() if on_note.any() else 0
+    sh, sw, _ = shot.shape
+    x0, x1, y0, y1 = max(x, 0), min(x + w, sw), max(y, 0), min(y + h, sh)
+    # How much of the note is its paper (PhoneNote.Paper, a little see-through), leaving out its
+    # edge, and how much of its edge is the reminder's colour (blue: ReminderColours, 2 dp wide,
+    # so 2 pixels in is on it), leaving out the round corners. Comparing with the bare home
+    # screen alone does not do: the emulator's wallpaper is about as dark as the paper.
+    inner = shot[y0 + 12:y1 - 12, x0 + 12:x1 - 12]
+    paper = near(inner, "#1b1d3a", 20).mean() if inner.size else 0
+    c = 32
+    edges = np.concatenate([shot[y0 + 2, x0 + c:x1 - c], shot[y1 - 3, x0 + c:x1 - c],
+                            shot[y0 + c:y1 - c, x0 + 2], shot[y0 + c:y1 - c, x1 - 3]])
+    edge = near(edges, "#6ea8ff", 40).mean() if edges.size else 0
+    print(f"the note ({w}x{h} at {x},{y}): {paper:.0%} of it is its paper, {edge:.0%} of its edge is blue, "
+          f"{share:.0%} of it differs from the home screen")
+    print(f"  mean colour there: on the home screen {home[y0:y1, x0:x1].reshape(-1, 3).mean(0).round().tolist()}, "
+          f"with the note {shot[y0:y1, x0:x1].reshape(-1, 3).mean(0).round().tolist()}")
+    if paper < 0.4:
+        failures.append(f"the reminder note cannot be seen (only {paper:.0%} of it is the note's paper)")
+    if edge < 0.6:
+        failures.append(f"the reminder note's edge is not the reminder's colour (only {edge:.0%} of it is blue)")
+    windows = overlay_windows(read("5-reminder-windows.txt"))
+    print("overlay windows with the note up (x, y, w, h):", windows)
+    if len(windows) < 3 or not any(ww == w for _, _, ww, _ in windows):
+        failures.append("the reminder note has no window of its own")
+elif not notes:
+    failures.append("the reminder note never said where it was")
+
+
+def reminders_up(dump):
+    """The notifications on a reminder channel that are up. (dumpsys also lists some that were
+    taken down, as an archive, but those are not NotificationRecords.)"""
+    return [l for l in dump.splitlines() if "NotificationRecord(" in l and "channel=reminder-" in l]
+
+
+def show(records):
+    """id, tag and channel of each, for the log."""
+    for record in records:
+        found = re.search(r" id=(-?\d+) tag=(\S+) .*?channel=(\S+)", record)
+        print("  ", " ".join(found.groups()) if found else record.strip()[:160])
+
+
+mine = reminders_up(read("5-notifications.txt"))
+print("reminder notifications up (id, tag, channel):", len(mine))
+show(mine)
+left = reminders_up(read("5-notifications-after.txt"))
+print("and once the note's Done was tapped:", len(left))
+show(left)
+if not any("channel=reminder-alarm" in l for l in mine):
+    failures.append("no notification on the alarm sound's channel was put up for the reminder")
+if "reminder answered from the note: done" not in log:
+    failures.append("the note's Done did not answer the reminder")
+if "reminder note put away" not in log:
+    failures.append("the note was not put away once the reminder was answered")
+if any("channel=reminder-alarm" in l for l in left):
+    failures.append("the reminder's notification stayed up after it was answered on the note")
+if "reminder answered from the notification: done" not in log:
+    failures.append("the notification's Done did not answer the reminder")
 
 if failures:
     print("\nFAILED:")

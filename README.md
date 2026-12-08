@@ -510,7 +510,7 @@ eight (`"teal"`; nothing for gold) or a colour of your own as `"#rrggbb"`.
 **Reset to defaults** switches reminders and their sounds back on, at 70%, with the chime.
 It leaves alone what you made, each reminder's colour and sound, your own sound files, the
 folder you chose for them, and your choice of mate and of what it does. The Android app
-has no reminders.
+has reminders of its own: see [Reminders on Android](#reminders-on-android).
 
 The month on the **Calendar** card is laid out the way
 [calendar-library](https://github.com/peterhoglund/calendar-library) by Peter Höglund (MIT
@@ -720,6 +720,32 @@ changes your mind. Folders whose names start with `.` or `_`, such as a characte
 the same folder name as one that comes in the APK, such as `mochi`, is used in its place,
 as on the desktop.
 
+<a id="reminders-on-android"></a>**Reminders on Android.** Tap **Reminders** in the
+settings. The screen has the same timers and dates as the desktop: a timer ("in 25
+minutes", once or again and again) or a date (a day and a time, once, every day, every
+weekday, every week, month or year), each with one of the eight colours and a sound. When
+one comes up, Android puts up a notification for it with **Done** and **In 10 min**, in its
+colour and with its sound. While the mate is on the screen it also hops (or dances, or does
+one of its actions, as you choose) and holds up a note above its head with the same buttons.
+Answering the note or the notification answers both. The Reminders screen also lists what is
+due, with the same buttons, and each reminder with a switch and **Remove**.
+- Android plays a notification's sound, so each sound is a kind of notification of its own
+  ("Reminders: Chime", "Reminders: Alarm" and so on). In Android's settings for DeskDancer you
+  can change the sound of each, or switch one off. **Play sounds** on the Reminders screen
+  makes every reminder silent when unticked. Your own sound files are the desktop's: the
+  phone plays the usual sound in their place.
+- A reminder is on time while the mate is on the screen. Otherwise Android wakes DeskDancer
+  for it, and can be a few minutes late unless you let DeskDancer set alarms: the Reminders
+  screen has a button for that when Android has not allowed it. Android 13 and later also
+  asks whether DeskDancer may show notifications; without that, a reminder is only seen while
+  the mate is out.
+- Reminders keep their alarm when the phone is restarted or the clock changes. One that came
+  up while the phone was off is shown when it starts again, though, as on the desktop, a
+  repeating date only within the hour.
+- The phone's reminders are its own: they are not shared with a computer's. Calendars (.ics
+  files and web addresses) are on the desktop only, and the Android app does not ask for
+  access to the internet.
+
 **Clicking through.** The mate lives in a small transparent window. So that the empty
 part of it does not block what is underneath, only the area around the character
 takes mouse input. On Windows this is done while the mate is standing, sitting or
@@ -785,8 +811,10 @@ src/DeskDancer/
     SoundPlayer.cs     Hands a sound to the system's player
   Tools/        Smoke test, contact sheets and the example pack exporter
 src/DeskDancer.Android/
-                The Android app: the same engine, characters and renderer, compiled in
-                from src/DeskDancer and drawn in an overlay window kept up by a service
+                The Android app: the same engine, characters, renderer and reminder book,
+                compiled in from src/DeskDancer and drawn in an overlay window kept up by a
+                service. PhoneReminders.cs does for the phone what ReminderKeeper does on
+                the desktop, with Android's alarms and notifications
 characters/     Character packs that ship with the app
 sounds/         The four sounds a reminder can play, which are built into the program, and
                 the script that made them
@@ -865,7 +893,11 @@ and take him across the screen. Then it puts Kori's pictures in
 folder in Android's folder picker by tapping through it as a person would, and checks that
 the character is copied in and visible on the screen. It also checks
 that the folder opens in the Files app, and that unticking Backflip under **Moves to use**
-switches it off. The screenshots are saved as artifacts, and a rough outline of what
+switches it off. Before the mate is put away, a reminder comes up: the mate has to catch the
+eye and hold up a note that can be seen, in a window of its own, and Android has to put up a
+notification on the reminder's sound's channel. The note's **Done** has to answer it and
+take both away. A second reminder is then answered with the **Done** of its notification,
+in the pulled-down notification shade. The screenshots are saved as artifacts, and a rough outline of what
 appeared on the screen is printed in the job's log.
 
 A newly started emulator is busy with itself, and Android may then say that its own home

@@ -41,6 +41,20 @@
     <Compile Include="..\DeskDancer\Platform\FrameMemory.cs;..\DeskDancer\Platform\FreedMemory.cs" Link="Shared\Platform\%(Filename)%(Extension)" />
     <Compile Include="..\DeskDancer\Ui\MateRenderer.cs;..\DeskDancer\Ui\MateView.cs" Link="Shared\Ui\%(Filename)%(Extension)" />
     <Compile Include="..\DeskDancer\Settings.cs" Link="Shared\Settings.cs" />
+    <!-- The reminder book, as on the desktop. (ReminderKeeper is the desktop's: the phone has
+         PhoneReminders in its place.) -->
+    <Compile Include="..\DeskDancer\Reminders\ReminderBook.cs;..\DeskDancer\Reminders\IcsReader.cs;..\DeskDancer\Reminders\ReminderColours.cs;..\DeskDancer\Reminders\ReminderWords.cs"
+             Link="Shared\Reminders\%(Filename)%(Extension)" />
+    <Compile Include="..\DeskDancer\Sounds\SoundLibrary.cs;..\DeskDancer\Sounds\WavSound.cs" Link="Shared\Sounds\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    The sounds a reminder can play, as the phone plays them: each is the sound of a notification
+    channel of its own (see PhoneReminders), and Android plays a channel's sound from the app's
+    raw resources.
+  -->
+  <ItemGroup>
+    <AndroidResource Include="..\..\sounds\*.wav" Link="Resources\raw\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--

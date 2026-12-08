@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
+using DeskDancer.Reminders;
 using DeskDancer.Ui;
 using AView = Android.Views.View;
 
@@ -24,6 +25,10 @@ namespace DeskDancer.Droid;
 /// </list>
 /// The desktop program does the same with one window and a clickable region inside it;
 /// Android has no clickable regions, so the region is a window of its own.
+/// <para>
+/// While a reminder is due, a third window floats above the mate: the note it holds up
+/// (<see cref="PhoneNote"/>, see <see cref="ShowNote"/>).
+/// </para>
 /// </summary>
 public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
 {
@@ -49,6 +54,15 @@ public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
     int _framesSinceLog;
     double _logElapsed;
     bool _attached, _closed, _skippedFrame;
+
+    // The note the mate holds up while a reminder is due (see ShowNote), its window, and how
+    // long until the mate catches the eye again while it is left unanswered.
+    PhoneNote? _note;
+    WindowManagerLayoutParams? _noteLp;
+    bool _noteAttached, _noteLogged;
+    double _nudgeIn, _noteStill;
+    /// <summary>How often the mate catches the eye again while its note is left unanswered, in seconds (as on the desktop).</summary>
+    public const double NudgeSeconds = 180;
 
     bool _pressed, _dragging, _longPressed;
     float _downX, _downY;
@@ -290,6 +304,12 @@ public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
         Brain.Update(dt);
         ApplyPosition();
         ApplyHitBox();
+        if (_note != null)
+        {
+            PlaceNote(dt);
+            _nudgeIn -= dt;
+            if (_nudgeIn <= 0 && !Brain.CatchingTheEye) CatchTheEye();
+        }
         _renderTime.Start();
         _stage.Render(_view, _stageLp.Width, _stageLp.Height);
         _renderTime.Stop();
@@ -437,6 +457,99 @@ public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
         Android.Util.Log.Info(Tag, "dancing: False");
     }
 
+    // ---- The reminder note ----
+
+    /// <summary>
+    /// Has the mate hold up a note for what is due (<paramref name="what"/>; null puts the note
+    /// away), with <paramref name="more"/> waiting after it. A note about something new makes
+    /// the mate catch the eye as the user chose on the Reminders screen (a hop unless they chose
+    /// otherwise), and again every <see cref="NudgeSeconds"/> while it is left unanswered.
+    /// </summary>
+    public void ShowNote(Occurrence? what, int more)
+    {
+        if (what == null || _closed)
+        {
+            CloseNote();
+            return;
+        }
+        var book = PhoneReminders.Book;
+        bool fresh = _note == null || _note.Key != what.Key;
+        _note ??= new PhoneNote(_context, (key, how) => PhoneReminders.Answer(_context, key, how, "note"));
+        _note.Fill(what, _character.DisplayName, PhoneReminders.Now(), more, book.SnoozeMinutes, book.ColourOf(what));
+        if (_noteLp == null)
+        {
+            _noteLp = NewParams(touchable: true);
+            _noteLp.Width = Math.Min((int)Math.Round(300 * _density), (int)(Brain.Right - Brain.Left) - (int)Math.Round(16 * _density));
+            _noteLp.Height = ViewGroup.LayoutParams.WrapContent;
+        }
+        if (!_noteAttached && _attached)
+        {
+            PlaceNote(0);
+            _windows.AddView(_note.View, _noteLp);
+            _noteAttached = true;
+        }
+        if (fresh)
+        {
+            _noteLogged = false;
+            CatchTheEye();
+            // (What it says is the user's own business: only the kind goes in the log.)
+            Android.Util.Log.Info(Tag, $"reminder note held up ({what.Kind})");
+        }
+    }
+
+    /// <summary>
+    /// Puts the note above the mate's head, inside the part of the screen the mate lives in.
+    /// (Above where the head is when the mate stands: the note goes where the mate goes, but
+    /// does not bob with every step of a dance.) Once it has stayed put for half a second, where
+    /// it is goes in the log, with its Done button, for the emulator test to tap.
+    /// </summary>
+    void PlaceNote(double dt)
+    {
+        if (_note == null || _noteLp == null) return;
+        int width = _noteLp.Width, height = Math.Max(_note.View.Height, (int)Math.Round(120 * _density));
+        double head = Brain.FootY - 1.22 * Brain.H;
+        int grid = Math.Max(4, (int)Math.Round(4 * _density));
+        int x = (int)Math.Clamp(Brain.FootX - width / 2.0, Brain.Left, Math.Max(Brain.Left, Brain.Right - width));
+        int y = (int)Math.Clamp(head - height - 8 * _density, Brain.Top, Math.Max(Brain.Top, Brain.Floor - height));
+        x = x / grid * grid;
+        y = y / grid * grid;
+        if (x != _noteLp.X || y != _noteLp.Y)
+        {
+            _noteLp.X = x;
+            _noteLp.Y = y;
+            if (_noteAttached) _windows.UpdateViewLayout(_note.View, _noteLp);
+            _noteStill = 0;
+            return;
+        }
+        _noteStill += dt;
+        if (!_noteLogged && _noteAttached && _note.View.Height > 0 && _noteStill >= 0.5)
+        {
+            _noteLogged = true;
+            var (doneX, doneY) = _note.DoneAt();
+            Android.Util.Log.Info(Tag, $"reminder note at ({x},{y} {width}x{_note.View.Height}) done=({doneX},{doneY})");
+        }
+    }
+
+    /// <summary>The mate catches the eye for its note: a hop, a dance or an action, as the user chose.</summary>
+    void CatchTheEye()
+    {
+        _nudgeIn = NudgeSeconds;
+        string did = Brain.Alert(PhoneReminders.Book.Alert);
+        Android.Util.Log.Info(Tag, $"catching the eye: {did}");
+    }
+
+    void CloseNote()
+    {
+        if (_note == null) return;
+        if (_noteAttached)
+        {
+            try { _windows.RemoveView(_note.View); } catch (Exception ex) { Log.Error("Could not remove the reminder note", ex); }
+            _noteAttached = false;
+            Android.Util.Log.Info(Tag, "reminder note put away");
+        }
+        _note = null;
+    }
+
     public void Close()
     {
         if (_closed) return;
@@ -445,6 +558,7 @@ public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
         Choreographer.Instance?.RemoveFrameCallback(this);
         if (!_attached) return;
         _attached = false;
+        CloseNote();
         try { _windows.RemoveView(_hitBox); } catch (Exception ex) { Log.Error("Could not remove the hit box", ex); }
         try { _windows.RemoveView(_stage); } catch (Exception ex) { Log.Error("Could not remove the stage", ex); }
     }

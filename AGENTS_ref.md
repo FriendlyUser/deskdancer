@@ -12,7 +12,9 @@ The rules that matter most:
 - Keep version bumps (`<Version>` in `src/DeskDancer/DeskDancer.csproj`) in a pull request of
   their own.
 - `src/DeskDancer.Android` compiles files from `src/DeskDancer` (`Engine/`, `Characters/`,
-  `Settings.cs` and a few more) by path. Code there must build for Android too.
+  `Settings.cs`, the reminder book in `Reminders/` but not `ReminderKeeper.cs`,
+  `Sounds/SoundLibrary.cs`, `Sounds/WavSound.cs` and a few more) by path. Code there must
+  build for Android too.
 - There are no unit tests. The checks are the `--smoke-test` mode, the self-update test and the
   Android emulator test, which run in CI (`.github/workflows`).
 - Keep `README.md` in step with any change in behaviour. Write in plain English with British

@@ -26,7 +26,13 @@ public static class Stage
     /// <summary>Phones are held closer than monitors, so mates start a little smaller there.</summary>
     public const double PhoneScale = 0.8;
 
-    public static Settings Settings { get; private set; } = new();
+    static Settings? _settings;
+
+    /// <summary>
+    /// The settings, read from their file the first time they are asked for. The reminders can
+    /// need them before anything else is ready: when an alarm goes off, or the phone starts.
+    /// </summary>
+    public static Settings Settings => _settings ??= Settings.Load();
     public static CharacterLibrary Library { get; } = new();
     public static BeatClock Clock { get; } = new();
     public static Conductor Conductor { get; private set; } = null!;
@@ -43,7 +49,6 @@ public static class Stage
         // of the same name (see CharacterFolder).
         Library.ShippedFolder = CharacterAssets.Unpack(context);
         Library.Scan();
-        Settings = Settings.Load();
         Clock.Bpm = Settings.Bpm;
         // The party dances only the moves that are switched on, as on the desktop.
         Conductor = new Conductor(Clock) { Pool = () => Settings.BuiltInMoves() };

@@ -71,13 +71,13 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     ReminderNote.cs             The note a mate holds up for a reminder (desktop only)
     RemindersWindow.cs          The reminders window: month, coming up, reminders, calendars
     ColourPalette.cs            The round colour buttons of its form, and the colour picker window
-  Reminders/                    Reminders and calendars, no UI (desktop only; see 2.10)
+  Reminders/                    Reminders and calendars, no UI (the book is shared with Android; see 2.10)
     IcsReader.cs                Reads calendar files (.ics): events, repeats, time zones
     ReminderBook.cs             Timers, dates and calendars; what is due; reminders.json
     ReminderKeeper.cs           Clock watching, the note, fetching web calendars
     ReminderWords.cs            Times, days and problems in words
     ReminderColours.cs          The colours a reminder's note can have: eight, or any "#rrggbb"
-  Sounds/                       The sound a reminder makes (desktop only; see 2.10)
+  Sounds/                       The sound a reminder makes (SoundLibrary and WavSound shared with Android; see 2.10)
     WavSound.cs                 Reads a .wav file; writes it quieter and no longer than 30 s
     SoundLibrary.cs             The sounds that come with the app, and the user's own
     SoundPlayer.cs              Hands a sound to the system's player
@@ -85,8 +85,8 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
   Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI
   Tools/ReminderChecks.cs       The reminders' own checks, run as one step of the smoke test
   Tools/DevTools.cs             --render-test, --export-sample and --play-sound
-sounds/<id>.wav                 The sounds a reminder can make, built into the program
-src/DeskDancer.Android/         Android app (net10.0-android), see 2.8
+sounds/<id>.wav                 The sounds a reminder can make, built into the program and the APK
+src/DeskDancer.Android/         Android app (net10.0-android), see 2.9
 characters/<id>/                Shipped character packs (see section 3)
 docs/<id>.png                   README showcase pictures, one per character
 packaging/                      icon.ico, icon.png, macos/Info.plist (template with @VERSION@)
@@ -212,7 +212,9 @@ render scaling; macOS works in points.
 - With `AutoSave` off, `Save()` only sets `Unsaved`; `Save(now: true)` writes.
 - On Android the same `Settings` class is used (the file lives in app storage), plus Android
   `SharedPreferences` named `deskdancer` for `solid` and `characters-folder`
-  (`src/DeskDancer.Android/MobileApp.cs`).
+  (`src/DeskDancer.Android/MobileApp.cs`), and `reminders-shown` for the reminders already
+  notified (`PhoneReminders.cs`). The reminders themselves are in `reminders.json` in app
+  storage, as on the desktop.
 
 ### 2.8 Updates (`src/DeskDancer/Updates/Updater.cs`)
 
@@ -231,8 +233,11 @@ render scaling; macOS works in points.
 - Not in `DeskDancer.slnx`. It does not reference the desktop project; it compiles shared
   files in by `<Compile Include=...>`: all of `Engine/*.cs` and `Characters/*.cs`,
   `Platform/FrameMemory.cs`, `Platform/FreedMemory.cs`, `Ui/MateRenderer.cs`,
-  `Ui/MateView.cs` and `Settings.cs`. Anything added to those folders must also compile
-  for Android (no desktop-only Avalonia APIs, no Win32/X11 calls there).
+  `Ui/MateView.cs`, `Settings.cs`, the reminder book (`Reminders/ReminderBook.cs`,
+  `IcsReader.cs`, `ReminderColours.cs`, `ReminderWords.cs`) and `Sounds/SoundLibrary.cs`
+  with `Sounds/WavSound.cs`. Anything added to those folders, or those files, must also
+  compile for Android (no desktop-only Avalonia APIs, no Win32/X11 calls there). The wav
+  files in `sounds/` ship as raw resources, for the reminders' notification channels.
 - `MainApplication.cs`: `AvaloniaAndroidApplication<MobileApp>`. `MobileApp` shows no
   windows; the static `Stage` class holds Settings, Library, Clock and Conductor.
 - `MateService.cs`: foreground service (type `specialUse`) with a notification that has Dance
@@ -248,9 +253,35 @@ render scaling; macOS works in points.
 - `CharacterFolder.cs`: user packs come from a folder chosen with Android's picker (SAF tree
   URI) and are copied into `CharacterLibrary.UserFolder`; only changed files are copied;
   64 MB per-file limit.
+- `PhoneReminders.cs`: the reminders on the phone. It reads the same `reminders.json` as
+  the desktop (`ReminderBook.Load()`, in app storage), puts up one notification per due
+  reminder (with **Done** and **In N min**), sets an `AlarmManager` alarm for the next thing
+  due (exact when Android allows it, otherwise inexact), and takes notifications down when
+  their reminder is answered, switched off or removed. `Answer(context, key, how, from)` is
+  the one way a reminder is answered, from the note, a notification or the screen. There
+  is one notification channel per sound (`reminder-<sound>`), since on Android 8+ the
+  channel, not the notification, owns the sound. The reminders and the mate's own
+  notification each have a group (`reminders`, `mate`), so Android does not bundle them
+  under a summary of its own (`ranker_group`), which it left up, on the reminder's channel,
+  after the reminder was answered. Keys already notified are kept in the
+  `reminders-shown` preferences, so a restart does not ring again.
+- `ReminderReceivers.cs`: `ReminderAlarmReceiver` (not exported) takes the alarm and the
+  notification buttons; `ReminderStartReceiver` sets the alarm again after a restart, an
+  app update, a change of clock or time zone, or a change of the exact-alarm permission.
+- `PhoneNote.cs` and `MateOverlay.ShowNote`: while a reminder is due and the mate is on the
+  screen, the mate holds up a note in an overlay window of its own above it, the desktop's
+  note in the same colours, and catches the eye (`MateBrain.Alert`) when it comes up and
+  every three minutes after. `MateService` looks at the book every 30 seconds or sooner
+  when something is due, so the note does not wait for the alarm.
+- `RemindersActivity.cs`: the reminders screen (opened from the main screen or from a
+  notification): the switch, the two permissions (notifications, exact alarms), what is due,
+  a form for a timer or a date with a colour and a sound, the list with **On** and
+  **Remove**, and the snooze, sound and alert options. Calendars (`.ics`) are not offered
+  on the phone; ones added on the desktop are not in the phone's own book.
 - `MainActivity.cs`: settings UI, permission flow, and test hooks through an intent extra
   `command` (`start`, `dance`, `rest`, `act`, `stop`, `reload`, `choose-folder`,
-  `open-folder`, `show-moves`, plus a `calm` flag). The activity is exported, so any app can
+  `open-folder`, `show-moves`, `remind`, `reminders`, plus a `calm` flag). `remind` takes
+  `title`, `seconds` (an int extra), `colour` and `sound`, and adds a date that far ahead. The activity is exported, so any app can
   send these (low risk, but worth knowing).
 - Version: `ApplicationDisplayVersion` is `0.1.0` in the csproj; the release workflow
   overrides it with the release version and sets `ApplicationVersion` to
@@ -349,11 +380,14 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
   that only moves to another mate neither plays again nor starts the count again.
   `Settings.Sounds` off, a volume of 0 and `"none"` are all silence; the **Play** buttons of
   the reminders window play whatever `Sounds` says, since pressing one is asking to hear it.
-- Nothing in `Reminders/` or `Sounds/` is compiled into Android. `Settings.Reminders` (the
-  one switch), the three sound settings, `MateBrain.Nudge()` (the hop) and
-  `MateBrain.Alert()` are, and are plain C#: keep `Engine/` and `Settings.cs` free of
-  anything from `Reminders/` and `Sounds/` (the three words `Alert` goes by are constants of
-  `MateBrain`, which the book repeats, and the settings name the chime by its id).
+- The Android app compiles the book (`ReminderBook.cs`, `IcsReader.cs`,
+  `ReminderColours.cs`, `ReminderWords.cs`) and `SoundLibrary.cs` with `WavSound.cs`, but
+  not `ReminderKeeper.cs`, `ReminderNote.cs`, `RemindersWindow.cs` or `SoundPlayer.cs`: the phone
+  has its own (see 2.9). Keep those shared files free of Avalonia and of desktop-only calls.
+  `Engine/` and `Settings.cs` still know nothing of `Reminders/` and `Sounds/` (the three
+  words `Alert` goes by are constants of `MateBrain`, which the book repeats, and the
+  settings name the chime by its id). `ReminderWords.NoteLine` is the note's "when" line on
+  both.
 
 ## 3. The character format
 
@@ -507,7 +541,11 @@ There are **no unit test projects** and no `dotnet test` step. Testing is end-to
   `dumpsys window windows` at that point (the launcher, when it happens) is force-stopped and
   started again, and its main thread's stack is printed from `/data/anr`. After that,
   `patience` taps **Wait** on such a window; the drag is repeated only when such a window
-  took the swipe.
+  took the swipe. Last come the reminders: the `remind` command adds a reminder due in 8
+  seconds; the test waits for the note, checks that it was drawn, that a notification on the
+  `reminder-alarm` channel is up and that the mate tried to catch the eye, taps the note's
+  **Done** (where the log says it is), and checks that the note and the notification went
+  away. A second reminder is answered with **Done** in the notification shade.
 
 ### 4.4 CI workflows
 
@@ -687,7 +725,8 @@ trigger; that tag `build` run was cancelled on one Mac job.
   slightly see-through unless "Solid mate" is on; APKs are not signed with a stable key
   (see 4.6); no self-update.
 - The floor height can only be set by editing `settings.json`.
-- Reminders: desktop only. A reminder is changed by removing it and adding it again. Alarms
+- Reminders: calendars are desktop only; the phone has timers and dates of its own. A reminder
+  is changed by removing it and adding it again. Alarms
   inside a calendar file are not used. A calendar's web address is stored in plain text in
   `reminders.json`. The build sets `InvariantGlobalization`, so on Windows a zone named in a
   calendar file without its rules (which the standard asks a file to bring) may not be found;

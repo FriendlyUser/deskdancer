@@ -189,8 +189,7 @@ public sealed class ReminderNote : Window
         SetColour(colour);
         NameLine.Text = $"{mate} reminds you";
         TitleLine.Text = ReminderWords.Title(what);
-        string soon = ReminderWords.HowSoon(what.Start, now), when = ReminderWords.When(what, now);
-        WhenLine.Text = what.Kind == "timer" ? "Your timer is up" : what.AllDay || soon == "" ? when : $"{when} ({soon})";
+        WhenLine.Text = ReminderWords.NoteLine(what, now);
         string where = string.Join(" · ", new[] { what.Place, what.Calendar }.Where(part => part != ""));
         PlaceLine.Text = where;
         PlaceLine.IsVisible = where != "";
