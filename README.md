@@ -183,7 +183,7 @@ gazing up at the sky with a paw raised, and it has a signature dance, **Ice Twir
 a spin with ice sparkles. Its actions are **Pounce**, wiggling its rear in a play
 bow before it leaps; **Mousing Dive**, head-first into a snow pile with its tail up,
 emerging snow-capped and shaking it off; **Burrow & Peek**, digging into the snow
-until only its tail shows, then popping back out; and **Nod Off**. Pick it under
+until only its tail shows, then popping back out; **Groom Paw**, licking a paw and washing its face until it sits up content; **Run**, a headlong gallop across the screen; and **Nod Off**. Pick it under
 **Character**, or start with `--character vulpix`. How it was made is in
 [characters/vulpix/_source](characters/vulpix/_source/README.md).
 
@@ -199,7 +199,7 @@ head as it shakes, **Frolic**, bounding along with stiff-legged hops, and
 **Take Down**: a crouch, a dash, and a burst. Its actions are **Graze & Nibble**,
 lowering its head to nibble with a petal left on its nose; **Butterfly Watch**,
 its head turning and tilting as it follows something just out of frame;
-**Sneeze**, when the pollen gets to it; and **Nod Off**. Pick it under
+**Sneeze**, when the pollen gets to it; **Play Kick**, bucking and kicking its hind legs out in play; **Run**, galloping across the screen; and **Nod Off**. Pick it under
 **Character**, or start with `--character deerling`. How it was made is in
 [characters/deerling/_source](characters/deerling/_source/README.md).
 

@@ -60,6 +60,13 @@ uses the side-view leap poses only, centre-aligned so the airborne offsets
 survive; the sheet's front-facing star-jump poses are not used, and Star Jump
 keeps its earlier transform clip.
 
+
+The pixel-art sheets of 2026-12-12’s following batch (bucking play-kick,
+gallop) were cut from dark gridded sheets by luminance flood, flipped to face
+right where needed, nearest-neighbour scaled onto the same canvas (so the
+pixel art stays crisp), and encoded losslessly. Run is an action with
+travel: the mate gallops across the screen while it plays.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace

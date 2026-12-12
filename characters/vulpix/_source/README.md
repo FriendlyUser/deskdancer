@@ -56,6 +56,13 @@ with the holds as per-frame durations (16 unique poses instead of 8). The
 standing-happy sheet became a new dance, Prance. Idle, sit and sleep keep
 the earlier sheets: no refined sheets were made for them.
 
+
+The pixel-art sheets of 2026-12-12’s following batch (grooming, gallop) were cut
+from dark gridded sheets by luminance flood, flipped to face right where
+needed, nearest-neighbour scaled onto the same canvas (so the pixel art stays
+crisp), scrubbed of their drawn ground lines, and encoded losslessly. Run is
+an action with travel: the mate gallops across the screen while it plays.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace

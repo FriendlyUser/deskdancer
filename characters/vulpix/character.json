@@ -145,6 +145,34 @@
       ],
       "loop": true,
       "name": "Prance"
+    },
+    "action_groom_paw": {
+      "file": "action_groom_paw.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Groom Paw"
+    },
+    "action_run": {
+      "file": "action_run.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Run",
+      "travel": [
+        [
+          0,
+          0
+        ],
+        [
+          1.36,
+          2.2
+        ]
+      ]
     }
   }
 }

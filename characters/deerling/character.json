@@ -153,6 +153,34 @@
       ],
       "loop": true,
       "name": "Foreleg Stamp"
+    },
+    "action_play_kick": {
+      "file": "action_play_kick.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Play Kick"
+    },
+    "action_run": {
+      "file": "action_run.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Run",
+      "travel": [
+        [
+          0,
+          0
+        ],
+        [
+          1.36,
+          2.2
+        ]
+      ]
     }
   }
 }
