@@ -46,6 +46,16 @@ the other packs here (the pipeline exports carry a larger frame-space height),
 faces right, and leaves the alpha alone (`"removeBackground": false`): the
 cut-outs already have real transparency.
 
+
+On 2026-12-12 the walk and Happy animations were repacked from refined
+16-pose Gemini sheets (a neutral stepping sheet for walk, a happy trotting
+sheet with play-bow dips for Happy), cut out from the sheets' mottled grey
+background by a distance flood from each cell's borders, flipped to face
+right, normalized to the same 512 canvas and anchor, and encoded losslessly
+with the holds as per-frame durations (16 unique poses instead of 8). The
+standing-happy sheet became a new dance, Prance. Idle, sit and sleep keep
+the earlier sheets: no refined sheets were made for them.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace

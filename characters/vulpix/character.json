@@ -136,6 +136,15 @@
       ],
       "loop": true,
       "name": "Aurora Look"
+    },
+    "dance_prance": {
+      "file": "dance_prance.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true,
+      "name": "Prance"
     }
   }
 }

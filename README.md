@@ -178,7 +178,7 @@ their white background, turned to face right, and held a little longer or shorte
 the pose asks. Standing, it blinks and looks about; it trots on all four legs, sits
 politely, and curls into its tail to nap. Its dances are **Happy** (a play bow),
 **Spin**, **Bounce** (hopping in place until its fur squashes), **Zoomies**,
-**Star Jump**, **Snow Shake**, shaking snow out of its fur, and **Aurora Look**,
+**Star Jump**, **Prance**, **Snow Shake**, shaking snow out of its fur, and **Aurora Look**,
 gazing up at the sky with a paw raised, and it has a signature dance, **Ice Twirl**:
 a spin with ice sparkles. Its actions are **Pounce**, wiggling its rear in a play
 bow before it leaps; **Mousing Dive**, head-first into a snow pile with its tail up,

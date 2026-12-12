@@ -50,6 +50,16 @@ the other packs here (the pipeline exports carry a larger frame-space height),
 faces right, and leaves the alpha alone (`"removeBackground": false`): the
 cut-outs already have real transparency.
 
+
+On 2026-12-12 idle, walk, sit, sleep, Happy and Frolic were repacked from
+refined 16-pose Gemini sheets, cut out from the sheets' mottled grey
+background by a distance flood from each cell's borders, flipped to face
+right, normalized to the same 512 canvas and anchor, and encoded losslessly
+with the holds as per-frame durations (16 unique poses instead of 8). Frolic
+uses the side-view leap poses only, centre-aligned so the airborne offsets
+survive; the sheet's front-facing star-jump poses are not used, and Star Jump
+keeps its earlier transform clip.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace
