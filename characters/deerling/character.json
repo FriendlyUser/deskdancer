@@ -1,0 +1,158 @@
+{
+  "name": "Deerling (Spring)",
+  "height": 150,
+  "facing": "right",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "sleep": {
+      "file": "sleep.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "dance_happy": {
+      "file": "dance_happy.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "dance_spin": {
+      "file": "dance_spin.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "dance_trot_happy": {
+      "file": "dance_trot_happy.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "dance_bounce": {
+      "file": "dance_bounce.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "action_sig_take_down": {
+      "file": "action_sig_take_down.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false
+    },
+    "dance_zoomies": {
+      "file": "dance_zoomies.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "dance_star_jump": {
+      "file": "dance_star_jump.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true
+    },
+    "action_nod_off": {
+      "file": "action_nod_off.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false
+    },
+    "dance_petal_shake": {
+      "file": "dance_petal_shake.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true,
+      "name": "Petal Shake"
+    },
+    "dance_frolic": {
+      "file": "dance_frolic.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true,
+      "name": "Frolic"
+    },
+    "action_sneeze": {
+      "file": "action_sneeze.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Sneeze"
+    },
+    "action_graze_nibble": {
+      "file": "action_graze_nibble.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Graze & Nibble"
+    },
+    "action_butterfly_watch": {
+      "file": "action_butterfly_watch.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": false,
+      "name": "Butterfly Watch"
+    },
+    "dance_foreleg_stamp": {
+      "file": "dance_foreleg_stamp.webp",
+      "anchor": [
+        256,
+        505
+      ],
+      "loop": true,
+      "name": "Foreleg Stamp"
+    }
+  }
+}

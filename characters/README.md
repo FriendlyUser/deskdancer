@@ -168,6 +168,16 @@ than the far side. Its shape was fitted by a program to pictures of it from four
 It also shows how to keep such a character on the floor of the picture, and its feet from
 sliding, when it is not seen from the side.
 
+`vulpix` and `deerling` are packs built from generated sprite sheets, eight poses
+to a sheet, by way of the PokeBuddy pipeline: the sheets are cut out on their white
+background, turned to face right, normalized to one canvas, and encoded as animated
+WebP, and the extra moves are built from those poses - shakes that shed snow or
+petals, a pounce out of the play-bow poses - or from whole new sheets for the snow
+dive, the burrow, the graze and the rest. Their `_source` folders say where
+everything came from. They are the ones to copy if you have pose sheets rather
+than a single picture, or want a character whose dances are painted poses rather
+than one drawing moved about.
+
 ## character.json (optional)
 
 Add this file to the folder to adjust things. Every setting is optional.

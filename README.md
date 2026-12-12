@@ -170,6 +170,39 @@ bowl. Pick it under **Character**, or start with `--character munchlax`. How it 
 and how to change it, is in
 [characters/munchlax/_source](characters/munchlax/_source/README.md).
 
+![Vulpix in five poses](docs/vulpix.png)
+
+**Vulpix**, in its Alolan form, is a snow-white fox with a great cloud of a tail,
+animated from Gemini-generated sprite sheets: eight drawings to a sheet, cut out on
+their white background, turned to face right, and held a little longer or shorter as
+the pose asks. Standing, it blinks and looks about; it trots on all four legs, sits
+politely, and curls into its tail to nap. Its dances are **Happy** (a play bow),
+**Spin**, **Bounce** (hopping in place until its fur squashes), **Zoomies**,
+**Star Jump**, **Snow Shake**, shaking snow out of its fur, and **Aurora Look**,
+gazing up at the sky with a paw raised, and it has a signature dance, **Ice Twirl**:
+a spin with ice sparkles. Its actions are **Pounce**, wiggling its rear in a play
+bow before it leaps; **Mousing Dive**, head-first into a snow pile with its tail up,
+emerging snow-capped and shaking it off; **Burrow & Peek**, digging into the snow
+until only its tail shows, then popping back out; and **Nod Off**. Pick it under
+**Character**, or start with `--character vulpix`. How it was made is in
+[characters/vulpix/_source](characters/vulpix/_source/README.md).
+
+![Deerling in five poses](docs/deerling.png)
+
+**Deerling**, in its spring form, is a pink fawn with a flower on its head, animated
+from Gemini-generated sprite sheets the same way. Standing, it blinks, pricks its
+ears and looks about; it strides along on long legs, sits on its heels, and folds
+itself down to nap. Its dances are **Happy**, **Spin**, **Trot Happy**, **Bounce**,
+**Zoomies**, **Star Jump**, **Petal Shake**, petals drifting from the flower on its
+head as it shakes, **Frolic**, bounding along with stiff-legged hops, and
+**Foreleg Stamp**, pawing the ground in time, and it has a signature dance,
+**Take Down**: a crouch, a dash, and a burst. Its actions are **Graze & Nibble**,
+lowering its head to nibble with a petal left on its nose; **Butterfly Watch**,
+its head turning and tilting as it follows something just out of frame;
+**Sneeze**, when the pollen gets to it; and **Nod Off**. Pick it under
+**Character**, or start with `--character deerling`. How it was made is in
+[characters/deerling/_source](characters/deerling/_source/README.md).
+
 Switch between them under **Character** in the menu. You can also drop in a folder of
 your own images and it becomes a character that walks and dances too: see
 [characters/README.md](characters/README.md).

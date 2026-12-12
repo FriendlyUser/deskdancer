@@ -1,0 +1,55 @@
+# How Vulpix was made
+
+Alolan Vulpix is animated from Gemini-generated sprite sheets, by way of the
+PokeBuddy pipeline (the maintainer's workspace, not this repository): each sheet
+is a 4x2 grid of eight poses of the same character on a white background. The
+pipeline cuts each pose out with a flood fill from the edges, erodes the white
+halo, flips it to face right, scales it to a common size on a 512x512 canvas
+(anchor [256, 505], the point between its feet near the bottom), and encodes
+animated WebP. The app never reads this folder (its name starts with `_`); it
+is here so where the animations came from is on record.
+
+| Sheet | Clips |
+| --- | --- |
+| idle | `idle` (eye-blink cycle) |
+| walk | `walk` (happy trot) |
+| sit | `sit` |
+| sleep | `sleep` (curled up) |
+| happy | `dance_happy` (play bow), and the poses `action_pounce` is built from |
+| turnaround | `dance_spin` |
+| (transforms of the above) | `dance_bounce`, `dance_zoomies`, `dance_star_jump`, `action_nod_off`, `action_sig_ice_twirl` |
+| mousing dive | `action_mousing_dive` |
+| burrow | `action_burrow_peek` |
+| aurora look | `dance_aurora_look` |
+
+The core clips (`dd_idle`, `dd_walk`, `dd_sit`, `dd_nap`, `dd_dance_bounce`,
+`dd_happy`, `dd_dance_spin`) were re-exported on 2026-12-12 as eight unique
+frames each, with the holds carried by per-frame durations instead of repeated
+frames; that export faced left, so each frame was mirrored back to face right
+and re-encoded losslessly (Pillow), which keeps the drawings pixel-identical
+and preserves every frame duration. Re-encoding through ffmpeg's or sharp's
+animated WebP writers introduces faint disposal banding in the transparent
+areas, so they are not used for these files.
+
+`dance_snow_shake` and `action_pounce` were generated from the pack's own
+frames with Pillow: the shake is the idle pose oscillated a few degrees with
+soft snowflakes shed from the fur, and the pounce strings the happy sheet's
+play-bow poses into crouch (with a rear wiggle), leap and landing.
+
+`action_mousing_dive`, `action_burrow_peek` and `dance_aurora_look` came from
+three further Gemini sheets generated the same way (the sheets themselves are
+large and stay in the maintainer's workspace). They went through the same
+mirror-and-lossless-encode step.
+
+`character.json` sets the height on screen to 150 pixels at 100% size, like
+the other packs here (the pipeline exports carry a larger frame-space height),
+faces right, and leaves the alpha alone (`"removeBackground": false`): the
+cut-outs already have real transparency.
+
+## Rebuilding
+
+The sheet-cutting and clip-building scripts are in the PokeBuddy workspace
+(`dd-pipeline/scripts/make-gemini-pack.mjs` and friends): cut a new sheet the
+same way, flip each frame to face right, and encode animated WebP losslessly
+with per-frame durations. Then right-click the mate and choose
+**Character > Reload characters**.
