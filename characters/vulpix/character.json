@@ -7,8 +7,8 @@
     "idle": {
       "file": "idle.webp",
       "anchor": [
-        256,
-        505
+        257,
+        498
       ],
       "loop": true
     },
@@ -16,7 +16,7 @@
       "file": "sit.webp",
       "anchor": [
         256,
-        505
+        498
       ],
       "loop": true
     },
@@ -24,23 +24,23 @@
       "file": "walk.webp",
       "anchor": [
         256,
-        505
+        498
       ],
       "loop": true
     },
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        256,
-        505
+        257,
+        498
       ],
       "loop": true
     },
     "dance_happy": {
       "file": "dance_happy.webp",
       "anchor": [
-        256,
-        505
+        257,
+        499
       ],
       "loop": true
     },
@@ -48,7 +48,7 @@
       "file": "dance_spin.webp",
       "anchor": [
         256,
-        505
+        499
       ],
       "loop": true
     },
@@ -63,16 +63,16 @@
     "action_sig_ice_twirl": {
       "file": "action_sig_ice_twirl.webp",
       "anchor": [
-        256,
-        505
+        257,
+        499
       ],
       "loop": false
     },
     "action_nod_off": {
       "file": "action_nod_off.webp",
       "anchor": [
-        256,
-        505
+        258,
+        502
       ],
       "loop": false
     },
@@ -80,7 +80,7 @@
       "file": "dance_zoomies.webp",
       "anchor": [
         256,
-        505
+        499
       ],
       "loop": true
     },
@@ -88,15 +88,15 @@
       "file": "dance_star_jump.webp",
       "anchor": [
         256,
-        505
+        499
       ],
       "loop": true
     },
     "dance_snow_shake": {
       "file": "dance_snow_shake.webp",
       "anchor": [
-        256,
-        505
+        257,
+        498
       ],
       "loop": true,
       "name": "Snow Shake"
@@ -104,8 +104,8 @@
     "action_pounce": {
       "file": "action_pounce.webp",
       "anchor": [
-        256,
-        505
+        257,
+        499
       ],
       "loop": false,
       "name": "Pounce"
@@ -113,8 +113,8 @@
     "action_mousing_dive": {
       "file": "action_mousing_dive.webp",
       "anchor": [
-        256,
-        505
+        257,
+        499
       ],
       "loop": false,
       "name": "Mousing Dive"
@@ -122,8 +122,8 @@
     "action_burrow_peek": {
       "file": "action_burrow_peek.webp",
       "anchor": [
-        256,
-        505
+        257,
+        499
       ],
       "loop": false,
       "name": "Burrow & Peek"
@@ -132,7 +132,7 @@
       "file": "dance_aurora_look.webp",
       "anchor": [
         256,
-        505
+        491
       ],
       "loop": true,
       "name": "Aurora Look"
@@ -140,8 +140,8 @@
     "dance_prance": {
       "file": "dance_prance.webp",
       "anchor": [
-        256,
-        505
+        257,
+        498
       ],
       "loop": true,
       "name": "Prance"
@@ -149,8 +149,8 @@
     "action_groom_paw": {
       "file": "action_groom_paw.webp",
       "anchor": [
-        256,
-        505
+        257,
+        498
       ],
       "loop": false,
       "name": "Groom Paw"
@@ -159,7 +159,7 @@
       "file": "action_run.webp",
       "anchor": [
         256,
-        505
+        498
       ],
       "loop": false,
       "name": "Run",
