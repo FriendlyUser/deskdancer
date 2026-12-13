@@ -70,3 +70,15 @@ The sheet-cutting and clip-building scripts are in the PokeBuddy workspace
 same way, flip each frame to face right, and encode animated WebP losslessly
 with per-frame durations. Then right-click the mate and choose
 **Character > Reload characters**.
+
+On 2026-12-13 the pack was rebuilt from a new set of dark-background 4x4
+Gemini sheets (16 poses each): idle, sit, sleep, Happy (play bow), Prance,
+Spin, Zoomies, Star Jump, Nod Off, Snow Shake, Pounce, Mousing Dive,
+Burrow & Peek, Groom Paw, Run (pixel gallop, nearest-neighbour scaled) and
+the Ice Twirl signature were re-cut (luminance flood + fragment merge),
+normalized to the same 512 canvas/anchor facing right, and encoded
+losslessly with Pillow (holds as per-frame durations, no baked transforms
+or dissolves). Walk keeps the refined stepping sheet from the previous
+repack and Aurora Look keeps its earlier pose sheet (aurora ribbons are
+rejected overlay slop). Sheets live in the PokeBuddy workspace
+(banana/vulpix-2026-12-13) as the reference point.
