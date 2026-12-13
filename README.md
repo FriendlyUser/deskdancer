@@ -173,19 +173,20 @@ and how to change it, is in
 ![Vulpix in five poses](docs/vulpix.png)
 
 **Vulpix**, in its Alolan form, is a snow-white fox with a great cloud of a tail,
-animated from Gemini-generated sprite sheets: eight drawings to a sheet, cut out on
-their white background, turned to face right, and held a little longer or shorter as
-the pose asks. Standing, it blinks and looks about; it trots on all four legs, sits
-politely, and curls into its tail to nap. Its dances are **Happy** (a play bow),
-**Spin**, **Bounce** (hopping in place until its fur squashes), **Zoomies**,
-**Star Jump**, **Prance**, **Snow Shake**, shaking snow out of its fur, and **Aurora Look**,
-gazing up at the sky with a paw raised, and it has a signature dance, **Ice Twirl**:
-a spin with ice sparkles. Its actions are **Pounce**, wiggling its rear in a play
-bow before it leaps; **Mousing Dive**, head-first into a snow pile with its tail up,
-emerging snow-capped and shaking it off; **Burrow & Peek**, digging into the snow
-until only its tail shows, then popping back out; **Groom Paw**, licking a paw and washing its face until it sits up content; **Run**, a headlong gallop across the screen; and **Nod Off**. Pick it under
-**Character**, or start with `--character vulpix`. How it was made is in
-[characters/vulpix/_source](characters/vulpix/_source/README.md).
+rebuilt from scratch from sprite sheets drawn frame by frame on a green screen and
+cut out pose by pose. Standing, it blinks and looks about; it trots along, breaks
+into bounding zoomies, sits up politely, and curls tight into its tail to nap. Its
+dances are **Happy Leaps** (its generic dance: bounding with joy), **Happy** (a
+play bow), **Prance**, **Spin** (right round to its back and back again),
+**Star Jump**, and **Snow Shake**, shaking its whole body, and it has a signature
+dance, **Ice Twirl**: a spin that ends in a burst of ice sparkles. Its actions are
+**Pounce** (a crouch, a star-jumping leap, and a landing), **Mousing Dive**
+(sniffing the snow, digging, diving head-first until only its tail shows in the
+pile, then bursting out and shaking the snow off), **Groom Paw** (sitting up to
+lick a paw and wash its face), and **Nod Off** (sitting down, nodding off with
+little zzz's, curling up asleep, then starting awake with a yawn and a stretch).
+Pick it under **Character**, or start with `--character vulpix`. How it
+was made is in [characters/vulpix/_source](characters/vulpix/_source/README.md).
 
 ![Deerling in five poses](docs/deerling.png)
 
