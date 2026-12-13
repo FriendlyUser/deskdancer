@@ -23,7 +23,7 @@
     "walk": {
       "file": "walk.webp",
       "anchor": [
-        256,
+        257,
         498
       ],
       "loop": true
@@ -34,7 +34,8 @@
         257,
         497
       ],
-      "loop": true
+      "loop": true,
+      "scale": 1.15
     },
     "dance_happy": {
       "file": "dance_happy.webp",
