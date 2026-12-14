@@ -24,6 +24,8 @@ public sealed class App : Application
     public static CliOptions Options { get; set; } = new();
 
     public Settings Settings { get; private set; } = new();
+    /// <summary>Debug labels are on: either saved in the settings, or asked for with --debug for this run.</summary>
+    public bool DebugLabels => Settings.Debug || Options.Debug;
     public CharacterLibrary Library { get; } = new();
     public BeatClock Clock { get; } = new();
     public Conductor Conductor { get; private set; } = null!;
@@ -190,7 +192,7 @@ public sealed class App : Application
     public void ApplySettings()
     {
         if (Math.Abs(Clock.Bpm - Math.Clamp(Settings.Bpm, 40, 240)) > 0.001) Clock.Bpm = Settings.Bpm;
-        foreach (var mate in Mates) mate.Topmost = Settings.AlwaysOnTop;
+        foreach (var mate in Mates) { mate.Topmost = Settings.AlwaysOnTop; mate.SetDebugLabels(DebugLabels); }
         // Reminders switched off put their note away at once; switched on, say what is due.
         Reminders?.Tick();
     }

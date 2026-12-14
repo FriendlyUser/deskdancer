@@ -9,7 +9,7 @@ namespace DeskDancer;
 /// <summary>Command-line switches. Running with none just starts the mate.</summary>
 public sealed class CliOptions
 {
-    public bool Help, Version, Fresh, SmokeTest, Screenshots, Verbose;
+    public bool Help, Version, Fresh, SmokeTest, Screenshots, Verbose, Debug;
     public string? Character, CharactersFolder, ExportSample, RenderTest, Out, UpdateFeed, PlaySound;
     public double Seconds = 12;
     public int Volume = 70;
@@ -26,6 +26,7 @@ public sealed class CliOptions
           --characters <folder>   Also look for character folders here
           --fresh                 Ignore saved settings for this run
           --verbose               Print state changes to the console
+          --debug                 Label each mate with the animation it is showing, for this run only
           --help, --version
 
         Developer tools:
@@ -57,6 +58,7 @@ public sealed class CliOptions
                 case "--version": o.Version = true; break;
                 case "--fresh": o.Fresh = true; break;
                 case "--verbose": o.Verbose = true; break;
+                case "--debug": o.Debug = true; break;
                 case "--smoke-test": o.SmokeTest = true; break;
                 case "--screenshots": o.Screenshots = true; break;
                 case "--character": o.Character = Next(); break;

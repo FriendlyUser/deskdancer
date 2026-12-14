@@ -88,6 +88,9 @@ public sealed class Settings
     /// <summary>Let clicks on the empty area around a mate reach the windows underneath.</summary>
     public bool ClickThrough { get; set; } = true;
 
+    /// <summary>Debug mode: draw a label over each mate naming the animation it is showing (its state and clip, with the move's or action's own name where it has one). Switched on the Settings window; --debug does the same for one run without saving it.</summary>
+    public bool Debug { get; set; }
+
     /// <summary>
     /// Look for a newer version every so often, download it, and restart into it when the
     /// mates are at rest. Switched off, the program only looks when asked to on the Settings
@@ -197,6 +200,7 @@ public sealed class Settings
         Effects = fresh.Effects;
         AlwaysOnTop = fresh.AlwaysOnTop;
         ClickThrough = fresh.ClickThrough;
+        Debug = fresh.Debug;
         AutoUpdate = fresh.AutoUpdate;
         Reminders = fresh.Reminders;
         Sounds = fresh.Sounds;

@@ -50,6 +50,9 @@ public sealed class MateWindow : Window
     PixelPoint _pressAt;
     double _grabDx, _grabDy;
 
+    /// <summary>Switches this mate's debug label on or off, as the settings do.</summary>
+    public void SetDebugLabels(bool on) => _view.DebugLabels = on;
+
     public MateWindow(App app, MateSettings settings)
     {
         _app = app;
@@ -60,6 +63,7 @@ public sealed class MateWindow : Window
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Topmost = app.Settings.AlwaysOnTop;
+        _view.DebugLabels = app.DebugLabels;
         ShowInTaskbar = false;
         ShowActivated = false;
         CanResize = false;
