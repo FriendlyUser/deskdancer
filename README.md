@@ -821,6 +821,8 @@ where that is on your computer and opens the folder.
 
 ## How it is put together
 
+Guides for working on the code and on character packs are in [AGENTS.md](AGENTS.md) (the short way in for AI agents), [docs/BUILDING.md](docs/BUILDING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CHARACTERS.md](docs/CHARACTERS.md) and [docs/API.md](docs/API.md). The full account is in [docs/TECHNICAL_HANDOFF.md](docs/TECHNICAL_HANDOFF.md).
+
 ```
 src/DeskDancer/
   Engine/       Behaviour and choreography. No UI code in here.
