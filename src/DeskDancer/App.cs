@@ -192,7 +192,7 @@ public sealed class App : Application
     public void ApplySettings()
     {
         if (Math.Abs(Clock.Bpm - Math.Clamp(Settings.Bpm, 40, 240)) > 0.001) Clock.Bpm = Settings.Bpm;
-        foreach (var mate in Mates) mate.Topmost = Settings.AlwaysOnTop;
+        foreach (var mate in Mates) { mate.Topmost = Settings.AlwaysOnTop; mate.SetDebugLabels(DebugLabels); }
         // Reminders switched off put their note away at once; switched on, say what is due.
         Reminders?.Tick();
     }

@@ -14,6 +14,8 @@ public sealed class MateView : Control
     public ICharacter? Character { get; set; }
     /// <summary>Character height in device-independent pixels.</summary>
     public double CharacterHeight { get; set; } = 150;
+    /// <summary>Debug mode: draw a label naming the animation being shown. Set by the window, which owns the settings; this view is also compiled into the Android app, where there is no desktop App type to ask.</summary>
+    public bool DebugLabels { get; set; }
     /// <summary>Screen pixels per device-independent pixel.</summary>
     public double Scaling { get; set; } = 1;
     /// <summary>Top-left corner of the window in screen pixels.</summary>
@@ -82,6 +84,6 @@ public sealed class MateView : Control
             MateRenderer.DrawParticle(ctx, p, new Point((p.X - OriginX) / s, (p.Y - OriginY) / s), h);
         }
 
-        if ((Application.Current as App)?.DebugLabels == true) DrawDebugLabel(ctx, brain);
+        if (DebugLabels) DrawDebugLabel(ctx, brain);
     }
 }
