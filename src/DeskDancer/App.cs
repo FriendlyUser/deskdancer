@@ -24,6 +24,8 @@ public sealed class App : Application
     public static CliOptions Options { get; set; } = new();
 
     public Settings Settings { get; private set; } = new();
+    /// <summary>Debug labels are on: either saved in the settings, or asked for with --debug for this run.</summary>
+    public bool DebugLabels => Settings.Debug || Options.Debug;
     public CharacterLibrary Library { get; } = new();
     public BeatClock Clock { get; } = new();
     public Conductor Conductor { get; private set; } = null!;

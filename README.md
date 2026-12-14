@@ -303,7 +303,7 @@ change, on one page. Every change takes effect straight away.
 | --- | --- |
 | **This mate** | The character and the size of the mate whose menu you opened it from. |
 | **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, and the tempo. |
-| **On the desktop** | Always on top, and click through empty space. |
+| **On the desktop** | Always on top, click through empty space, and **Debug labels**, which draws a label over each mate naming the animation it is showing. |
 | **Reminders and calendar** | The **Reminders** switch, the **Reminder sounds** switch, a button that opens the [reminders window](#reminders-and-a-calendar), and **Choose the sounds...**, which opens it at its **Sounds** card. |
 | **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; switched off, changes last until you quit unless you press **Save now**), **Reset to defaults** (the tempo, the switches and the moves; your mates and characters are kept), and where the settings file is, with **Open folder**. |
@@ -806,6 +806,8 @@ where that is on your computer and opens the folder.
                         name such as "mochi"
 --characters <folder>   Also look for character folders here
 --fresh                 Ignore saved settings for this run
+--debug                 Label each mate with the animation it is showing, for this
+                        run only (the Settings window switch does the same for good)
 --version               Say which version this is, and exit
 --update-feed <where>   Look for new versions in this folder or at this web address
                         instead of on GitHub, and look straight away: for trying

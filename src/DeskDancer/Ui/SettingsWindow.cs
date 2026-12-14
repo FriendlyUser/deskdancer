@@ -119,6 +119,8 @@ public sealed class SettingsWindow : Window
         desktop.Children.Add(Switch("Always on top", nameof(Settings.AlwaysOnTop), () => settings.AlwaysOnTop, on => settings.AlwaysOnTop = on));
         if (ClickThrough.Supported)
             desktop.Children.Add(Switch("Click through empty space", nameof(Settings.ClickThrough), () => settings.ClickThrough, on => settings.ClickThrough = on));
+        desktop.Children.Add(Switch("Debug labels", nameof(Settings.Debug), () => settings.Debug, on => settings.Debug = on));
+        desktop.Children.Add(Note("Draws a label over each mate naming the animation it is showing - handy for seeing which clip is playing."));
 
         // Reminders and the calendar.
         var reminders = Card(left, "Reminders and calendar", out _);
