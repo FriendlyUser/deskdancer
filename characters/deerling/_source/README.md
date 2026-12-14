@@ -67,6 +67,10 @@ right where needed, nearest-neighbour scaled onto the same canvas (so the
 pixel art stays crisp), and encoded losslessly. Run is an action with
 travel: the mate gallops across the screen while it plays.
 
+On 2026-12-14 `idle`, `sit` and `walk` were rebuilt from new 4x4 green-screen Gemini sheets (standing blink, lying-down blink, trotting gait; `Gemini_Generated_Image_9l84i9l84i9l84i9`, `adbiagadbiagadbi`, `lwx08qlwx08qlwx0`): chroma flood from the cell borders, largest piece kept, strong-green pockets removed, eroded and feathered. Idle and sit are bottom/centre-aligned per frame (sit also per-frame height-normalised, its sheet frames jitter ~4% in drawn size); walk uses one transform anchored on its contact frames. All normalised to the existing canvas heights (idle content 410px, anchor [256, 490]; sit/walk bottoms at 491-492), so `character.json` is unchanged. Script: `build_deeridle.py` in this folder.
+
+On 2026-12-14 all 20 clips were rebuilt to the unified spec in the maintainer's master prompt: 18 from new 4x4 green-screen sheets (blue for graze), chroma-keyed with edge decontamination, one transform per clip anchored on its grounded/standing frames, standing height normalised per clip to 370px in the 512 canvas with hoof baseline y=492, durations stretched from the 16 sheet frames to each clip's spec total (action_run kept at exactly 1.36s over its 16 frames), and every anchor in `character.json` set to [256, 492] (names and run travel preserved). `dance_happy` and `dance_bounce` had no new sheets, so their existing frames were renormalised onto the same scale/anchor. Script: `build_rebuild20.py` in this folder.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace
