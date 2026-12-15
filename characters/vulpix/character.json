@@ -36,6 +36,14 @@
       ],
       "loop": true
     },
+    "drag": {
+      "file": "drag.webp",
+      "anchor": [
+        256,
+        495
+      ],
+      "loop": true
+    },
     "dance": {
       "file": "dance.webp",
       "anchor": [
