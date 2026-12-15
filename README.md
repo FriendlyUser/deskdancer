@@ -198,8 +198,8 @@ itself down to nap. Its dances are **Happy**, **Spin**, **Trot Happy**, **Bounce
 head as it shakes, **Frolic**, bounding along with stiff-legged hops, and
 **Foreleg Stamp**, pawing the ground in time, and it has a signature dance,
 **Take Down**: a crouch, a dash, and a burst. Its actions are **Graze & Nibble**,
-lowering its head to nibble with a petal left on its nose; **Butterfly Watch**,
-its head turning and tilting as it follows something just out of frame;
+lowering its head to nibble a tuft of grass; **Butterfly Watch**, watching a
+butterfly flutter down to its nose and away again;
 **Sneeze**, when the pollen gets to it; **Play Kick**, bucking and kicking its hind legs out in play; **Run**, galloping across the screen; and **Nod Off**. Pick it under
 **Character**, or start with `--character deerling`. How it was made is in
 [characters/deerling/_source](characters/deerling/_source/README.md).

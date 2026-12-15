@@ -81,3 +81,33 @@ durations in the ANMF headers. The rebuild script is `build_newsheets.py`
 in this folder; the sheets stay in the maintainer's personal workspace
 (files/docs/deskdancer-vulpix-newsheets-20261213/). The other
 twelve clips are unchanged from the green-screen sheets above.
+
+## 2026-12-14: full-pack quality refinement
+
+All 16 clips were audited frame by frame and refined with `build_refine.py`:
+
+- **Edge cleanup**: stripped the exterior white and mottled-grey cutout halos
+  (plus stray warm-tan backdrop specks) from `walk` (formerly `run.webp`),
+  `sit`, `sleep` and `action_mousing_dive`, exposing crisp dark outlines on
+  both dark and light desktops. Applied hue-safe green chroma despill and
+  outer-edge decontamination across all 16 clips (preserving icy cyan paws,
+  ice ribbons and golden sparkles).
+- **Loop seams & ghost frames**: dropped the double-exposed cross-dissolve
+  midpoint frames at the end of `dance`, `dance_happy`, `dance_spin`,
+  `dance_snow_shake`, `dance_zoomies` and `dance_prance`.
+- **Floor anchoring & proportions**: fixed `dance_zoomies` levitating ~183px
+  above the floor anchor, `dance` floating ~33px high, `dance_prance` floating
+  ~16px high, and `action_nod_off` slightly floating; restored the parabolic
+  airborne leap arc on `action_mousing_dive` (previously bottom-pinned);
+  renormalised `dance`, `dance_happy`, `dance_spin`, `dance_snow_shake`,
+  `dance_prance` and `walk` onto `scale: 1.0` matching `idle` proportions
+  (grounded paws at `y=490`, centred on `x=256`, anchor `[256, 495]`), while
+  keeping native-small `dance_zoomies` and `action_nod_off` un-upscaled with
+  exact integer shifts.
+- **Sleep, walk & timings**: narrowed `sleep.webp` to the 9-frame curled-asleep
+  breathing sheet (`f9..f17`) so Vulpix stays asleep throughout `MateState.Sleep`;
+  replaced the orphaned old `walk.webp` and `run.webp` alias with a single
+  canonical `walk.webp`; gave `sit` a smooth 5-frame head-tilt and 180ms blink
+  cycle; fixed WebP one-shot `loop=1` headers on `action_nod_off` and
+  `action_groom_paw`; and smoothed erratic per-frame micro-stutters.
+
