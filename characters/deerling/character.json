@@ -36,6 +36,15 @@
       ],
       "loop": true
     },
+    "drag": {
+      "file": "drag.webp",
+      "anchor": [
+        256,
+        492
+      ],
+      "loop": true,
+      "scale": 1.18
+    },
     "dance_happy": {
       "file": "dance_happy.webp",
       "anchor": [

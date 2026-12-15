@@ -77,6 +77,8 @@ Later on 2026-12-14 all 20 clips were audited frame by frame and refined with `b
 - **Dances & seams**: scaled `dance_bounce` down from `395px` (+7.6% oversized) to `367px` matching `idle` and dropped its duplicate end frame (`f7` ~= `f0`) for a springy 7-frame loop; reordered `dance_star_jump` to start upright (`f12`) with a monotonic crouch entry so entering from `idle` and looping are both seamless (cutting the loop seam jump roughly in half).
 - **Edges, timings & manifest**: despilled green chroma fringe across all 19 green-screen clips (notably `action_butterfly_watch` wings, `dance_star_jump` sparkles and `action_sig_take_down`) and blue-screen fringe on `action_graze_nibble` (preserving the green grass tuft); removed tiny stray noise specks; tuned stride, spin and action timings; added `"name": "Take Down"` to `action_sig_take_down` in `character.json` (fixing `"Sig Take Down"` in menus); and replaced `action_run`'s linear `travel` with an eased acceleration/deceleration curve synced to the gallop frames so hooves never slide while standing still.
 
+On 2026-12-15 a dedicated `drag.webp` clip (also covering `fall` via DeskDancer's fallback) was added from an AI-generated (Gemini) 4x2 chroma-green sprite sheet referenced from Deerling's canonical standing pose: scruff-dangling mid-air loop with all four hooves kicking and surprised expression (8 frames, 700ms total, native 1:1 resolution with `scale: 1.18` in `character.json` matching `idle` head proportions, anchor `[256, 492]`, hue-safe green despill and outer-edge decontamination, lossless animated WebP). Script: `build_drag.py` in this folder.
+
 ## Rebuilding
 
 The sheet-cutting and clip-building scripts are in the PokeBuddy workspace

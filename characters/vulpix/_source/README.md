@@ -37,9 +37,8 @@ The sheets themselves are large and stay in the maintainer's workspace.
 | grooming (48) | `action_groom_paw` |
 
 One further standing sheet (16 poses, alert looking-around) was made as a
-spare idle variant and is not used. There are no drag or fall sheets yet, so
-being carried or dropped falls back to the idle picture with the app's swing
-motion.
+spare idle variant and is not used. A dedicated `drag` clip (also used as the
+fallback for `fall`) was added on 2026-12-15; see below.
 
 ## Rebuilding
 
@@ -110,4 +109,14 @@ All 16 clips were audited frame by frame and refined with `build_refine.py`:
   canonical `walk.webp`; gave `sit` a smooth 5-frame head-tilt and 180ms blink
   cycle; fixed WebP one-shot `loop=1` headers on `action_nod_off` and
   `action_groom_paw`; and smoothed erratic per-frame micro-stutters.
+
+## 2026-12-15: drag animation
+
+Added a dedicated `drag.webp` clip (which also covers `fall` via DeskDancer's
+fallback) from an AI-generated (Gemini) 4x2 chroma-green sprite sheet
+referenced from Vulpix's canonical standing frame: scruff-dangling mid-air loop
+with kicking cyan paws, swaying tail, wide surprised eyes and flattened-ear kick
+peak (8 frames, 725ms total, native 1:1 resolution on the 512x512 canvas with
+anchor `[256, 495]`, hue-safe green despill and outer-edge decontamination,
+lossless animated WebP). Script: `build_drag.py` in this folder.
 
