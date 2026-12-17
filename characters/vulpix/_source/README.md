@@ -120,3 +120,13 @@ peak (8 frames, 725ms total, native 1:1 resolution on the 512x512 canvas with
 anchor `[256, 495]`, hue-safe green despill and outer-edge decontamination,
 lossless animated WebP). Script: `build_drag.py` in this folder.
 
+
+## 2026-12-16: icy breeze action
+
+Added `action_icy_breeze.webp` from an AI-generated (Gemini) 4x2 chroma-green
+sprite sheet referenced from Vulpix's canonical standing frame: inhale, brace,
+sustained icy-cyan frost gust blast, and settle back to standing (10 frames
+with sustained blast flutter, 1420ms total, one-shot `loop=1`, lossless WebP
+on the 512x512 canvas with anchor `[256, 495]` and `scale: 1.056`, hue-safe
+green despill on the body plus green-screen colour unmixing and soft right-edge
+feathering on the translucent frost wisps; script `build_icy_breeze.py`).

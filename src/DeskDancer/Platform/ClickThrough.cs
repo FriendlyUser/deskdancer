@@ -65,7 +65,89 @@ public static class ClickThrough
         return false;
     }
 
+    /// <summary>
+    /// True where a whole window can be made click-through while still drawing everything
+    /// on it: Windows, macOS and X11 can; a Wayland window cannot be shaped that way.
+    /// </summary>
+    public static bool SupportsFullOverlay =>
+        !_failed && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux());
+
+    /// <summary>
+    /// Makes the whole of <paramref name="window"/> click-through, without clipping what it
+    /// draws, and without it ever taking the focus: for an overlay drawn over the desktop.
+    /// Windows gets the extra window styles for it, macOS is told to ignore the mouse, and
+    /// on X11 it is given an empty input shape (the drawing shape is left alone). Returns
+    /// false where that cannot be done (such as Wayland), so that nothing is drawn over the
+    /// screen that could swallow a click.
+    /// </summary>
+    public static bool MakeFullyClickThrough(Window window)
+    {
+        var handle = window.TryGetPlatformHandle();
+        if (handle == null || handle.Handle == IntPtr.Zero) return false;
+        try
+        {
+            if (OperatingSystem.IsWindows() && handle.HandleDescriptor == "HWND")
+            {
+                MakeFullyClickThroughWindows(handle.Handle);
+                return true;
+            }
+            if (OperatingSystem.IsLinux() && handle.HandleDescriptor == "XID")
+            {
+                return MakeFullyClickThroughX11(handle.Handle);
+            }
+            if (OperatingSystem.IsMacOS() && MacWindow(window) is { } nsWindow && nsWindow != IntPtr.Zero)
+            {
+                Send(nsWindow, sel_registerName("setIgnoresMouseEvents:"), true);
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            _failed = true;
+            Log.Error("A click-through overlay is not available on this system", ex);
+        }
+        return false;
+    }
+
     // ---- Windows ----
+
+    const int GwlExStyle = -20;
+    const long WsExTransparent = 0x00000020, WsExLayered = 0x00080000, WsExNoActivate = 0x08000000, WsExToolWindow = 0x00000080;
+    const uint LwaAlpha = 0x00000002;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr value);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    static extern int SetWindowLongW(IntPtr hWnd, int nIndex, int value);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint colourKey, byte alpha, uint flags);
+
+    static void MakeFullyClickThroughWindows(IntPtr hwnd)
+    {
+        long add = WsExTransparent | WsExLayered | WsExNoActivate | WsExToolWindow;
+        if (IntPtr.Size == 8)
+        {
+            long style = GetWindowLongPtrW(hwnd, GwlExStyle).ToInt64();
+            SetWindowLongPtrW(hwnd, GwlExStyle, (IntPtr)(style | add));
+            // A window made layered after it is shown is invisible until it is told how to be drawn.
+            if ((style & WsExLayered) == 0) SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha);
+        }
+        else
+        {
+            int style = GetWindowLongW(hwnd, GwlExStyle);
+            SetWindowLongW(hwnd, GwlExStyle, style | (int)add);
+            if ((style & WsExLayered) == 0) SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha);
+        }
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [MarshalAs(UnmanagedType.Bool)] bool redraw);
@@ -317,18 +399,38 @@ public static class ClickThrough
     [DllImport("libXext.so.6")]
     static extern void XShapeCombineMask(IntPtr display, IntPtr window, int kind, int xOff, int yOff, IntPtr mask, int op);
 
+    /// <summary>
+    /// Opens the private connection the shapes are set over, once, and makes sure the display
+    /// has the shape extension. False (and <see cref="_failed"/>) when it has not.
+    /// </summary>
+    static bool EnsureDisplay()
+    {
+        if (_display != IntPtr.Zero) return true;
+        // A private connection: any client may set another window's shape.
+        _display = XOpenDisplay(IntPtr.Zero);
+        if (_display == IntPtr.Zero || XShapeQueryExtension(_display, out _, out _) == 0)
+        {
+            _failed = true;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// X11: an empty input shape, which leaves the whole window drawn and takes no clicks at
+    /// all. (The bounding shape, which is what is drawn, is not touched.)
+    /// </summary>
+    static bool MakeFullyClickThroughX11(IntPtr window)
+    {
+        if (!EnsureDisplay()) return false;
+        XShapeCombineRectangles(_display, window, ShapeInput, 0, 0, [], 0, ShapeSet, 0);
+        XFlush(_display);
+        return true;
+    }
+
     static bool ApplyX11(IntPtr window, PixelRect? solid)
     {
-        if (_display == IntPtr.Zero)
-        {
-            // A private connection: any client may set another window's shape.
-            _display = XOpenDisplay(IntPtr.Zero);
-            if (_display == IntPtr.Zero || XShapeQueryExtension(_display, out _, out _) == 0)
-            {
-                _failed = true;
-                return false;
-            }
-        }
+        if (!EnsureDisplay()) return false;
 
         if (solid is { } r)
         {

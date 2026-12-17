@@ -1025,6 +1025,110 @@ public static class SmokeTest
                 if (one.MateId == two.MateId) Fail("two mates have the same id");
                 if (Math.Abs(CentreX(two) - 900) > 1) Fail($"a mate's place on the bus is {CentreX(two):0.#}, not 900");
                 Clear();
+
+                // 9. Vulpix's Icy Breeze is a gust of wind, and the sounds it and the wall impacts
+                //    ask for are in the program itself - but not among the reminders' sounds.
+                var breezeClip = vulpix.ActionClips.FirstOrDefault(c => c.Id == "action_icy_breeze");
+                if (breezeClip.Id == null) Fail("Vulpix has no Icy Breeze action");
+                if (breezeClip.Interaction is not { } gust || !gust.IsWindGust || gust.TriggerFrame != 5)
+                    Fail($"Icy Breeze should be a wind gust at frame 5, and is {breezeClip.Interaction?.Type ?? "nothing"} at frame {breezeClip.Interaction?.TriggerFrame}");
+                if (breezeClip.Sound != "icy_breeze.wav") Fail($"Icy Breeze should ask for its own sound, and asks for '{breezeClip.Sound}'");
+                foreach (string sound in new[] { "icy_breeze.wav", "icy_breeze", "wall_bonk.wav" })
+                    if (app.SoundLibrary.EffectBytes(sound) is not { } bytes || WavSound.Read(bytes) == null)
+                        Fail($"the sound '{sound}' should be in the program as a WAV file");
+                if (app.SoundLibrary.EffectBytes("no_such_sound") != null || app.SoundLibrary.EffectBytes("../Sounds/chime") != null
+                    || app.SoundLibrary.EffectBytes("") != null)
+                    Fail("a sound that is not there, or a name that leads out of the sounds folder, was found");
+                if (SoundLibrary.BuiltIn.Select(sound => sound.Id).ToList() is not ["chime", "alarm", "eating", "sleeping"])
+                    Fail("the sounds a reminder can play should still be only the four that come with the program");
+                Note($"Icy Breeze is a wind gust at frame {gust.TriggerFrame}; its sound and the wall's are in the program ({app.SoundLibrary.EffectBytes("icy_breeze.wav")!.Length} and {app.SoundLibrary.EffectBytes("wall_bonk.wav")!.Length} bytes), and not among the reminders' {SoundLibrary.BuiltIn.Length}");
+
+                // 10. The real Icy Breeze: Vulpix's action blows every other mate on the screen
+                //     into the wall, asks for both sounds, and they land in a row, 48 DIP apart.
+                Clear();
+                Ready(vulpix, "action_icy_breeze");
+                var breezeCaster = At(vulpix, 700);
+                var blownA = At(munchlax, 900);
+                var blownB = At(deerling, 1100);
+                string? castSound = null;
+                int breezesDrawn = 0;
+                var wallSounds = new List<string>();
+                var breezeHits = new List<(double X, int Side)>();
+                breezeCaster.SoundRequested += s => castSound ??= s;
+                breezeCaster.BreezeTriggered += _ => breezesDrawn++;
+                foreach (var mate in new[] { blownA, blownB })
+                {
+                    mate.SoundRequested += s => wallSounds.Add(s);
+                    mate.WallBonked += (x, _, side) => breezeHits.Add((x, side));
+                }
+                if (!breezeCaster.DoAction("action_icy_breeze")) Fail("Icy Breeze did not start");
+                bool showedBreeze = false;
+                Run(3.0, () => showedBreeze |= breezeCaster.Clip == "action_icy_breeze");
+                if (!showedBreeze) Fail("Icy Breeze was never shown by the caster");
+                if (castSound != "icy_breeze.wav") Fail($"Icy Breeze should ask for its own sound, not '{castSound}'");
+                if (breezesDrawn == 0) Fail("no breeze was drawn for Icy Breeze");
+                if (breezeHits.Count != 2 || breezeHits.Any(hit => hit.Side != 1))
+                    Fail($"{breezeHits.Count} mate(s) hit a wall in Icy Breeze, and both should have hit the right one");
+                if (wallSounds.Count != 2 || wallSounds.Any(s => s != "wall_bonk.wav"))
+                    Fail("each wall impact should ask for its sound: " + string.Join(", ", wallSounds));
+                double breezeGap = Math.Abs(Dip(blownA.FootX, 1) - Dip(blownB.FootX, 1));
+                if (Math.Abs(breezeGap - 48) > 1) Fail($"the two should land 48 DIP apart, and landed {breezeGap:0.0} apart");
+                if (blownA.State != MateState.Idle || blownB.State != MateState.Idle)
+                    Fail($"a mate did not settle after Icy Breeze: {blownA.State}, {blownB.State}");
+                Note($"Icy Breeze blew two mates into the right wall, played '{castSound}' and '{string.Join("', '", wallSounds)}', and landed them {breezeGap:0.0} DIP apart");
+                Clear();
+            }),
+            // The breeze over the desktop: one window, kept and used again, that is click-through,
+            // never takes the focus, and only draws (and asks for frames) while a gust is playing.
+            new(0.543, "breeze overlay", () =>
+            {
+                [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+                static void Fail(string why) => throw new InvalidOperationException("breeze overlay: " + why);
+                // However it was left by whatever came before, it is at rest now.
+                app.BreezeOverlay?.Stop();
+                if (app.BreezeOverlay is { IsPlaying: true } or { IsVisible: true }) Fail("it did not stop");
+
+                var interaction = new ClipInteraction(ClipInteraction.WindGust, Target: "all_other_mates_same_monitor",
+                    InterruptStates: [], DurationMs: 600, Vfx: new BreezeVfxSpec("icy_breeze", 24, "#C8F0FF"));
+                var message = new MateEffectMessage("test-mate", "vulpix", "action_icy_breeze", interaction, 0, 1,
+                    First().Brain.CurrentBoundsDip(), true, 0);
+                bool drawn = app.TriggerBreeze(First(), message);
+                var overlay = app.BreezeOverlay ?? throw new InvalidOperationException("breeze overlay: a gust made no overlay");
+                if (overlay.IsActive || overlay.Focusable || overlay.ShowActivated) Fail("it takes the focus");
+                if (!drawn)
+                {
+                    // Where a window cannot be made fully click-through (some Wayland setups), a
+                    // whole-screen window that took clicks would be worse than no breeze.
+                    if (overlay.IsPlaying || overlay.IsVisible) Fail("it could not be made click-through, and was shown anyway");
+                    Note("a window cannot be made fully click-through here, so the breeze stayed hidden");
+                }
+                else
+                {
+                    if (!overlay.IsPlaying || !overlay.IsVisible) Fail("it is not playing");
+                    if (!overlay.ClickThroughApplied) Fail("it was not made click-through");
+                    if (overlay.ActiveParticleCount <= 0) Fail("it has nothing moving");
+                    var area = First().ScreenArea;
+                    int bursts = overlay.WallBurstCount;
+                    overlay.AddWallImpact(area.Right, area.Y + area.Height / 2.0, 1);
+                    if (overlay.WallBurstCount != bursts + 1 || overlay.ActiveParticleCount <= 0) Fail("a wall impact made no burst");
+                    Note($"the breeze plays over {area.Width}x{area.Height} screen units with {overlay.ActiveParticleCount} pieces moving");
+                }
+
+                // Where click-through cannot be had, nothing is shown and nothing goes wrong.
+                overlay.Stop();
+                overlay.ForceUnsupportedOverlay = true;
+                if (overlay.Trigger(null, First().ScreenArea, ScreenUnits.PerDip(First()), -1, null, 400) || overlay.IsPlaying || overlay.IsVisible)
+                    Fail("with click-through impossible, it was started anyway");
+                overlay.ForceUnsupportedOverlay = false;
+
+                // And where it can, it starts again (the same window) and stops cleanly, hidden.
+                if (drawn)
+                {
+                    if (!overlay.Trigger(null, First().ScreenArea, ScreenUnits.PerDip(First()), -1, null, 300)) Fail("it did not start again");
+                    overlay.Stop();
+                    if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0) Fail("it did not stop cleanly");
+                }
+                Note("the breeze overlay is made when a gust needs it, plays click-through without the focus, and stops hidden");
             }),
             new(0.545, "action on screen", () =>
             {

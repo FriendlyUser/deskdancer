@@ -805,10 +805,11 @@ public static class ReminderChecks
         Directory.CreateDirectory(scratch);
         var library = new SoundLibrary { UsualFolder = Path.Combine(scratch, "sounds") };
 
-        // The four that come with the program are inside it, and are sounds.
+        // The four that come with the program are inside it, and are sounds. (The sounds the
+        // mates' clips ask for are inside it too, but they are not the reminders' to choose from.)
+        var inside = typeof(SoundLibrary).Assembly.GetManifestResourceNames();
         check(SoundLibrary.BuiltIn.SequenceEqual([("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping")]) && SoundLibrary.Default == "chime"
-              && typeof(SoundLibrary).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("DeskDancer.Sounds.", StringComparison.Ordinal)).Order()
-                  .SequenceEqual(SoundLibrary.BuiltIn.Select(sound => $"DeskDancer.Sounds.{sound.Id}.wav").Order()),
+              && SoundLibrary.BuiltIn.All(sound => inside.Contains($"DeskDancer.Sounds.{sound.Id}.wav")),
             "the sounds that come with the program are a chime, an alarm, eating and sleeping, and each is inside the program");
         foreach (var (id, name) in SoundLibrary.BuiltIn)
         {
