@@ -28,6 +28,9 @@
     <!-- Phones are arm64; the x64 build is for the emulator the CI test runs on. -->
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
+
+    <!-- What DeploymentPack.targets adds the chosen character packs as: assets inside the APK. -->
+    <DeploymentPackAssetKind>AndroidAsset</DeploymentPackAssetKind>
   </PropertyGroup>
 
   <ItemGroup>
@@ -58,14 +61,11 @@
   </ItemGroup>
 
   <!--
-    Every character pack in the repository's characters folder ships inside the APK. They are
+    The chosen character packs ship inside the APK (see deployment-pack.json). They are
     copied out of it into the app's own storage on first start, because the pack loader reads
     ordinary files. Working files (a pack's _source folder) stay behind, as the app never reads
     them. Remix, the robot drawn in code, needs no files.
   -->
-  <ItemGroup>
-    <AndroidAsset Include="..\..\characters\*\**\*" Exclude="..\..\characters\*\_source\**"
-                  Link="Assets\characters\%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
+  <Import Project="..\..\packaging\DeploymentPack.targets" />
 
 </Project>

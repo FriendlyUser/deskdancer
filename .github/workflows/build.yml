@@ -8,6 +8,12 @@ on:
       mac_smoke_runs:
         description: Times to run the smoke test on each Mac, to chase a failure that only happens now and then
         default: "1"
+      characters:
+        description: Comma-separated character ids or subfolders to build, overriding deployment-pack.json. Empty builds every character.
+        default: ""
+      deployment_pack:
+        description: Path to a deployment pack JSON file. Empty uses deployment-pack.json.
+        default: ""
   # The release workflow runs this one to build and test what it publishes.
   workflow_call:
     inputs:
@@ -15,6 +21,14 @@ on:
         description: >-
           The version being released, like 1.2.0. Left empty, the packages are made with the
           version in DeskDancer.csproj, only to be sure that they can be.
+        type: string
+        default: ""
+      characters:
+        description: Comma-separated character ids or subfolders to build, overriding deployment-pack.json. Empty builds every character.
+        type: string
+        default: ""
+      deployment_pack:
+        description: Path to a deployment pack JSON file. Empty uses deployment-pack.json.
         type: string
         default: ""
 
@@ -52,14 +66,26 @@ jobs:
       - name: Publish
         if: runner.os != 'macOS'
         shell: bash
-        run: >
-          dotnet publish src/DeskDancer -c Release -r ${{ matrix.rid }} --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=none -o dist/${{ matrix.rid }}
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+          DEPLOYMENT_PACK: ${{ inputs.deployment_pack }}
+        run: |
+          props=()
+          if [ -n "$CHARACTERS" ]; then
+            characters="${CHARACTERS//,/\%2c}"
+            props+=("-p:IncludeCharacters=${characters//;/\%3b}")
+          fi
+          if [ -n "$DEPLOYMENT_PACK" ]; then props+=("-p:DeploymentPack=$DEPLOYMENT_PACK"); fi
+          dotnet publish src/DeskDancer -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=none -o dist/${{ matrix.rid }} ${props[@]+"${props[@]}"}
 
       # On a Mac the publish script also wraps the program up as DeskDancer.app and signs it.
       - name: Publish (macOS)
         if: runner.os == 'macOS'
+        env:
+          DESKDANCER_CHARACTERS: ${{ inputs.characters }}
+          DESKDANCER_DEPLOYMENT_PACK: ${{ inputs.deployment_pack }}
         run: ./publish.sh ${{ matrix.rid }}
 
       # The smoke test starts the real app, drives every feature for a few seconds and

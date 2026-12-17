@@ -6,15 +6,30 @@ name: android
 
 on:
   push:
-    paths: ["src/**", "characters/**", ".github/workflows/android.yml", ".github/android/**"]
+    paths: ["src/**", "characters/**", "deployment-pack.json", "packaging/DeploymentPack.targets", ".github/workflows/android.yml", ".github/android/**"]
   pull_request:
-    paths: ["src/**", "characters/**", ".github/workflows/android.yml", ".github/android/**"]
+    paths: ["src/**", "characters/**", "deployment-pack.json", "packaging/DeploymentPack.targets", ".github/workflows/android.yml", ".github/android/**"]
   workflow_dispatch:
+    inputs:
+      characters:
+        description: "Character ids or subfolders to build, comma-separated, like vulpix,deerling. Empty uses deployment-pack.json; * or all means every character."
+        default: ""
+      deployment_pack:
+        description: "Path to a deployment pack JSON file. Empty uses deployment-pack.json."
+        default: ""
   # The release workflow runs this one, with the version to stamp on the APK.
   workflow_call:
     inputs:
       version:
         description: Version for the APK, like 1.0.0. Left empty, the APK is a test build.
+        type: string
+        default: ""
+      characters:
+        description: Character ids or subfolders to build, comma-separated. Empty uses deployment-pack.json.
+        type: string
+        default: ""
+      deployment_pack:
+        description: Path to a deployment pack JSON file. Empty uses deployment-pack.json.
         type: string
         default: ""
 
@@ -53,6 +68,8 @@ jobs:
       - name: Build the APK
         env:
           VERSION: ${{ inputs.version }}
+          CHARACTERS: ${{ inputs.characters }}
+          DEPLOYMENT_PACK: ${{ inputs.deployment_pack }}
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -63,6 +80,11 @@ jobs:
             IFS=. read -r major minor patch <<< "$VERSION"
             props+=(-p:ApplicationDisplayVersion="$VERSION" -p:ApplicationVersion=$(( major * 10000 + minor * 100 + patch )))
           fi
+          if [ -n "$CHARACTERS" ]; then
+            characters="${CHARACTERS//,/\%2c}"
+            props+=("-p:IncludeCharacters=${characters//;/\%3b}")
+          fi
+          if [ -n "$DEPLOYMENT_PACK" ]; then props+=("-p:DeploymentPack=$DEPLOYMENT_PACK"); fi
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/deskdancer.keystore"
             props+=(-p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/deskdancer.keystore"

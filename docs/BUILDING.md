@@ -42,6 +42,57 @@ every desktop platform plus the Android APK, and publishes them on a tagged
 GitHub release. Installed copies then update themselves. See
 docs/TECHNICAL_HANDOFF.md section 4.5. Never run it unless the owner asks.
 
+## Choosing which characters go into a build
+
+deployment-pack.json, at the repository root, decides which character packs are
+built in:
+
+    {
+      "include": [],
+      "exclude": []
+    }
+
+- include: character ids or subfolder paths under characters/, like "vulpix"
+  or "pokemon/vulpix". Empty means every pack.
+- exclude: the same kind of list, left out after include. So
+  "include": ["vulpix"], "exclude": ["vulpix/dance_spin.webp"] keeps all of
+  Vulpix but one clip.
+- Both lists ignore case, and take forward slashes. Comments (// and /* */)
+  and trailing commas are allowed.
+- _source, _backup and folders starting with a dot are never copied.
+  characters/README.md is kept for the desktop build.
+
+The same choice is made on the command line with MSBuild properties:
+
+    DeploymentPack       another JSON file, instead of deployment-pack.json
+    IncludeCharacters    a list that replaces include, or * / all for every pack
+    ExcludeCharacters    a list added to exclude
+
+For example:
+
+    dotnet build src/DeskDancer -p:IncludeCharacters=vulpix
+    dotnet publish src/DeskDancer -c Release -r linux-x64 -p:IncludeCharacters=vulpix%2cdeerling
+    dotnet publish src/DeskDancer -p:DeploymentPack=/tmp/my-pack.json
+
+MSBuild reads a comma or semicolon on its command line as a separator between
+properties, so a list has to be escaped: write %2c for a comma and %3b for a
+semicolon. The publish scripts below do that for you.
+
+The publish scripts take the same choice as flags or environment variables:
+
+    ./publish.sh --characters vulpix,deerling
+    ./publish.sh win-x64 --deployment-pack my-pack.json
+    DESKDANCER_CHARACTERS=vulpix ./publish.sh
+    .\publish.ps1 -Characters "vulpix,deerling"
+    .\publish.ps1 linux-x64 -DeploymentPack my-pack.json
+
+The GitHub Actions workflows have characters and deployment_pack inputs, on
+build.yml, android.yml and release.yml. An unknown character name fails the
+build with an error that lists the ones that are there.
+
+The Android project imports the same targets, so the APK has the same choice of
+packs.
+
 ## Command line
 
     --character <id>     Start with this character (builtin or a folder name)

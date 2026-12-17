@@ -816,7 +816,8 @@ public static class SmokeTest
                     .Count(i => i.ToggleType == MenuItemToggleType.CheckBox);
                 Note($"the Dance move menu offers {offered} move(s); Moves to use has {boxes} to tick");
                 if (offered != 1) throw new InvalidOperationException("the Dance move menu should offer Sway alone");
-                if (boxes is not > 15) throw new InvalidOperationException("Moves to use should list the built-in moves and the mate's own");
+                int expectedBoxes = Moves.All.Count + First().Character.DanceClips.Count + First().Character.ActionClips.Count;
+                if (boxes != expectedBoxes) throw new InvalidOperationException($"Moves to use should list {expectedBoxes} built-in moves and the mate's own, found {boxes}");
                 // The Actions menu is there for a character with actions, and only then.
                 bool hasActions = First().Brain.AvailableActions().Count > 0;
                 if (items.FirstOrDefault(i => i.Header as string == "Actions") is not { } actions || actions.IsVisible != hasActions)
@@ -846,7 +847,10 @@ public static class SmokeTest
                 if (lists.Count != 3) Fail($"expected lists for the character, the size and the tempo, found {lists.Count}");
                 var (character, size, tempo) = (lists[0], lists[1], lists[2]);
                 string ShownCharacter() => character.SelectedIndex >= 0 ? app.Library.Available[character.SelectedIndex].Id : "nothing";
-                if (!Same(ShownCharacter(), First().Settings.Character)) Fail($"it shows the mate as {ShownCharacter()}, not '{First().Settings.Character}'");
+                // A build can leave the mate's character out (a deployment pack of some packs only).
+                // The list then has nothing chosen, rather than the character that is not there.
+                string WantedCharacter() => app.Library.Available.Any(c => Same(c.Id, First().Settings.Character)) ? First().Settings.Character : "nothing";
+                if (!Same(ShownCharacter(), WantedCharacter())) Fail($"it shows the mate as {ShownCharacter()}, not '{WantedCharacter()}'");
                 if (tempo.SelectedIndex != Array.IndexOf(Settings.Tempos, 140)) Fail("it does not show the tempo, which is 140");
 
                 // Flipping a switch changes the setting, there and then.
@@ -932,7 +936,7 @@ public static class SmokeTest
                 settings.AutoDance = false;
                 window.Refresh();
                 // After all that looking for characters again, the page still shows the mate's.
-                if (!Same(ShownCharacter(), First().Settings.Character)) Fail($"it ends up showing the mate as {ShownCharacter()}, not '{First().Settings.Character}'");
+                if (!Same(ShownCharacter(), WantedCharacter())) Fail($"it ends up showing the mate as {ShownCharacter()}, not '{WantedCharacter()}'");
 
                 // Updates. A copy that Velopack did not put in, such as the one a test is run on,
                 // cannot update itself: it says so, and being asked to changes and breaks nothing.
@@ -957,7 +961,7 @@ public static class SmokeTest
                 var window = app.SettingsWindow!;
                 var lists = window.GetLogicalDescendants().OfType<ComboBox>().ToList();
                 string Showing(ComboBox list) => list.SelectionBoxItem as string ?? "nothing";
-                string mate = app.Library.Available.First(c => Same(c.Id, First().Settings.Character)).Name;
+                string mate = app.Library.Available.FirstOrDefault(c => Same(c.Id, First().Settings.Character))?.Name ?? "nothing";
                 if (Showing(lists[0]) != mate) throw new InvalidOperationException($"the Settings window shows the mate's character as {Showing(lists[0])}, not {mate}");
                 if (Showing(lists[2]) != "120 BPM") throw new InvalidOperationException($"the Settings window shows the tempo as {Showing(lists[2])}, not 120 BPM");
                 window.Snapshot(Path.Combine(outDir, "3-settings.png"));

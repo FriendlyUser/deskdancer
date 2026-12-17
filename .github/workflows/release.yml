@@ -19,6 +19,12 @@ on:
       version:
         description: Version to release, like 1.0.0. The release is tagged v1.0.0.
         required: true
+      characters:
+        description: "Character ids or subfolders to build, comma-separated, like vulpix,deerling. Empty uses deployment-pack.json; * or all means every character."
+        default: ""
+      deployment_pack:
+        description: "Path to a deployment pack JSON file. Empty uses deployment-pack.json."
+        default: ""
 
 permissions:
   contents: write
@@ -61,12 +67,16 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ inputs.version }}
+      characters: ${{ inputs.characters }}
+      deployment_pack: ${{ inputs.deployment_pack }}
 
   android:
     needs: check
     uses: ./.github/workflows/android.yml
     with:
       version: ${{ inputs.version }}
+      characters: ${{ inputs.characters }}
+      deployment_pack: ${{ inputs.deployment_pack }}
     secrets: inherit
 
   publish:
