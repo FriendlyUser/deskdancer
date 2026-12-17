@@ -258,6 +258,37 @@ Per animation, inside `clips`:
 | `scale` | Size multiplier for this animation only. |
 | `anchor` | `[x, y]` position of the point between the feet, in pixels of one frame, if the automatic guess is off. |
 | `travel` | For an action that goes somewhere: a list of `[seconds, distance]` pairs saying how far the mate has got by each moment, in the character's own heights, positive to the right of the picture, with straight lines between. It starts at 0 and stays where the last pair leaves it. |
+| `sound` | A sound the clip asks for, such as `"wall_bonk.wav"`. The pack never plays it itself: the program plays what it knows. |
+| `interaction` | What the clip does to the other mates, once, at a frame. See below. |
+
+### Interactions
+
+A dance or action can do something to the other mates. Put an `interaction` in its clip:
+
+    "action_sig_ice_twirl": {
+      "file": "action_sig_ice_twirl.webp",
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 6,
+        "target": "nearest_mate",
+        "clipFallbackChain": ["shiver", "brr", "spin", "dance", "happy"],
+        "interruptStates": ["idle", "walk", "sit", "nap"],
+        "cooldownMs": 10000
+      }
+    }
+
+`type` is `force_clip`, which makes the target play a clip (the first in
+`clipFallbackChain` that it has), or `wind_gust`, which blows it across the screen into
+the edge, where it squashes, bounces back and lands. The trigger fires once,
+`triggerFrame` frames in, or at `triggerSeconds` if that is given. `target` is
+`nearest_mate` or `all_other_mates_same_monitor`, and `maxRangeDip` is how far away it
+still reaches (650 by default; 0 or less is any distance). `interruptStates` are the
+states it may interrupt: idle, walk, sit, sleep, dance, act, fall and react (a nap counts
+as sleep). `cooldownMs` keeps the same clip from doing it again too soon. A `wind_gust`
+can also set `durationMs`, `direction` (`caster_facing`, `left` or `right`),
+`gustAccelDipPerSec2`, `maxWindSpeedDipPerSec`, a `wallImpact` (`restitution`,
+`bounceLiftDipPerSec`, `squashMs`, `stunMs`, `reactionFallbackChain`) and a `vfx`
+(`style`, `particleCount`, `tintHex`).
 
 ## If it does not show up
 

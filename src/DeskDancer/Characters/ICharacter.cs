@@ -24,8 +24,12 @@ public readonly struct CharacterFrame
 /// One of a character's own animations, made by the artist, that is offered as a dance or as
 /// an action. <paramref name="Seconds"/> is how long it runs once through, and
 /// <paramref name="Travel"/>, for an action that takes the mate somewhere, is where.
+/// <paramref name="Interaction"/> is what it does to the other mates, if anything,
+/// <paramref name="Sound"/> is a sound it asks for, and <paramref name="FrameEnds"/> is the
+/// time each frame ends, for finding the moment a frame starts.
 /// </summary>
-public readonly record struct OwnClip(string Id, string Name, double Seconds, ClipTravel? Travel = null);
+public readonly record struct OwnClip(string Id, string Name, double Seconds, ClipTravel? Travel = null,
+    ClipInteraction? Interaction = null, string? Sound = null, double[]? FrameEnds = null);
 
 /// <summary>Whether a clip's pictures are there to be shown.</summary>
 public enum ClipReadiness

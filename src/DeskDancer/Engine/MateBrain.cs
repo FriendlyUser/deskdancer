@@ -1,3 +1,4 @@
+using Avalonia;
 using DeskDancer.Characters;
 using static DeskDancer.Engine.Ease;
 
@@ -6,8 +7,10 @@ namespace DeskDancer.Engine;
 /// <summary>
 /// What a mate is doing. <see cref="Act"/> is one of the character's own actions, such as
 /// having a drink: played once through, off the beat, with no notes and no dance floor.
+/// <see cref="React"/> is being set off by another mate: a forced clip, or blown by a gust
+/// of wind. It is at the end so the numbers of the others stay as they were.
 /// </summary>
-public enum MateState { Idle, Walk, Sit, Sleep, Dance, Act, Drag, Fall }
+public enum MateState { Idle, Walk, Sit, Sleep, Dance, Act, Drag, Fall, React }
 
 /// <summary>
 /// Decides what one mate is doing and where it is. Knows nothing about windows or
@@ -62,6 +65,20 @@ public sealed class MateBrain
     double _lookX, _lookY;
     double _prevFootX, _trailV;
 
+    // What other mates do to this one, and what it does to them.
+    IMateEventBus? _bus;
+    bool _actionManual = true, _danceManual = true, _actionInteractionFired, _danceInteractionFired;
+    double _danceClipTime;
+    ClipInteraction? _wind;
+    WallImpactSpec _wallImpact = new();
+    WindPhase _windPhase;
+    double _windPhaseTime, _windFlightTime, _windVxDip, _windVyDip, _windWallDip;
+    int _windDir = 1, _windTargetIndex;
+    string? _reactClip;
+    double _reactTime, _reactDuration;
+
+    enum WindPhase { Flight, WallSquash, Rebound, Recovery }
+
     public MateBrain(BeatClock clock, Conductor conductor, Settings settings, ICharacter character, Random? rng = null)
     {
         _clock = clock;
@@ -71,6 +88,73 @@ public sealed class MateBrain
         _rng = rng ?? new Random();
         _stateDuration = 2;
     }
+
+    // ---- Other mates ----
+
+    /// <summary>This mate's name on the event bus, which no other mate shares.</summary>
+    public string MateId { get; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Screen units (pixels, as the screen counts them) per device-independent pixel.</summary>
+    public double Scaling { get; set; } = 1;
+
+    /// <summary>Which screen this mate is on, as the bus tells one screen from another.</summary>
+    public int MonitorIndex { get; set; }
+
+    /// <summary>
+    /// False where the program cannot move the mate's window (some Wayland setups, and the
+    /// phone): a gust of wind then shivers the mate where it stands instead of blowing it
+    /// into a wall.
+    /// </summary>
+    public bool SupportsWindowMovement { get; set; } = true;
+
+    /// <summary>
+    /// The bus this mate talks to the others over, or null for none. Setting it registers
+    /// the mate and listens for what the others send; clearing it (see
+    /// <see cref="DetachBus"/>) lets go of both.
+    /// </summary>
+    public IMateEventBus? Bus
+    {
+        get => _bus;
+        set
+        {
+            if (ReferenceEquals(_bus, value)) return;
+            if (_bus != null)
+            {
+                _bus.EffectReceived -= HandleEffect;
+                _bus.Unregister(MateId);
+            }
+            _bus = value;
+            if (_bus != null)
+            {
+                _bus.EffectReceived += HandleEffect;
+                _bus.Register(Snapshot());
+            }
+        }
+    }
+
+    /// <summary>Leaves the bus, as when the mate is taken off the desktop.</summary>
+    public void DetachBus() => Bus = null;
+
+    /// <summary>A sound a clip or a wall impact asks for. Nothing plays it unless the program listens.</summary>
+    public event Action<string>? SoundRequested;
+
+    /// <summary>Raised when this mate lets off a gust of wind, for the breeze drawn over the desktop.</summary>
+    public event Action<MateEffectMessage>? BreezeTriggered;
+
+    /// <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
+    public event Action<double, double, int>? WallBonked;
+
+    /// <summary>How the other mates see this one now.</summary>
+    public MateSnapshot Snapshot()
+    {
+        double s = Scaling > 0 ? Scaling : 1;
+        var bounds = new Rect((FootX - HalfWidth) / s, (FootY - H) / s, 2 * HalfWidth / s, H / s);
+        return new MateSnapshot(MateId, _character.Id, bounds, MonitorIndex, Facing, State == MateState.Drag,
+            State is MateState.Dance or MateState.Act or MateState.React or MateState.Fall);
+    }
+
+    /// <summary>Where this mate is, in device-independent pixels.</summary>
+    public Rect CurrentBoundsDip() => Snapshot().BoundsDip;
 
     // ---- World, in screen pixels. The window refreshes these before every update. ----
 
@@ -212,13 +296,15 @@ public sealed class MateBrain
     /// missed; until then the mate stands as it was. False if the character has no action by
     /// that name.
     /// </summary>
-    public bool DoAction(string id)
+    public bool DoAction(string id, bool manual = true)
     {
         var action = AllActions().FirstOrDefault(a => a.Id == id);
         if (action.Id == null) return false;
         StopOwnSession();
         _character.Prepare(action.Id);
         _action = action;
+        _actionManual = manual;
+        _actionInteractionFired = false;
         _awake = 0;
         _actionWaiting = true;
         _actionWait = 0;
@@ -247,22 +333,26 @@ public sealed class MateBrain
     }
 
     /// <summary>Does one of the actions that are switched on, picked at random. False if there are none.</summary>
-    public bool StartRandomAction()
+    public bool StartRandomAction(bool manual = true)
     {
         var pool = AvailableActions();
-        return pool.Count > 0 && DoAction(pool[_rng.Next(pool.Count)].Id);
+        return pool.Count > 0 && DoAction(pool[_rng.Next(pool.Count)].Id, manual);
     }
 
-    public void StartDance(IEnumerable<DanceMove> moves)
+    public void StartDance(IEnumerable<DanceMove> moves, bool manual = true)
     {
         var list = moves.ToList();
         // The later moves are still beats away: time for their pictures to be fetched.
         foreach (var move in list) _character.Prepare(move.Clip ?? "dance");
         var session = DanceSession.FromList(_clock.Beat, list);
-        if (session != null) BeginSession(session);
+        if (session != null)
+        {
+            BeginSession(session);
+            _danceManual = manual;
+        }
     }
 
-    public void StartRandomDance(int count = 4, bool allowTravel = true)
+    public void StartRandomDance(int count = 4, bool allowTravel = true, bool manual = true)
     {
         var pool = AvailableMoves().Where(m => allowTravel || !m.Travels).ToList();
         var picks = new List<DanceMove>();
@@ -272,7 +362,7 @@ public sealed class MateBrain
             pool.Remove(pick);
             picks.Add(pick);
         }
-        StartDance(picks);
+        StartDance(picks, manual);
     }
 
     public void StopDance()
@@ -304,6 +394,8 @@ public sealed class MateBrain
 
     public void BeginDrag()
     {
+        // The user's hand always wins: whatever another mate set off is over at once.
+        CancelReaction();
         StopOwnSession();
         _dragX = FootX;
         _dragY = FootY;
@@ -508,7 +600,7 @@ public sealed class MateBrain
                 if (_stateTime >= _stateDuration) Wake();
                 break;
             case MateState.Dance:
-                target = DanceFrame(out clip);
+                target = DanceFrame(dt, out clip);
                 break;
             case MateState.Act:
                 target = ActFrame(dt, out clip);
@@ -520,6 +612,9 @@ public sealed class MateBrain
             case MateState.Fall:
                 target = FallFrame(dt);
                 clip = "fall";
+                break;
+            case MateState.React:
+                target = ReactFrame(dt, out clip);
                 break;
         }
 
@@ -584,6 +679,9 @@ public sealed class MateBrain
         FootX = x;
         FootY = _baseY;
 
+        // The other mates find this one by what is here.
+        _bus?.UpdateSnapshot(Snapshot());
+
         // Loose parts lag behind sideways movement, on a soft spring.
         double speed = dt > 0 ? (FootX - _prevFootX) / dt / H : 0;
         _prevFootX = FootX;
@@ -616,6 +714,9 @@ public sealed class MateBrain
 
     void SetState(MateState state, double duration, double blend)
     {
+        // Leaving a reaction by any other route (a menu, being dropped or knocked) ends it
+        // here, so no wind or forced clip is left hanging over the mate's next state.
+        if (state != MateState.React) CancelReaction();
         StartBlend(blend);
         // Leaving the dance floor always drops the session, so a party can pull the mate back in later.
         if (state != MateState.Dance) _session = null;
@@ -652,6 +753,8 @@ public sealed class MateBrain
         _session = session;
         _seenSerial = -1;
         _awake = 0;
+        // A dance the party or a get-together started was not asked for by the user.
+        _danceManual = false;
         if (State != MateState.Dance) SetState(MateState.Dance, 0, 0.2);
     }
 
@@ -663,11 +766,11 @@ public sealed class MateBrain
         if (_settings.Wander && r < 0.45 && TryStartWalk()) return;
         if (_settings.AutoDance && r < 0.63)
         {
-            StartRandomDance(1 + _rng.Next(2));
+            StartRandomDance(1 + _rng.Next(2), manual: false);
             return;
         }
         // A character with no actions sits down instead, as it always has.
-        if (_settings.AutoActions && r is >= 0.63 and < 0.68 && StartRandomAction()) return;
+        if (_settings.AutoActions && r is >= 0.63 and < 0.68 && StartRandomAction(manual: false)) return;
         if (r < 0.78) Sit();
         else if (r < 0.86 && _awake > 120) Sleep();
         else SetState(MateState.Idle, RandomIdle(), 0);
@@ -823,6 +926,16 @@ public sealed class MateBrain
         }
 
         clip = _action.Id;
+        // Once the clip has got to the frame the pack named, it does what that says to the others.
+        if (!_actionInteractionFired && _action.Interaction is { } interaction)
+        {
+            double trigger = interaction.TriggerTimeFor(_action);
+            if (_settings.AllowInteractions && Bus != null && _stateTime >= trigger)
+            {
+                _actionInteractionFired = true;
+                FireInteraction(interaction, _action.Id, _action.Sound, _actionManual);
+            }
+        }
         if (_stateTime >= _stateDuration)
         {
             // Where it has got to is where it now stands.
@@ -841,7 +954,7 @@ public sealed class MateBrain
         return f;
     }
 
-    MoveFrame DanceFrame(out string clip)
+    MoveFrame DanceFrame(double dt, out string clip)
     {
         clip = "idle";
         var s = _session;
@@ -867,7 +980,10 @@ public sealed class MateBrain
             StartBlend(Math.Min(0.3, 0.35 * 60 / _clock.Bpm));
             _moveDir = PickDirection(s);
             _prevMoveT = t - 1e-6;
+            _danceClipTime = 0;
+            _danceInteractionFired = false;
         }
+        _danceClipTime += dt;
 
         var f = s.Current.Eval(t, _moveDir);
         if (_settings.Effects)
@@ -877,6 +993,19 @@ public sealed class MateBrain
         }
         _prevMoveT = t;
         clip = s.Current.Clip ?? "dance";
+
+        // A dance's own clip can do something to the others too, once, at the frame it names.
+        if (!_danceInteractionFired && s.Current.Interaction is { } interaction)
+        {
+            double trigger = interaction.TriggerSeconds is { } seconds
+                ? Math.Clamp(seconds, 0, s.Current.FrameEnds is { Length: > 0 } ends ? ends[^1] : seconds)
+                : ClipInteraction.TriggerTimeFor(s.Current.FrameEnds, s.Current.FrameEnds is { Length: > 0 } e ? e[^1] : 0, interaction.TriggerFrame);
+            if (_settings.AllowInteractions && Bus != null && _danceClipTime >= trigger)
+            {
+                _danceInteractionFired = true;
+                FireInteraction(interaction, s.Current.Id, s.Current.Sound, _danceManual);
+            }
+        }
         return f;
     }
 
@@ -976,6 +1105,397 @@ public sealed class MateBrain
         return f;
     }
 
+    // ---- Being set off by another mate ----
+
+    /// <summary>
+    /// Sends what this mate's clip does to the others over the bus, and asks for its sound.
+    /// A gust of wind is drawn as well when the user asked for it, or when there is another
+    /// mate on this screen for it to blow.
+    /// </summary>
+    void FireInteraction(ClipInteraction interaction, string clipId, string? sound, bool manual)
+    {
+        if (Bus is not { } bus) return;
+        if (sound is { Length: > 0 } sfx) SoundRequested?.Invoke(sfx);
+        var message = new MateEffectMessage(MateId, _character.Id, clipId, interaction, MonitorIndex, Facing,
+            CurrentBoundsDip(), manual, _time, null, sound);
+        bool sent = bus.Broadcast(message);
+        if (interaction.IsWindGust
+            && (manual || sent || bus.GetOtherMates(MateId).Any(m => m.MonitorIndex == MonitorIndex)))
+            BreezeTriggered?.Invoke(message);
+    }
+
+    /// <summary>
+    /// Another mate did something that may reach this one. It is ignored when the user has
+    /// switched interactions off, when it is from this mate itself, while this one is in the
+    /// user's hand, when this one is not among the targets, or when what it is doing may not
+    /// be interrupted.
+    /// </summary>
+    void HandleEffect(MateEffectMessage message)
+    {
+        if (!_settings.AllowInteractions) return;
+        if (message.SourceMateId == MateId) return;                  // the caster is immune to its own
+        if (State == MateState.Drag) return;                          // the hand wins
+        if (message.TargetMateIds is { } targets && !targets.Contains(MateId)) return;
+        // A gust already blowing this mate about is not blown again.
+        if (_wind != null && message.Interaction.IsWindGust) return;
+        if (!MayInterrupt(message.Interaction)) return;
+
+        if (message.Interaction.IsWindGust) StartWindGust(message);
+        else StartForcedClip(message);
+    }
+
+    /// <summary>Whether what this mate is doing is one the interaction may interrupt.</summary>
+    bool MayInterrupt(ClipInteraction interaction)
+    {
+        var states = interaction.Interrupts;
+        if (states == null)
+        {
+            // No list of its own: a gust of wind may interrupt anything but the hand (and
+            // another gust), which is seen to above; a forced clip the usual states.
+            if (interaction.IsWindGust) return true;
+            states = ClipInteraction.DefaultInterruptStates;
+        }
+        if (states.Count == 0) return true;
+        string name = StateName(State);
+        // A nap and being asleep are the same thing, whichever word the pack uses.
+        if (name == "sleep") return states.Contains("sleep") || states.Contains("nap");
+        return states.Contains(name);
+    }
+
+    /// <summary>What a state is called in a pack's list of the states an interaction may interrupt.</summary>
+    public static string StateName(MateState state) => state switch
+    {
+        MateState.Idle => "idle",
+        MateState.Walk => "walk",
+        MateState.Sit => "sit",
+        MateState.Sleep => "sleep",
+        MateState.Dance => "dance",
+        MateState.Act => "act",
+        MateState.Drag => "drag",
+        MateState.Fall => "fall",
+        _ => "react",
+    };
+
+    /// <summary>
+    /// The first clip in <paramref name="chain"/> that <paramref name="character"/> has,
+    /// looking for each name as it is, as a dance, as an action, as the ending of one of its
+    /// own clips ("brr" finds dance_brr), and by the usual other names for things ("stand"
+    /// is idle, "nap" is sleep). Null when it has none of them: a mate drawn in code has no
+    /// clips, and reacts by posing instead.
+    /// </summary>
+    public static string? ResolveReactionClip(ICharacter character, IReadOnlyList<string>? chain)
+    {
+        if (chain == null) return null;
+        foreach (var raw in chain)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string k = raw.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+            if (k.Length == 0) continue;
+            if (character.HasClip(k)) return k;
+            if (character.HasClip(SpritePackLoader.DancePrefix + "_" + k)) return SpritePackLoader.DancePrefix + "_" + k;
+            if (character.HasClip(SpritePackLoader.ActionPrefix + "_" + k)) return SpritePackLoader.ActionPrefix + "_" + k;
+            foreach (var clip in character.DanceClips.Concat(character.ActionClips))
+                if (clip.Id.EndsWith("_" + k, StringComparison.Ordinal)) return clip.Id;
+            if (Alias(k) is { } alias && character.HasClip(alias)) return alias;
+        }
+        return null;
+    }
+
+    /// <summary>The everyday names for a clip that a pack may use instead.</summary>
+    static string? Alias(string k) => k switch
+    {
+        "stand" or "standing" or "default" or "rest" => "idle",
+        "walking" or "run" or "running" => "walk",
+        "sitting" => "sit",
+        "sleeping" or "nap" => "sleep",
+        "dancing" => "dance",
+        _ => null,
+    };
+
+    /// <summary>Plays a clip another mate forced, for a while, or poses in code if there is no such clip.</summary>
+    void StartForcedClip(MateEffectMessage message)
+    {
+        _wind = null;
+        string? resolved = ResolveReactionClip(_character, message.Interaction.FallbackChain);
+        _reactClip = resolved;
+        double seconds = 2.5;
+        if (resolved != null)
+        {
+            _character.Prepare(resolved);
+            var clip = _character.ActionClips.Concat(_character.DanceClips).FirstOrDefault(c => c.Id == resolved);
+            if (clip.Id != null) seconds = clip.Seconds;
+        }
+        _reactDuration = Math.Clamp(seconds, 1.5, 4.0);
+        _reactTime = 0;
+        _windPhaseTime = 0;
+        SetState(MateState.React, _reactDuration, 0.15);
+    }
+
+    /// <summary>Starts a gust of wind: flying with it into a wall, then bouncing back and shivering.</summary>
+    void StartWindGust(MateEffectMessage message)
+    {
+        var interaction = message.Interaction;
+        _wind = interaction;
+        _wallImpact = interaction.WallImpact ?? new WallImpactSpec();
+        _windDir = interaction.Direction.ToLowerInvariant() switch
+        {
+            "left" => -1,
+            "right" => 1,
+            _ => message.FacingSign >= 0 ? 1 : -1,
+        };
+        _windTargetIndex = 0;
+        if (message.TargetMateIds is { } targets)
+        {
+            int index = 0;
+            foreach (string id in targets)
+            {
+                if (id == MateId)
+                {
+                    _windTargetIndex = index;
+                    break;
+                }
+                index++;
+            }
+        }
+        _reactClip = _character.HasClip("walk") ? "walk" : _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
+        _character.Prepare(_reactClip);
+        _windPhaseTime = 0;
+        _windFlightTime = 0;
+        _windVxDip = 0;
+        _windVyDip = 0;
+        _reactTime = 0;
+
+        if (!SupportsWindowMovement)
+        {
+            // Nothing can move the mate here (some Wayland setups, the phone): it shivers
+            // where it stands instead.
+            EnterRecovery();
+            _reactDuration = Math.Max(0.05, _wallImpact.StunMs / 1000.0);
+            SetState(MateState.React, _reactDuration, 0.15);
+            return;
+        }
+
+        _windPhase = WindPhase.Flight;
+        _reactDuration = (interaction.DurationMs + 1500) / 1000.0 + _wallImpact.SquashMs / 1000.0 + _wallImpact.StunMs / 1000.0;
+        SetState(MateState.React, _reactDuration, 0.15);
+    }
+
+    /// <summary>Ends whatever another mate set off, as the user taking the mate does.</summary>
+    void CancelReaction()
+    {
+        _wind = null;
+        _reactClip = null;
+        _reactTime = 0;
+        _windPhaseTime = 0;
+    }
+
+    /// <summary>The shiver after a wall, showing the first reaction clip the character has.</summary>
+    void EnterRecovery()
+    {
+        _windPhase = WindPhase.Recovery;
+        _windPhaseTime = 0;
+        if (ResolveReactionClip(_character, _wallImpact.ReactionFallbackChain ?? ClipInteraction.DefaultWallReaction) is { } clip)
+        {
+            _reactClip = clip;
+            _character.Prepare(clip);
+        }
+    }
+
+    /// <summary>The frame of a mate that another one set off: a forced clip, or a gust of wind.</summary>
+    MoveFrame ReactFrame(double dt, out string clip)
+    {
+        if (_wind != null) return WindFrame(dt, out clip);
+        clip = _reactClip ?? "idle";
+        _reactTime += dt;
+
+        var f = MoveFrame.Neutral;
+        if (_reactClip != null && _character.HasClip(_reactClip))
+        {
+            // The clip has it all; just look pleased about it.
+            f.Limbs.Face = Face.Happy;
+        }
+        else
+        {
+            // Drawn in code, or no clip to be found: a lively spin and shiver in its place.
+            double t = _reactTime;
+            f.Body.Spin = 360 * InOut(Span(t, 0, Math.Min(0.8, _reactDuration)));
+            f.Body.Lean = 10 * Math.Sin(t * 22) * Math.Exp(-t * 0.7);
+            f.Body.Squash(0.07 * Math.Abs(Math.Sin(t * 18)));
+            f.Limbs.Face = Face.Dizzy;
+            f.Limbs.ArmL = 130 + 40 * Math.Sin(t * 20);
+            f.Limbs.ArmR = 130 - 40 * Math.Sin(t * 20);
+            f.Limbs.HeadTilt = 8 * Math.Sin(t * 16);
+        }
+
+        if (_reactTime >= _reactDuration)
+        {
+            _reactClip = null;
+            SetState(MateState.Idle, RandomIdle(), 0.3);
+        }
+        return f;
+    }
+
+    /// <summary>
+    /// The gust of wind, in four parts: flying with it into a wall, squashed against it,
+    /// bouncing back up and inwards, and shivering where it lands. All of it is worked out
+    /// in device-independent pixels, so it looks the same at every display scaling, and the
+    /// feet are kept on the screen's floor throughout.
+    /// </summary>
+    MoveFrame WindFrame(double dt, out string clip)
+    {
+        var wind = _wind!;
+        clip = _reactClip ?? "idle";
+        double s = Scaling > 0 ? Scaling : 1;
+        double loDip = (Left + EdgeMargin * H) / s, hiDip = (Right - EdgeMargin * H) / s, floorDip = Floor / s;
+        var f = MoveFrame.Neutral;
+
+        switch (_windPhase)
+        {
+            case WindPhase.Flight:
+            {
+                _windFlightTime += dt;
+                _windVxDip = Math.Clamp(_windVxDip + _windDir * wind.GustAccelDipPerSec2 * dt,
+                    -wind.MaxWindSpeedDipPerSec, wind.MaxWindSpeedDipPerSec);
+                double xDip = FootX / s + _windVxDip * dt;
+                if (_windDir > 0 ? xDip >= hiDip : xDip <= loDip)
+                {
+                    // The wall: stop there, and plan the bounce.
+                    xDip = Math.Clamp(xDip, loDip, hiDip);
+                    _baseX = xDip * s;
+                    _windWallDip = xDip;
+                    _windPhase = WindPhase.WallSquash;
+                    _windPhaseTime = 0;
+                    SoundRequested?.Invoke("wall_bonk.wav");
+                    WallBonked?.Invoke(_windDir > 0 ? Right : Left, FootY - H * 0.5, _windDir);
+                    FrostPuff();
+                    double rebound = -_windVxDip * _wallImpact.Restitution;
+                    rebound = -_windDir * Math.Max(Math.Abs(rebound), 260);
+                    double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
+                    double steer = Math.Clamp(scatter - xDip, -600, 600);
+                    _windVxDip = rebound + steer * 0.5;
+                    _windVyDip = _wallImpact.BounceLiftDipPerSec;
+                }
+                else
+                {
+                    _baseX = xDip * s;
+                }
+
+                // An endless desktop has no wall to hit: slow down and recover instead.
+                if (_windFlightTime > (wind.DurationMs + 1500) / 1000.0)
+                {
+                    _windVxDip = 0;
+                    EnterRecovery();
+                }
+
+                f.Body.Lean = _windDir * 14;
+                f.Body.ScaleX = 1.08;
+                f.Body.ScaleY = 0.94;
+                f.Body.Facing = _windDir;
+                f.Body.Y = 0.04 * Math.Abs(Math.Sin(_stateTime * 22));
+                f.Limbs.Face = Face.Wide;
+                f.Limbs.ArmL = 150 + 20 * Math.Sin(_stateTime * 24);
+                f.Limbs.ArmR = 150 - 20 * Math.Sin(_stateTime * 24);
+                break;
+            }
+
+            case WindPhase.WallSquash:
+            {
+                _windPhaseTime += dt;
+                f.Body.ScaleX = 0.70;
+                f.Body.ScaleY = 1.22;
+                f.Body.Lean = _windDir * 6;
+                f.Limbs.Face = Face.Dizzy;
+                if (_windPhaseTime >= _wallImpact.SquashMs / 1000.0)
+                {
+                    _windPhase = WindPhase.Rebound;
+                    _windPhaseTime = 0;
+                }
+                break;
+            }
+
+            case WindPhase.Rebound:
+            {
+                _windPhaseTime += dt;
+                double xDip = FootX / s + _windVxDip * dt;
+                double yDip = FootY / s + _windVyDip * dt;
+                _windVyDip += GravityAccel * (H / s) * dt;
+                // Steer gently towards the spot this one is to land on, so a crowd lands in a row.
+                double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
+                _windVxDip += Math.Clamp(scatter - xDip, -1, 1) * 420 * dt;
+                xDip = Math.Clamp(xDip, loDip, hiDip);
+                yDip = Math.Min(yDip, floorDip);
+                _baseX = xDip * s;
+                _baseY = yDip * s;
+
+                f.Body.ScaleX = 1.05;
+                f.Body.ScaleY = 0.95;
+                f.Body.Facing = _windDir;
+                f.Limbs.Face = Face.Dizzy;
+                f.Limbs.ArmL = 130 + 30 * Math.Sin(_stateTime * 20);
+                f.Limbs.ArmR = 130 - 30 * Math.Sin(_stateTime * 20);
+
+                if (yDip >= floorDip - 1e-6 && _windVyDip >= 0)
+                {
+                    // Down again: settle on the spot set aside for this one.
+                    _baseY = Floor;
+                    _baseX = scatter * s;
+                    _vx = _vy = 0;
+                    _impact = 0.5;
+                    _landT = 0;
+                    EnterRecovery();
+                }
+                break;
+            }
+
+            case WindPhase.Recovery:
+            {
+                _windPhaseTime += dt;
+                double stunSec = Math.Max(0.05, _wallImpact.StunMs / 1000.0);
+                double decay = Math.Max(0, 1 - _windPhaseTime / stunSec);
+                double shiverDip = Math.Sin(_windPhaseTime * 45.0) * 4.0 * decay;
+                // Body.X is in heights, so this is exactly the same shiver at every scaling.
+                f.Body.X = shiverDip * s / H;
+                f.Body.ScaleX = 1 + 0.02 * Math.Sin(_windPhaseTime * 30);
+                f.Limbs.Face = Face.Dizzy;
+                f.Limbs.HeadTilt = 6 * Math.Sin(_windPhaseTime * 20) * decay;
+                if (_windPhaseTime >= stunSec)
+                {
+                    // The shiver is only a drawing: where it stands is where it settled.
+                    double settledX = _baseX;
+                    _wind = null;
+                    _reactClip = null;
+                    SetState(MateState.Idle, RandomIdle(), 0.3);
+                    _baseX = settledX;
+                }
+                break;
+            }
+        }
+        return f;
+    }
+
+    /// <summary>A puff of ice-blue sparks where the mate hits the wall.</summary>
+    void FrostPuff()
+    {
+        if (!_settings.Effects) return;
+        double x = _windDir > 0 ? Right : Left, y = FootY - 0.5 * H;
+        for (int i = 0; i < 10; i++)
+        {
+            double a = _rng.NextDouble() * Tau, v = (0.4 + _rng.NextDouble() * 0.7) * H;
+            double life = 0.4 + _rng.NextDouble() * 0.35;
+            Particles.Add(new Particle
+            {
+                Kind = ParticleKind.Star,
+                X = x - _windDir * 0.1 * H, Y = y,
+                Vx = Math.Cos(a) * v - _windDir * 0.6 * H,
+                Vy = Math.Sin(a) * v - 0.25 * H,
+                Life = life, MaxLife = life,
+                Size = 0.04 + _rng.NextDouble() * 0.04,
+                VRot = (_rng.NextDouble() - 0.5) * 8,
+                Color = 0xFFC8F0FF,
+            });
+        }
+    }
+
     // ---- The other mates ----
 
     /// <summary>True for a mate that is staying where it is: not walking by, and not being taken somewhere by a dance or an action.</summary>
@@ -991,7 +1511,9 @@ public sealed class MateBrain
     /// </summary>
     void Collide(Crowd crowd, double dt)
     {
-        if (State == MateState.Drag) return;                  // in the hand, it is the others that give way
+        // In the hand, it is the others that give way; blown by a gust of wind, or set off by
+        // another mate, it is left alone to go where that takes it.
+        if (State is MateState.Drag or MateState.React) return;
         int mine = -1;
         foreach (var other in crowd.Mates)
         {
@@ -1062,7 +1584,7 @@ public sealed class MateBrain
     void Hit(double speed)
     {
         _bumpRest = 0.12;
-        if (State == MateState.Drag) return;
+        if (State is MateState.Drag or MateState.React) return;
         if (State == MateState.Fall)
         {
             _vx += speed * 0.5;

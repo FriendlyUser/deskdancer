@@ -132,7 +132,16 @@
         495
       ],
       "name": "Ice Twirl",
-      "loop": false
+      "loop": false,
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 6,
+        "target": "nearest_mate",
+        "maxRangeDip": 650,
+        "clipFallbackChain": ["shiver", "brr", "spin", "dance", "happy"],
+        "interruptStates": ["idle", "walk", "sit", "nap"],
+        "cooldownMs": 10000
+      }
     },
     "action_mousing_dive": {
       "file": "action_mousing_dive.webp",
@@ -151,6 +160,38 @@
       ],
       "name": "Groom Paw",
       "loop": false
+    },
+    "action_icy_breeze": {
+      "file": "action_icy_breeze.webp",
+      "anchor": [
+        256,
+        495
+      ],
+      "name": "Icy Breeze",
+      "loop": false,
+      "scale": 1.056,
+      "sound": "icy_breeze.wav",
+      "interaction": {
+        "type": "wind_gust",
+        "triggerFrame": 5,
+        "durationMs": 1400,
+        "target": "all_other_mates_same_monitor",
+        "direction": "caster_facing",
+        "gustAccelDipPerSec2": 3200,
+        "maxWindSpeedDipPerSec": 1500,
+        "wallImpact": {
+          "restitution": 0.35,
+          "bounceLiftDipPerSec": -260,
+          "squashMs": 130,
+          "stunMs": 850,
+          "reactionFallbackChain": ["wall_bonk", "shiver", "sit", "stand"]
+        },
+        "vfx": {
+          "style": "icy_breeze",
+          "particleCount": 48,
+          "tintHex": "#C8F0FF"
+        }
+      }
     }
   }
 }

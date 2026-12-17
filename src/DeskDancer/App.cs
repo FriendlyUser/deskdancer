@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
+using DeskDancer.Platform;
 using DeskDancer.Reminders;
 using DeskDancer.Sounds;
 using DeskDancer.Tools;
@@ -31,6 +32,8 @@ public sealed class App : Application
     public Conductor Conductor { get; private set; } = null!;
     /// <summary>Every mate on the desktop, for each to find the others by.</summary>
     public Crowd Crowd { get; private set; } = null!;
+    /// <summary>The bus the mates tell each other what they are doing over (see <see cref="InProcessMateBus"/>).</summary>
+    public InProcessMateBus MateBus { get; } = new();
     public List<MateWindow> Mates { get; } = [];
     /// <summary>The Settings window while it is open.</summary>
     public SettingsWindow? SettingsWindow { get; private set; }
@@ -47,6 +50,13 @@ public sealed class App : Application
     /// <summary>The sounds a reminder can play (those that come with the program, and the user's own), and what plays them.</summary>
     public SoundLibrary SoundLibrary { get; } = new();
     public SoundPlayer SoundPlayer { get; } = new();
+
+    BreezeOverlayWindow? _breezeOverlay;
+    /// <summary>
+    /// The one window every breeze is drawn in, made the first time a gust needs it and used
+    /// again after that: null until then, so no window exists if no gust ever comes.
+    /// </summary>
+    public BreezeOverlayWindow? BreezeOverlay => _breezeOverlay;
 
     Updater? _updater;
     /// <summary>Keeps the program up to date from its releases; see <see cref="Updates.Updater"/>.</summary>
@@ -148,6 +158,23 @@ public sealed class App : Application
         Mates.Add(window);
         Crowd.Add(window.Brain);
         window.PlaceOnScreen(fraction);
+        // Now that it is somewhere, it can be found there by the other mates.
+        window.Brain.Bus = MateBus;
+        // What this mate's clips ask for: a sound, a breeze over the desktop, a burst of frost
+        // where one of them hits a wall. Let go of when the window closes, so nothing is left
+        // holding on to it.
+        void SoundRequested(string sound) => PlayEffectSound(sound);
+        void BreezeRequested(MateEffectMessage message) => TriggerBreeze(window, message);
+        void WallBonked(double x, double y, int side) => _breezeOverlay?.AddWallImpact(x, y, side);
+        window.Brain.SoundRequested += SoundRequested;
+        window.Brain.BreezeTriggered += BreezeRequested;
+        window.Brain.WallBonked += WallBonked;
+        window.Closed += (_, _) =>
+        {
+            window.Brain.SoundRequested -= SoundRequested;
+            window.Brain.BreezeTriggered -= BreezeRequested;
+            window.Brain.WallBonked -= WallBonked;
+        };
         window.Show();
         return window;
     }
@@ -165,9 +192,22 @@ public sealed class App : Application
         if (Mates.Count <= 1) return;
         Mates.Remove(window);
         Crowd.Remove(window.Brain);
+        window.Brain.DetachBus();
         Settings.Mates.Remove(window.Settings);
         Settings.Save();
         window.Close();
+    }
+
+    /// <summary>
+    /// Lets the mates interact with each other, or not: both what they set off and how they
+    /// react to it. Switched off, nothing they do reaches another mate.
+    /// </summary>
+    public void SetAllowInteractions(bool on)
+    {
+        if (Settings.AllowInteractions == on) return;
+        Settings.AllowInteractions = on;
+        Settings.Save();
+        SettingsWindow?.Refresh();
     }
 
     public void SetParty(bool on) => Conductor.SetParty(on);
@@ -241,6 +281,48 @@ public sealed class App : Application
 
     /// <summary>Stops the sound that is playing, if one is.</summary>
     public void StopSound() => SoundPlayer.Stop();
+
+    /// <summary>
+    /// Plays one of the sounds the mates' clips ask for ("icy_breeze.wav", "wall_bonk.wav"),
+    /// at the volume the settings say. Nothing is played while sounds are switched off or the
+    /// volume is at nothing. Returns false when nothing was played. A sound that cannot be
+    /// played is noted in the log and never gets in the way of what the mate is doing.
+    /// </summary>
+    public bool PlayEffectSound(string? name)
+    {
+        try
+        {
+            if (!Settings.Sounds || Settings.SoundVolume <= 0 || string.IsNullOrWhiteSpace(name)) return false;
+            byte[]? bytes = SoundLibrary.EffectBytes(name);
+            return bytes != null && SoundPlayer.Play(bytes, Settings.SoundVolume);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("A sound effect could not be played", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Draws the breeze of a gust of wind over <paramref name="caster"/>'s screen, with a burst
+    /// of frost wherever a mate is blown into a wall. Nothing is drawn while visual effects are
+    /// switched off: what the wind does to the mates happens all the same. Returns true if a
+    /// breeze was drawn.
+    /// </summary>
+    public bool TriggerBreeze(MateWindow caster, MateEffectMessage message)
+    {
+        if (!Settings.Effects) return false;
+        _breezeOverlay ??= new BreezeOverlayWindow();
+        int direction = message.Interaction.Direction.ToLowerInvariant() switch
+        {
+            "left" => -1,
+            "right" => 1,
+            _ => message.FacingSign >= 0 ? 1 : -1,
+        };
+        var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
+        return _breezeOverlay.Trigger(screen, caster.ScreenArea, ScreenUnits.PerDip(caster), direction,
+            message.Interaction.Vfx, message.Interaction.DurationMs);
+    }
 
     /// <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>
     public void SetSounds(bool on)
@@ -546,6 +628,9 @@ public sealed class App : Application
         Settings.Save();
         Reminders?.Stop();
         SoundPlayer.Stop();
+        // The breeze's window is the app's own, not a mate's, so nothing else would close it.
+        _breezeOverlay?.Close();
+        _breezeOverlay = null;
         _desktop?.Shutdown(exitCode);
     }
 }

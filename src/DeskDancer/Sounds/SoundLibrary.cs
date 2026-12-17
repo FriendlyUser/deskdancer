@@ -294,6 +294,35 @@ public sealed class SoundLibrary
         }
     }
 
+    /// <summary>
+    /// The bytes of a sound effect that comes with the program, such as "icy_breeze.wav"
+    /// (or "icy_breeze"): one of the .wav files in the sounds folder, which are inside the
+    /// program itself. Null when there is no such sound, or the name is not a plain one
+    /// (nothing that leads out of the folder). These are not among the sounds a reminder
+    /// can play (<see cref="BuiltIn"/>): they are for what the mates do.
+    /// </summary>
+    public byte[]? EffectBytes(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        string stem = name.Trim();
+        if (stem.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) stem = stem[..^4].Trim();
+        // Only a plain name: letters, digits, "_" and "-", so nothing leads anywhere else.
+        if (stem.Length == 0 || stem.Length > MostName || !stem.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) return null;
+        try
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"DeskDancer.Sounds.{stem}.wav");
+            if (stream == null) return null;
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not read a sound effect", ex);
+            return null;
+        }
+    }
+
     /// <summary>What a choice is called: "Chime", the name of a file without its ".wav", "The usual sound", "No sound".</summary>
     public static string NameOf(string choice)
     {

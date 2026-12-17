@@ -60,7 +60,9 @@ public sealed class MateView : Control
         double s = Scaling <= 0 ? 1 : Scaling, h = CharacterHeight;
         var feet = new Point((brain.FootX - OriginX) / s, (brain.FootY - OriginY) / s);
 
-        bool airborne = brain.State is MateState.Drag or MateState.Fall;
+        // A mate blown into a wall bounces through the air too, so its shadow stays on the floor.
+        bool airborne = brain.State is MateState.Drag or MateState.Fall
+                        || (brain.State == MateState.React && brain.FootY < brain.Floor - 1);
         double floorY = airborne ? (brain.Floor - OriginY) / s : feet.Y;
         double lift = airborne ? Math.Max(0, (brain.Floor - brain.FootY) / brain.H) : brain.Body.Y;
         MateRenderer.DrawFloor(ctx, new Point(feet.X, floorY), h, character.AspectRatio, lift, brain.Energy, brain.Beat);
