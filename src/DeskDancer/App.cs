@@ -37,6 +37,8 @@ public sealed class App : Application
     public List<MateWindow> Mates { get; } = [];
     /// <summary>The Settings window while it is open.</summary>
     public SettingsWindow? SettingsWindow { get; private set; }
+    /// <summary>The searchable Character browser while it is open.</summary>
+    public CharacterBrowserWindow? CharacterBrowserWindow { get; private set; }
     /// <summary>
     /// The timers, dates and calendars a mate reminds the user of; see
     /// <see cref="ReminderKeeper"/>. Null until the mates are on the desktop, and in a tool run.
@@ -443,6 +445,51 @@ public sealed class App : Application
     }
 
     /// <summary>
+    /// Opens the searchable Character browser (or brings it to the front). <paramref name="mate"/>
+    /// is the mate whose character can be changed from it.
+    /// </summary>
+    public CharacterBrowserWindow OpenCharacterBrowser(MateWindow? mate = null)
+    {
+        if (CharacterBrowserWindow is { } open)
+        {
+            if (mate != null) open.ShowFor(mate);
+            open.Activate();
+            return open;
+        }
+        var window = new CharacterBrowserWindow(this, mate ?? Mates.FirstOrDefault());
+        window.Closed += (_, _) => CharacterBrowserWindow = null;
+        CharacterBrowserWindow = window;
+        window.Show();
+        return window;
+    }
+
+    /// <summary>Installs the asset pack in a .zip file into the user's characters folder, and finds the characters in it again.</summary>
+    public AssetPackInstallResult InstallAssetPackZip(string zipPath) =>
+        InstallPack(() => AssetPackInstaller.InstallFromZip(zipPath, Library.SaveFolder));
+
+    /// <summary>Installs the asset pack in a folder into the user's characters folder, and finds the characters in it again.</summary>
+    public AssetPackInstallResult InstallAssetPackFolder(string folderPath) =>
+        InstallPack(() => AssetPackInstaller.InstallFromFolder(folderPath, Library.SaveFolder));
+
+    AssetPackInstallResult InstallPack(Func<AssetPackInstallResult> install)
+    {
+        var result = install();
+        if (!result.Success) return result;
+        try
+        {
+            Library.EnsureSaveFolder();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Could not make the characters folder", ex);
+        }
+        ReloadCharacters();
+        SettingsWindow?.Refresh();
+        CharacterBrowserWindow?.Refresh();
+        return result;
+    }
+
+    /// <summary>
     /// Keeps the user's own characters in <paramref name="folder"/> from now on, or in the
     /// usual folder for null, and looks for characters again. The folder is made if it is
     /// not there. Returns what went wrong, or null if nothing did (and then nothing changes).
@@ -481,6 +528,7 @@ public sealed class App : Application
         // Start on all of them now, so none waits for the window of the one before it.
         foreach (var mate in Mates) Library.Preload(mate.Settings.Character);
         foreach (var mate in Mates) mate.ReloadCharacter();
+        CharacterBrowserWindow?.Refresh();
     }
 
     /// <summary>Shows the folder the user's own characters are kept in, making it first if need be.</summary>

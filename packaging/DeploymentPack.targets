@@ -1,0 +1,338 @@
+<Project>
+
+  <!--
+    Chooses which character packs go into a build. Both DeskDancer.csproj and
+    DeskDancer.Android.csproj import this file, and each says what kind of item the
+    chosen files become by setting DeploymentPackAssetKind to Content or AndroidAsset
+    before the import.
+
+    deployment-pack.json at the repository root has "include" and "exclude" lists of
+    character ids or subfolder paths under characters/. IncludeCharacters and
+    ExcludeCharacters on the command line override and add to them.
+  -->
+  <PropertyGroup>
+    <_DeploymentPackRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</_DeploymentPackRepoRoot>
+    <_DeploymentPackCharacters>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../characters'))</_DeploymentPackCharacters>
+    <_DeploymentPackDefault>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../deployment-pack.json'))</_DeploymentPackDefault>
+    <DeploymentPack Condition="'$(DeploymentPack)' == '' and Exists('$(_DeploymentPackDefault)')">$(_DeploymentPackDefault)</DeploymentPack>
+  </PropertyGroup>
+
+  <!--
+    A small JSON reader is written into the task itself: System.Text.Json is not among
+    the assemblies a RoslynCodeTaskFactory task is given, and the file format is tiny.
+    It reads objects with string arrays, allows // and /* */ comments and trailing
+    commas, and skips anything it does not need.
+  -->
+  <UsingTask TaskName="FilterDeploymentPack" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CharactersFolder ParameterType="System.String" Required="true" />
+      <RepoRoot ParameterType="System.String" Required="true" />
+      <ProjectDir ParameterType="System.String" Required="true" />
+      <DeploymentPack ParameterType="System.String" />
+      <IncludeCharacters ParameterType="System.String" />
+      <ExcludeCharacters ParameterType="System.String" />
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Linq" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          var root = System.IO.Path.GetFullPath(CharactersFolder);
+          var include = new System.Collections.Generic.List<string>();
+          var exclude = new System.Collections.Generic.List<string>();
+
+          // Reads deployment-pack.json, if one was given. Relative paths are looked up from
+          // the repository root first (where the publish scripts and workflows run), then from
+          // the project folder.
+          string configRaw = (DeploymentPack ?? "").Trim();
+          string configPath = "";
+          if (configRaw.Length > 0)
+          {
+              if (System.IO.Path.IsPathRooted(configRaw))
+              {
+                  configPath = System.IO.Path.GetFullPath(configRaw);
+              }
+              else
+              {
+                  string fromRepo = System.IO.Path.GetFullPath(System.IO.Path.Combine(RepoRoot, configRaw));
+                  string fromProject = System.IO.Path.GetFullPath(System.IO.Path.Combine(ProjectDir, configRaw));
+                  configPath = System.IO.File.Exists(fromRepo) || !System.IO.File.Exists(fromProject) ? fromRepo : fromProject;
+              }
+              if (!System.IO.File.Exists(configPath))
+              {
+                  Log.LogError($"Deployment pack: the file '{configPath}' was not found.");
+              }
+              else
+              {
+                  try
+                  {
+                      string text = System.IO.File.ReadAllText(configPath);
+                      int at = 0;
+
+                      void Fail(string why) => throw new FormatException(why);
+
+                      void Skip()
+                      {
+                          while (at < text.Length)
+                          {
+                              char c = text[at];
+                              if (char.IsWhiteSpace(c)) { at++; continue; }
+                              if (c == '/' && at + 1 < text.Length && text[at + 1] == '/')
+                              {
+                                  at += 2;
+                                  while (at < text.Length && text[at] != '\n') at++;
+                                  continue;
+                              }
+                              if (c == '/' && at + 1 < text.Length && text[at + 1] == '*')
+                              {
+                                  at += 2;
+                                  while (at + 1 < text.Length && !(text[at] == '*' && text[at + 1] == '/')) at++;
+                                  at = Math.Min(text.Length, at + 2);
+                                  continue;
+                              }
+                              break;
+                          }
+                      }
+
+                      string ReadString()
+                      {
+                          Skip();
+                          if (at >= text.Length || text[at] != '"') Fail($"expected a string at character {at}");
+                          at++;
+                          var words = new System.Text.StringBuilder();
+                          while (at < text.Length)
+                          {
+                              char c = text[at++];
+                              if (c == '"') return words.ToString();
+                              if (c != '\\') { words.Append(c); continue; }
+                              if (at >= text.Length) break;
+                              char escape = text[at++];
+                              switch (escape)
+                              {
+                                  case '"': words.Append('"'); break;
+                                  case '\\': words.Append('\\'); break;
+                                  case '/': words.Append('/'); break;
+                                  case 'b': words.Append('\b'); break;
+                                  case 'f': words.Append('\f'); break;
+                                  case 'n': words.Append('\n'); break;
+                                  case 'r': words.Append('\r'); break;
+                                  case 't': words.Append('\t'); break;
+                                  case 'u':
+                                      if (at + 4 > text.Length) Fail("a \\u escape was cut short");
+                                      words.Append((char)Convert.ToInt32(text.Substring(at, 4), 16));
+                                      at += 4;
+                                      break;
+                                  default: words.Append(escape); break;
+                              }
+                          }
+                          Fail("a string was not closed");
+                          return "";
+                      }
+
+                      void SkipValue()
+                      {
+                          Skip();
+                          if (at >= text.Length) return;
+                          char c = text[at];
+                          if (c == '"') { ReadString(); return; }
+                          if (c == '{' || c == '[')
+                          {
+                              char close = c == '{' ? '}' : ']';
+                              at++;
+                              while (at < text.Length)
+                              {
+                                  Skip();
+                                  if (at >= text.Length) break;
+                                  if (text[at] == close) { at++; return; }
+                                  if (text[at] == ',') { at++; continue; }
+                                  if (c == '{')
+                                  {
+                                      ReadString();
+                                      Skip();
+                                      if (at < text.Length && text[at] == ':') at++;
+                                  }
+                                  SkipValue();
+                              }
+                              return;
+                          }
+                          while (at < text.Length && ",}] \t\r\n".IndexOf(text[at]) < 0) at++;
+                      }
+
+                      void ReadStrings(System.Collections.Generic.List<string> into)
+                      {
+                          Skip();
+                          if (at >= text.Length || text[at] != '[') { SkipValue(); return; }
+                          at++;
+                          while (at < text.Length)
+                          {
+                              Skip();
+                              if (at >= text.Length) break;
+                              if (text[at] == ']') { at++; return; }
+                              if (text[at] == ',') { at++; continue; }
+                              if (text[at] == '"') into.Add(ReadString());
+                              else SkipValue();
+                          }
+                      }
+
+                      Skip();
+                      if (at >= text.Length || text[at] != '{') Fail("the file should hold a JSON object");
+                      at++;
+                      while (at < text.Length)
+                      {
+                          Skip();
+                          if (at < text.Length && text[at] == '}') { at++; break; }
+                          if (at < text.Length && text[at] == ',') { at++; continue; }
+                          string key = ReadString();
+                          Skip();
+                          if (at < text.Length && text[at] == ':') at++;
+                          if (key.Equals("include", StringComparison.OrdinalIgnoreCase)) ReadStrings(include);
+                          else if (key.Equals("exclude", StringComparison.OrdinalIgnoreCase)) ReadStrings(exclude);
+                          else SkipValue();
+                      }
+                  }
+                  catch (Exception ex)
+                  {
+                      Log.LogError($"Deployment pack: could not read '{configPath}': {ex.Message}");
+                      return true;
+                  }
+              }
+          }
+
+          System.Collections.Generic.List<string> SplitList(string value)
+          {
+              var entries = new System.Collections.Generic.List<string>();
+              if (string.IsNullOrWhiteSpace(value)) return entries;
+              foreach (var part in value.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+              {
+                  string entry = part.Trim();
+                  if (entry.Length > 0) entries.Add(entry);
+              }
+              return entries;
+          }
+
+          var fromProperty = SplitList(IncludeCharacters);
+          if (fromProperty.Count > 0) include = fromProperty;
+          exclude.AddRange(SplitList(ExcludeCharacters));
+
+          string Normalize(string entry)
+          {
+              string path = entry.Replace('\\', '/').Trim();
+              while (path.StartsWith("./", StringComparison.Ordinal)) path = path.Substring(2);
+              return path.Trim('/');
+          }
+
+          include = include.Select(Normalize).Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+          exclude = exclude.Select(Normalize).Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+          bool IsAll(string entry) => entry == "*" || entry.Equals("all", StringComparison.OrdinalIgnoreCase);
+          bool includeAll = include.Count == 0 || include.Any(IsAll);
+          bool Under(string path, string entry) =>
+              path.Equals(entry, StringComparison.OrdinalIgnoreCase) || path.StartsWith(entry + "/", StringComparison.OrdinalIgnoreCase);
+
+          Files = new Microsoft.Build.Framework.ITaskItem[0];
+          if (!System.IO.Directory.Exists(root))
+          {
+              Log.LogWarning($"Deployment pack: there is no characters folder at '{root}'.");
+              return true;
+          }
+
+          var available = new System.Collections.Generic.List<string>();
+          foreach (var entry in System.IO.Directory.EnumerateFileSystemEntries(root))
+          {
+              string name = System.IO.Path.GetFileName(entry);
+              if (name.Length == 0 || name[0] == '.' || name.Equals("_source", StringComparison.OrdinalIgnoreCase) || name.Equals("_backup", StringComparison.OrdinalIgnoreCase)) continue;
+              available.Add(name);
+          }
+          available.Sort(StringComparer.OrdinalIgnoreCase);
+
+          // The default references of an inline task are small, and Path.GetRelativePath is not
+          // among them, so the part of each path below characters/ is taken by hand.
+          string prefix = root.EndsWith(System.IO.Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+              ? root : root + System.IO.Path.DirectorySeparatorChar;
+          var all = System.IO.Directory.EnumerateFiles(root, "*", System.IO.SearchOption.AllDirectories)
+              .Select(file =>
+              {
+                  string full = System.IO.Path.GetFullPath(file);
+                  return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                      ? full.Substring(prefix.Length).Replace('\\', '/')
+                      : System.IO.Path.GetFileName(full);
+              })
+              .OrderBy(file => file, StringComparer.OrdinalIgnoreCase)
+              .ToList();
+
+          foreach (string entry in include.Where(item => !IsAll(item)))
+          {
+              if (entry.StartsWith("/", StringComparison.Ordinal) || entry.Contains(":") || entry.Split('/').Any(part => part == ".."))
+              {
+                  Log.LogError($"Deployment pack: '{entry}' should be a path inside the characters folder, like 'vulpix' or 'pokemon/vulpix'.");
+                  continue;
+              }
+              bool found = all.Any(file => Under(file, entry))
+                  || System.IO.Directory.Exists(System.IO.Path.Combine(root, entry.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+              if (!found)
+                  Log.LogError($"Deployment pack: '{entry}' matches no character or subfolder in '{root}'. Available: {(available.Count == 0 ? "(none)" : string.Join(", ", available))}");
+          }
+
+          bool Omitted(string path)
+          {
+              foreach (string part in path.Split('/'))
+              {
+                  if (part.Length > 0 && part[0] == '.') return true;
+                  if (part.Equals("_source", StringComparison.OrdinalIgnoreCase) || part.Equals("_backup", StringComparison.OrdinalIgnoreCase)) return true;
+              }
+              return false;
+          }
+
+          bool Included(string path)
+          {
+              if (Omitted(path)) return false;
+              bool readme = path.Equals("README.md", StringComparison.OrdinalIgnoreCase);
+              if (!readme && !includeAll && !include.Any(entry => Under(path, entry))) return false;
+              return !exclude.Any(entry => Under(path, entry));
+          }
+
+          var chosen = new System.Collections.Generic.List<Microsoft.Build.Framework.ITaskItem>();
+          foreach (string path in all.Where(Included))
+          {
+              var item = new Microsoft.Build.Utilities.TaskItem(System.IO.Path.Combine(root, path.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+              item.SetMetadata("RelativePath", path);
+              int slash = path.LastIndexOf('/');
+              item.SetMetadata("PackDir", slash < 0 ? "" : path.Substring(0, slash + 1));
+              chosen.Add(item);
+          }
+          Files = chosen.ToArray();
+          Log.LogMessage(Microsoft.Build.Framework.MessageImportance.Low,
+              $"Deployment pack: {Files.Length} file(s) from '{root}'" + (configPath.Length > 0 ? $" with '{configPath}'" : "") + ".");
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <!--
+    Runs before the SDK works out where each file goes, both when building and when
+    publishing, and before Android collects its assets.
+  -->
+  <Target Name="CollectDeploymentPackFiles"
+          BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;_ComputeAndroidAssetsPaths;UpdateAndroidAssets">
+    <FilterDeploymentPack CharactersFolder="$(_DeploymentPackCharacters)"
+                          RepoRoot="$(_DeploymentPackRepoRoot)"
+                          ProjectDir="$(MSBuildProjectDirectory)"
+                          DeploymentPack="$(DeploymentPack)"
+                          IncludeCharacters="$(IncludeCharacters)"
+                          ExcludeCharacters="$(ExcludeCharacters)">
+      <Output TaskParameter="Files" ItemName="DeploymentPackFile" />
+    </FilterDeploymentPack>
+    <ItemGroup Condition="'$(DeploymentPackAssetKind)' == 'Content'">
+      <Content Include="@(DeploymentPackFile)"
+               Link="characters/%(PackDir)%(Filename)%(Extension)"
+               CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(DeploymentPackAssetKind)' == 'AndroidAsset'">
+      <AndroidAsset Include="@(DeploymentPackFile)"
+                    Condition="'%(DeploymentPackFile.RelativePath)' != 'README.md'"
+                    Link="Assets\characters\%(PackDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

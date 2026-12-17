@@ -400,6 +400,8 @@ public sealed class SpriteCharacter : ICharacter
 public static partial class SpritePackLoader
 {
     public const string ManifestName = "character.json";
+    /// <summary>An optional file in an asset pack folder, naming the pack: { "name": "Pokemon Pack" }.</summary>
+    public const string PackManifestName = "pack.json";
     /// <summary>A clip whose name starts with this is a dance.</summary>
     public const string DancePrefix = "dance";
     /// <summary>A clip whose name starts with this is an action: played once, off the beat.</summary>
@@ -443,18 +445,118 @@ public static partial class SpritePackLoader
     public static bool IsImage(string path) =>
         ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>True when the folder holds at least one image, directly or one level down.</summary>
-    public static bool LooksLikePack(string dir)
+    /// <summary>What a folder turns out to be when characters are looked for.</summary>
+    public enum PackKind
+    {
+        /// <summary>Nothing here: no pictures, no manifest, no folders of them.</summary>
+        None,
+        /// <summary>One character: its pictures (or a character.json) are directly in it, or its clips are folders of frames.</summary>
+        Character,
+        /// <summary>Not a character itself, but folders inside it hold characters: an asset pack.</summary>
+        Container,
+    }
+
+    /// <summary>
+    /// True when the folder is one character pack. Fast: it only lists files and folders, and
+    /// never opens an image. A folder with pictures or a character.json directly in it is one
+    /// character, whatever else is inside it. So is a folder whose only content is clip folders
+    /// of frames (idle/001.png). An asset pack folder full of characters is not.
+    /// </summary>
+    public static bool LooksLikePack(string dir) => Classify(dir) == PackKind.Character;
+
+    /// <summary>
+    /// Tells a character from an asset pack folder that holds several, without opening an image.
+    /// <list type="bullet">
+    /// <item>A folder with character.json or a picture directly in it is one character. Its
+    /// subfolders are never taken for more characters.</item>
+    /// <item>A folder with no manifest and no pictures, whose children are plain folders of
+    /// frames (like idle/001.png), is one character too: a frames-only pack.</item>
+    /// <item>Anything else with subfolders is an asset pack, to be looked in for characters.</item>
+    /// </list>
+    /// </summary>
+    public static PackKind Classify(string dir)
     {
         try
         {
-            return Directory.EnumerateFiles(dir).Any(IsImage)
-                   || Directory.EnumerateDirectories(dir).Any(d =>
-                       !Path.GetFileName(d).StartsWith('.') && !Path.GetFileName(d).StartsWith('_')
-                       && Directory.EnumerateFiles(d).Any(IsImage));
+            if (!Directory.Exists(dir)) return PackKind.None;
+            if (File.Exists(Path.Combine(dir, ManifestName)) || Directory.EnumerateFiles(dir).Any(IsImage))
+                return PackKind.Character;
+            if (LooksLikeFramesOnlyPack(dir)) return PackKind.Character;
+            return ChildFolders(dir).Any() ? PackKind.Container : PackKind.None;
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return PackKind.None; }
+        catch (UnauthorizedAccessException) { return PackKind.None; }
+    }
+
+    /// <summary>The folders in a folder that are not the author's own working files (".git", "_source", say).</summary>
+    static IEnumerable<string> ChildFolders(string dir) =>
+        Directory.EnumerateDirectories(dir).Where(d =>
+            !Path.GetFileName(d).StartsWith('.') && !Path.GetFileName(d).StartsWith('_'));
+
+    /// <summary>
+    /// A folder of nothing but clip folders of frames: idle/001.png, walk/001.png. True only
+    /// when no child looks like a character or an asset pack in its own right, so a pack folder
+    /// holding pokemon/vulpix/idle.webp is not mistaken for one.
+    /// </summary>
+    static bool LooksLikeFramesOnlyPack(string dir)
+    {
+        if (File.Exists(Path.Combine(dir, PackManifestName))) return false;
+        bool anyFrames = false;
+        foreach (var child in ChildFolders(dir))
+        {
+            var files = Directory.EnumerateFiles(child).ToList();
+            if (files.Any(IsImage)) anyFrames = true;
+            if (File.Exists(Path.Combine(child, ManifestName))) return false;
+            if (ChildFolders(child).Any(sub => Directory.EnumerateFiles(sub).Any(IsImage))) return false;
+            if (files.Where(IsImage).Any(f => LooksLikeClipName(Path.GetFileNameWithoutExtension(f)))) return false;
+        }
+        return anyFrames;
+    }
+
+    /// <summary>True for a file name that reads as a clip: idle, walk, an alias like stand, dance_spin, action_drink, walk_8x1.</summary>
+    static bool LooksLikeClipName(string stem)
+    {
+        string key = stem.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+        var sheet = SheetSuffix().Match(key);
+        if (sheet.Success) key = key[..sheet.Index];
+        key = key.Trim('_');
+        return key.Length > 0 && (KnownClips.Contains(key) || Aliases.ContainsKey(key)
+            || key.StartsWith(DancePrefix, StringComparison.Ordinal) || key.StartsWith(ActionPrefix, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The name of an asset pack, from the optional pack.json in its folder, or made from the
+    /// folder's name ("my-pack" becomes "My Pack"). Null for a folder with no name to use.
+    /// </summary>
+    public static string? ReadPackName(string dir)
+    {
+        try
+        {
+            string manifest = Path.Combine(dir, PackManifestName);
+            if (File.Exists(manifest))
+            {
+                using var doc = Parse(manifest);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(n.GetString()))
+                    return n.GetString()!.Trim();
+            }
+        }
+        catch (Exception)
+        {
+            // A broken pack.json is not worth failing a scan over: the folder's name will do.
+        }
+        string leaf = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return FriendlyName(leaf);
+    }
+
+    /// <summary>"my-pack" becomes "My Pack"; "pokemon" stays "Pokemon".</summary>
+    public static string FriendlyName(string name)
+    {
+        name = name.Trim();
+        var words = name.Split(['-', '_', ' ', '.'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return name;
+        return string.Join(' ', words.Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
     }
 
     sealed class ClipSource

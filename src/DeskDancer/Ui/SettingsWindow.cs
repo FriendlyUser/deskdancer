@@ -46,10 +46,21 @@ public sealed class SettingsWindow : Window
     readonly Dictionary<string, ToggleSwitch> _switches = [];
     readonly Border _mateCard;
     readonly ComboBox _character = Choice(), _size = Choice(), _tempo = Choice();
+    readonly TextBox _characterFilter = new()
+    {
+        PlaceholderText = "Filter characters...",
+        Background = Field,
+        Foreground = Ink,
+        BorderBrush = AccentDark,
+        CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(10, 6),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
     readonly SelectableTextBlock _folder = PathText();
     readonly Button _usualFolder, _checkNow, _restart;
     readonly TextBlock _autoNote, _saved, _status, _version, _updateNote;
     List<CharacterInfo> _characters = [];
+    List<string> _characterNames = [];
     MateWindow? _mate;
     bool _loading;      // true while the controls are being filled in, so that is not taken for a change
 
@@ -73,8 +84,14 @@ public sealed class SettingsWindow : Window
         // This mate.
         var mateRows = Card(left, "This mate", out _mateCard);
         foreach (double scale in MateSettings.Sizes) _size.Items.Add($"{scale * 100:0}%");
+        mateRows.Children.Add(Row("Find", _characterFilter));
         mateRows.Children.Add(Row("Character", _character));
+        mateRows.Children.Add(Buttons(Press("Browse & search...", () => _app.OpenCharacterBrowser(Mate))));
         mateRows.Children.Add(Row("Size", _size));
+        _characterFilter.TextChanged += (_, _) =>
+        {
+            if (!_loading) FilterCharacters();
+        };
         _character.SelectionChanged += (_, _) =>
         {
             if (!_loading && Mate is { } m && _character.SelectedIndex is >= 0 and var i && i < _characters.Count)
@@ -149,7 +166,11 @@ public sealed class SettingsWindow : Window
             Refresh();
             Say($"Found {_app.Library.Available.Count} characters.", problem: false);
         })));
-        characters.Children.Add(Note("Each character is a folder of pictures in there. The ones that come with DeskDancer are always found as well."));
+        characters.Children.Add(Buttons(
+            Press("Install .zip...", InstallZip),
+            Press("Install folder...", InstallFolder)));
+        characters.Children.Add(Note("Each character is a folder of pictures in there. The ones that come with DeskDancer are always found as well. " +
+                                     "An asset pack is a folder of characters, or a .zip of one, which can be installed here."));
 
         // Saving.
         var saving = Card(right, "Saving", out _);
@@ -240,9 +261,7 @@ public sealed class SettingsWindow : Window
             _mateCard.IsVisible = mate != null;
             if (mate != null)
             {
-                _characters = [.. _app.Library.Available];
-                _character.ItemsSource = _characters.Select(c => c.Name).ToList();
-                _character.SelectedIndex = _characters.FindIndex(c => c.Id.Equals(mate.Settings.Character, StringComparison.OrdinalIgnoreCase));
+                ApplyCharacterList();
                 _size.SelectedIndex = Nearest(MateSettings.Sizes, mate.Settings.Scale);
             }
         }
@@ -254,8 +273,100 @@ public sealed class SettingsWindow : Window
         ShowUpdates();
     }
 
+    /// <summary>The name of a character as the list shows it, with its asset pack if it has one.</summary>
+    static string DisplayName(CharacterInfo c) =>
+        c.PackName is { Length: > 0 } pack ? $"{c.Name}  [{pack}]"
+        : c.Pack is { Length: > 0 } path ? $"{c.Name}  [{SpritePackLoader.FriendlyName(path.Split('/')[^1])}]"
+        : c.Name;
+
+    static bool MatchesFilter(CharacterInfo c, string word)
+    {
+        static bool Has(string? text, string word) => text != null && text.Contains(word, StringComparison.OrdinalIgnoreCase);
+        return Has(c.Name, word) || Has(c.Id, word) || Has(c.Pack, word) || Has(c.PackName, word);
+    }
+
+    void FilterCharacters()
+    {
+        bool wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            ApplyCharacterList();
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    /// <summary>
+    /// Fills the character list from the library, keeping only what the filter leaves. The
+    /// list is only made anew when the characters or the filter really changed.
+    /// </summary>
+    void ApplyCharacterList()
+    {
+        string filter = _characterFilter.Text?.Trim() ?? "";
+        var shown = filter.Length == 0
+            ? [.. _app.Library.Available]
+            : _app.Library.Available.Where(c => filter.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => MatchesFilter(c, word))).ToList();
+        var names = shown.Select(DisplayName).ToList();
+        if (!_characters.Select(c => c.Id).SequenceEqual(shown.Select(c => c.Id), StringComparer.OrdinalIgnoreCase)
+            || !_characterNames.SequenceEqual(names, StringComparer.Ordinal))
+        {
+            _characters = shown;
+            _characterNames = names;
+            _character.ItemsSource = names;
+        }
+        string? wanted = Mate?.Settings.Character;
+        int index = wanted == null ? -1 : _characters.FindIndex(c => c.Id.Equals(wanted, StringComparison.OrdinalIgnoreCase));
+        if (_character.SelectedIndex != index) _character.SelectedIndex = index;
+    }
+
+    async void InstallZip()
+    {
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose an asset pack (.zip)",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Zip files") { Patterns = ["*.zip"] }],
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        ShowInstall(_app.InstallAssetPackZip(path));
+    }
+
+    async void InstallFolder()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose an asset pack folder",
+            AllowMultiple = false,
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        ShowInstall(_app.InstallAssetPackFolder(path));
+    }
+
+    void ShowInstall(AssetPackInstallResult result)
+    {
+        Refresh();
+        if (result.Success) Say($"Installed {result.Characters.Count} character(s) into {result.InstalledPath}.", problem: false);
+        else Say(result.Error ?? "The asset pack could not be installed.");
+    }
+
     /// <summary>What the Updates card is saying.</summary>
     public string UpdateNote => _updateNote.Text ?? "";
+
+    /// <summary>What the character list is filtered by, as typed.</summary>
+    public string CharacterFilter => _characterFilter.Text ?? "";
+
+    /// <summary>The characters the filter leaves showing, in the library's order.</summary>
+    public IReadOnlyList<CharacterInfo> ShownCharacters => _characters;
+
+    /// <summary>Types in the character filter, as a person would.</summary>
+    public void SetCharacterFilter(string? text)
+    {
+        _characterFilter.Text = text ?? "";
+        FilterCharacters();
+    }
 
     /// <summary>Says, on the Updates card, which version this is and how keeping it up to date is going.</summary>
     void ShowUpdates()

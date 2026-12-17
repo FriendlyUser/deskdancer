@@ -2,8 +2,14 @@ using DeskDancer.Platform;
 
 namespace DeskDancer.Characters;
 
-/// <summary>A character the user can pick, before any of its images are loaded.</summary>
-public sealed record CharacterInfo(string Id, string Name, string? Folder);
+/// <summary>
+/// A character the user can pick, before any of its images are loaded. <paramref name="Id"/>
+/// is its folder's path under the characters folder, with forward slashes: "mochi", or
+/// "pokemon/vulpix" for one in an asset pack. <paramref name="Pack"/> is the asset pack's
+/// path ("pokemon"), and <paramref name="PackName"/> what it is called ("Pokemon Pack"):
+/// both null for a character that is not in one.
+/// </summary>
+public sealed record CharacterInfo(string Id, string Name, string? Folder, string? Pack = null, string? PackName = null);
 
 /// <summary>
 /// Finds character packs and loads them on demand. Packs live in a "characters" folder
@@ -91,19 +97,13 @@ public sealed class CharacterLibrary
         var list = new List<CharacterInfo> { new(CharacterIds.BuiltIn, _builtIn.DisplayName, null) };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { CharacterIds.BuiltIn };
 
-        // Later folders win nothing: the first pack with a given folder name is the one used.
+        // Later folders win nothing: the first pack with a given id is the one used.
         foreach (var root in new[] { ExtraFolder, ChosenFolder, UserFolder, ShippedFolder ?? AppFolder })
         {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
             try
             {
-                foreach (var dir in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
-                {
-                    string id = Path.GetFileName(dir);
-                    if (id.StartsWith('.') || id.StartsWith('_') || !seen.Add(id)) continue;
-                    if (!SpritePackLoader.LooksLikePack(dir)) continue;
-                    list.Add(new CharacterInfo(id, SpritePackLoader.ReadDisplayName(dir), dir));
-                }
+                ScanInto(root, list, seen);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -113,7 +113,87 @@ public sealed class CharacterLibrary
         _available = list;
     }
 
-    CharacterInfo? Find(string id) => _available.FirstOrDefault(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// The character packs under <paramref name="root"/>, with their ids taken from it, as a
+    /// scan of that folder alone would find them. Asset pack subfolders are looked in, and a
+    /// folder that is itself one character is not taken for several.
+    /// </summary>
+    public static List<CharacterInfo> ScanFolder(string root)
+    {
+        var list = new List<CharacterInfo>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(root) && Directory.Exists(root))
+        {
+            try
+            {
+                ScanInto(root, list, seen);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"Could not scan {root}", ex);
+            }
+        }
+        return list;
+    }
+
+    /// <summary>How deep asset packs inside asset packs are looked in: enough for series/pack/character, and no more.</summary>
+    const int MaxPackDepth = 4;
+
+    static void ScanInto(string root, List<CharacterInfo> list, HashSet<string> seen)
+    {
+        foreach (var dir in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+        {
+            string name = Path.GetFileName(dir);
+            if (name.StartsWith('.') || name.StartsWith('_')) continue;
+            Walk(dir, name, pack: null, packName: null, depth: 0, list, seen);
+        }
+    }
+
+    /// <summary>
+    /// Adds the character (or characters) <paramref name="dir"/> holds. <paramref name="id"/>
+    /// is its path under the scanned root, with forward slashes; <paramref name="pack"/> and
+    /// <paramref name="packName"/> are the asset pack it is in, if any.
+    /// </summary>
+    static void Walk(string dir, string id, string? pack, string? packName, int depth, List<CharacterInfo> list, HashSet<string> seen)
+    {
+        switch (SpritePackLoader.Classify(dir))
+        {
+            case SpritePackLoader.PackKind.Character:
+                if (seen.Add(id))
+                    list.Add(new CharacterInfo(id, SpritePackLoader.ReadDisplayName(dir), dir, pack, packName));
+                return;
+            case SpritePackLoader.PackKind.Container when depth < MaxPackDepth:
+                // This folder is an asset pack: everything in it belongs to it, by its name.
+                string name = SpritePackLoader.ReadPackName(dir) ?? SpritePackLoader.FriendlyName(Path.GetFileName(dir));
+                foreach (var child in Directory.EnumerateDirectories(dir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                {
+                    string childName = Path.GetFileName(child);
+                    if (childName.StartsWith('.') || childName.StartsWith('_')) continue;
+                    Walk(child, id + "/" + childName, id, name, depth + 1, list, seen);
+                }
+                return;
+        }
+    }
+
+    /// <summary>
+    /// The character with this id, or one whose folder has this name at the end of its id
+    /// (an old setting that names a character which has since been put in an asset pack).
+    /// </summary>
+    CharacterInfo? Find(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        id = id.Replace('\\', '/');
+        var exact = _available.FirstOrDefault(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (exact != null || id.Contains('/')) return exact;
+        CharacterInfo? match = null;
+        foreach (var character in _available)
+        {
+            if (!character.Id.EndsWith("/" + id, StringComparison.OrdinalIgnoreCase)) continue;
+            if (match != null) return null;      // more than one: no telling which was meant
+            match = character;
+        }
+        return match;
+    }
 
     /// <summary>
     /// Starts opening a pack on the decoding thread, so that <see cref="Load"/> has less to

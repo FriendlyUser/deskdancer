@@ -1510,6 +1510,7 @@ public sealed class MateBrain
         // In the hand, it is the others that give way; blown by a gust of wind, or set off by
         // another mate, it is left alone to go where that takes it.
         if (State is MateState.Drag or MateState.React) return;
+        int mine = -1;
         foreach (var other in crowd.Mates)
         {
             if (ReferenceEquals(other, this)) continue;
@@ -1519,7 +1520,8 @@ public sealed class MateBrain
             double bottom = FootY - Body.Y * H, theirs = other.FootY - other.Body.Y * other.H;
             double overY = Math.Min(bottom, theirs) - Math.Max(bottom - BodyTall * H, theirs - BodyTall * other.H);
             if (overY <= 0) continue;
-            int away = dx > 0 ? 1 : dx < 0 ? -1 : crowd.IndexOf(this) < crowd.IndexOf(other) ? -1 : 1;
+            if (dx == 0 && mine < 0) mine = crowd.IndexOf(this);
+            int away = dx > 0 ? 1 : dx < 0 ? -1 : mine < crowd.IndexOf(other) ? -1 : 1;
 
             if (State == MateState.Fall) Bounce(other, away, overX, overY, bottom, theirs);
             else if (other.State == MateState.Drag) GiveWay(other, away, overX);
@@ -1686,9 +1688,18 @@ public sealed class MateBrain
     bool TryVisit()
     {
         if (!_settings.Mingle || _mingleRest > 0 || _conductor.PartyOn || Crowd is not { Mates.Count: > 1 } crowd) return false;
-        var open = crowd.Mates.Where(m => !ReferenceEquals(m, this) && m.OpenTo(this)).ToList();
-        if (open.Count == 0) return false;
-        Visit(open[_rng.Next(open.Count)]);
+        // One of the mates that are open to a visit, picked without making a list of them:
+        // this runs while the mates are moving, and a list each time is rubbish to collect.
+        MateBrain? chosen = null;
+        int seen = 0;
+        foreach (var mate in crowd.Mates)
+        {
+            if (ReferenceEquals(mate, this) || !mate.OpenTo(this)) continue;
+            seen++;
+            if (_rng.Next(seen) == 0) chosen = mate;
+        }
+        if (chosen == null) return false;
+        Visit(chosen);
         return State == MateState.Walk;
     }
 

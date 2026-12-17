@@ -13,6 +13,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Version>1.6.2</Version>
+    <!-- What DeploymentPack.targets adds the chosen character packs as: files copied next to the program. -->
+    <DeploymentPackAssetKind>Content</DeploymentPackAssetKind>
     <!-- The picture Windows shows for the program, its shortcuts and its installer. -->
     <ApplicationIcon>..\..\packaging\icon.ico</ApplicationIcon>
   </PropertyGroup>
@@ -48,9 +50,7 @@
     <EmbeddedResource Include="..\..\sounds\*.wav" LogicalName="DeskDancer.Sounds.%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Character packs that ship next to the executable. -->
-  <ItemGroup>
-    <Content Include="..\..\characters\**\*" LinkBase="characters" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- Character packs that ship next to the executable, chosen by deployment-pack.json. -->
+  <Import Project="..\..\packaging\DeploymentPack.targets" />
 
 </Project>

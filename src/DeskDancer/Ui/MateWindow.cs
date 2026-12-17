@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
@@ -39,12 +40,13 @@ public sealed class MateWindow : Window
     readonly Random _rng = new();
 
     ICharacter _character;
-    double _lastTick, _stageW, _stageH, _feetY, _heightDip, _screenCheckIn;
+    double _lastTick, _stageW, _stageH, _feetY, _heightDip, _screenCheckIn, _lastScaling, _lastBodyY;
     Screen? _screen;
     // macOS only: the last work area the mate was given that a display really had.
     PixelRect? _area;
     PixelPoint _lastPos = Unplaced;
-    bool _closed, _pressed, _dragging, _skippedFrame;
+    bool _closed, _pressed, _dragging, _lastClickThrough;
+    int _skippedFrames;
     PixelRect? _solidArea;
     bool _solidAreaApplied;
     PixelPoint _pressAt;
@@ -57,6 +59,8 @@ public sealed class MateWindow : Window
     {
         _app = app;
         Settings = settings;
+        // Many mates starting at once must not all ask the screen where they are on the same frame.
+        _screenCheckIn = _rng.NextDouble() * 0.5;
 
         Title = "DeskDancer";
         WindowDecorations = WindowDecorations.None;
@@ -76,10 +80,11 @@ public sealed class MateWindow : Window
         ApplyCharacter();
 
         // Refresh the menu just before it opens. This handler is added before the menu is
-        // attached so that it runs ahead of the one that actually shows the menu.
+        // attached so that it runs ahead of the one that actually shows the menu. The menu
+        // is not built now: with many mates and characters that would be wasted work on
+        // every spawn, and it is only needed when it opens.
         ContextRequested += (_, _) => RebuildMenu();
         ContextMenu = _menu;
-        RebuildMenu();
 
         PointerPressed += OnPointerPressed;
         PointerMoved += OnPointerMoved;
@@ -145,6 +150,7 @@ public sealed class MateWindow : Window
         Width = _stageW;
         Height = _stageH;
         _view.CharacterHeight = h;
+        _lastPos = Unplaced;
     }
 
     /// <summary>Picks a starting spot on the primary screen and lets the mate drop in from above.</summary>
@@ -241,11 +247,13 @@ public sealed class MateWindow : Window
         var pos = new PixelPoint(
             (int)Math.Round(Brain.FootX - _stageW / 2 * scaling),
             (int)Math.Round(Brain.FootY - _feetY * scaling));
+        if (pos == _lastPos && scaling == _lastScaling) return;
         if (pos != _lastPos)
         {
             Position = pos;
             _lastPos = pos;
         }
+        _lastScaling = scaling;
         // Whatever fraction of a pixel the window could not move is made up when drawing.
         _view.Scaling = scaling;
         _view.OriginX = pos.X;
@@ -257,14 +265,15 @@ public sealed class MateWindow : Window
     void OnFrame(TimeSpan _)
     {
         if (_closed) return;
-        // Standing around does not need 60 frames a second; halve the work while nothing is moving fast.
-        if (IsCalm && !_skippedFrame && !_pressed)
+        // Standing around does not need 60 frames a second: while nothing is moving fast,
+        // skip every other frame, and two of three when the desktop is crowded.
+        int skip = IsCalm && !_pressed ? _app.Mates.Count > 6 ? 2 : 1 : 0;
+        if (skip > 0 && ++_skippedFrames <= skip)
         {
-            _skippedFrame = true;
             RequestAnimationFrame(OnFrame);
             return;
         }
-        _skippedFrame = false;
+        _skippedFrames = 0;
 
         double now = _watch.Elapsed.TotalSeconds, dt = now - _lastTick;
         _lastTick = now;
@@ -297,9 +306,24 @@ public sealed class MateWindow : Window
         }
 
         UpdateWorld(scaling);
+        double wasX = Brain.FootX, wasY = Brain.FootY, wasHeight = Brain.H;
+        var wasState = Brain.State;
+        int wasParticles = Brain.Particles.Items.Count;
+        bool wasLow = Brain.Energy < 0.02;
         Brain.Update(dt);
-        ApplyPosition(scaling);
-        UpdateClickThrough(scaling);
+
+        bool moved = _lastPos == Unplaced || wasX != Brain.FootX || wasY != Brain.FootY
+                     || wasHeight != Brain.H || scaling != _lastScaling;
+        if (moved) ApplyPosition(scaling);
+        _lastScaling = scaling;
+
+        // The clickable area only has to be worked out again if something it is made of changed.
+        bool areaChanged = moved || wasState != Brain.State || wasParticles != Brain.Particles.Items.Count
+                           || wasLow != (Brain.Energy < 0.02) || _lastBodyY != Brain.Body.Y
+                           || _lastClickThrough != _app.Settings.ClickThrough || !_solidAreaApplied;
+        _lastBodyY = Brain.Body.Y;
+        _lastClickThrough = _app.Settings.ClickThrough;
+        UpdateClickThrough(areaChanged);
         _view.InvalidateVisual();
         FrameCount++;
     }
@@ -350,36 +374,39 @@ public sealed class MateWindow : Window
     /// clickable area would also clip drawing, it is only narrowed while the character is
     /// within its resting outline.
     /// </summary>
-    void UpdateClickThrough(double scaling)
+    void UpdateClickThrough(bool mayHaveChanged)
     {
-        PixelRect? wanted = null;
-        bool resting = Brain.State is MateState.Idle or MateState.Walk or MateState.Sit or MateState.Sleep
-                       && Brain.Particles.Items.Count == 0 && Brain.Energy < 0.02;
-        if (_app.Settings.ClickThrough && (resting || !ClickThrough.ClipsDrawing))
+        if (mayHaveChanged)
         {
-            double h = Brain.H;
-            double halfW = (Math.Max(0.5 * _character.AspectRatio, 0.2 + 0.2 * _character.AspectRatio) + 0.16) * h;
-            double feetX = Brain.FootX - _view.OriginX, feetY = Brain.FootY - _view.OriginY;
-            double top = feetY - (Brain.Body.Y + 1.22) * h, bottom = feetY + 0.1 * h;
-            // Snap to a coarse grid so tiny movements do not make a new region every frame.
-            int grid = Math.Max(4, (int)(h * 0.06));
-            int Snap(double v, bool up) => (int)(up ? Math.Ceiling(v / grid) : Math.Floor(v / grid)) * grid;
-            int x0 = Snap(feetX - halfW, false), x1 = Snap(feetX + halfW, true);
-            int y0 = Snap(top, false), y1 = Snap(bottom, true);
-            wanted = new PixelRect(x0, y0, x1 - x0, y1 - y0);
-        }
-
-        if (!(wanted == _solidArea && _solidAreaApplied) && !(wanted == null && !_solidAreaApplied))
-        {
-            if (ClickThrough.Apply(this, wanted))
+            PixelRect? wanted = null;
+            bool resting = Brain.State is MateState.Idle or MateState.Walk or MateState.Sit or MateState.Sleep
+                           && Brain.Particles.Items.Count == 0 && Brain.Energy < 0.02;
+            if (_app.Settings.ClickThrough && (resting || !ClickThrough.ClipsDrawing))
             {
-                _solidArea = wanted;
-                _solidAreaApplied = wanted != null;
+                double h = Brain.H;
+                double halfW = (Math.Max(0.5 * _character.AspectRatio, 0.2 + 0.2 * _character.AspectRatio) + 0.16) * h;
+                double feetX = Brain.FootX - _view.OriginX, feetY = Brain.FootY - _view.OriginY;
+                double top = feetY - (Brain.Body.Y + 1.22) * h, bottom = feetY + 0.1 * h;
+                // Snap to a coarse grid so tiny movements do not make a new region every frame.
+                int grid = Math.Max(4, (int)(h * 0.06));
+                int Snap(double v, bool up) => (int)(up ? Math.Ceiling(v / grid) : Math.Floor(v / grid)) * grid;
+                int x0 = Snap(feetX - halfW, false), x1 = Snap(feetX + halfW, true);
+                int y0 = Snap(top, false), y1 = Snap(bottom, true);
+                wanted = new PixelRect(x0, y0, x1 - x0, y1 - y0);
             }
-            else
+
+            if (!(wanted == _solidArea && _solidAreaApplied) && !(wanted == null && !_solidAreaApplied))
             {
-                _solidArea = null;
-                _solidAreaApplied = false;
+                if (ClickThrough.Apply(this, wanted))
+                {
+                    _solidArea = wanted;
+                    _solidAreaApplied = wanted != null;
+                }
+                else
+                {
+                    _solidArea = null;
+                    _solidAreaApplied = false;
+                }
             }
         }
 
@@ -531,6 +558,67 @@ public sealed class MateWindow : Window
         return item;
     }
 
+    static string PackLabel(CharacterInfo c) =>
+        c.PackName is { Length: > 0 } name ? name
+        : c.Pack is { Length: > 0 } path ? SpritePackLoader.FriendlyName(path.Split('/')[^1])
+        : c.Id.Equals(CharacterIds.BuiltIn, StringComparison.OrdinalIgnoreCase) ? "Built-in"
+        : "General";
+
+    /// <summary>
+    /// The characters as menu entries, grouped by asset pack. Characters in no pack are
+    /// listed as they are, unless there are more than sixteen of them: then they are put
+    /// into submenus by their first letter, so the menu never runs off the screen.
+    /// </summary>
+    IEnumerable<Control> CharacterChoices(Func<CharacterInfo, Control> make)
+    {
+        var characters = _app.Library.Available;
+        foreach (var group in characters.Where(c => c.Pack != null)
+                     .GroupBy(c => c.Pack!, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(g => PackLabel(g.First()), StringComparer.OrdinalIgnoreCase))
+            yield return Sub(PackLabel(group.First()),
+                group.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(make));
+
+        var loose = characters.Where(c => c.Pack == null).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (loose.Count <= 16)
+        {
+            foreach (var c in loose) yield return make(c);
+            yield break;
+        }
+        string[] labels = ["A-F", "G-M", "N-S", "T-Z"];
+        var buckets = new List<CharacterInfo>[labels.Length];
+        for (int i = 0; i < buckets.Length; i++) buckets[i] = [];
+        foreach (var c in loose)
+        {
+            char first = char.ToUpperInvariant(c.Name.FirstOrDefault());
+            buckets[first < 'G' ? 0 : first < 'N' ? 1 : first < 'T' ? 2 : 3].Add(c);
+        }
+        for (int i = 0; i < labels.Length; i++)
+            if (buckets[i].Count > 0) yield return Sub(labels[i], buckets[i].Select(make));
+    }
+
+    async void InstallZip()
+    {
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose an asset pack (.zip)",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Zip files") { Patterns = ["*.zip"] }],
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        _app.OpenCharacterBrowser(this).ShowInstallResult(_app.InstallAssetPackZip(path));
+    }
+
+    async void InstallFolder()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose an asset pack folder",
+            AllowMultiple = false,
+        });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+        _app.OpenCharacterBrowser(this).ShowInstallResult(_app.InstallAssetPackFolder(path));
+    }
+
     void RebuildMenu()
     {
         var menu = _menu;
@@ -540,8 +628,6 @@ public sealed class MateWindow : Window
             set(value);
             settings.Save();
         }
-
-        var characters = _app.Library.Available;
 
         // The dances on offer leave out the moves that are switched off, and are filled in
         // again whenever one is switched on or off from the checklist below.
@@ -610,17 +696,21 @@ public sealed class MateWindow : Window
         menu.Items.Add(new Separator());
 
         string Label(CharacterInfo c) => _app.Library.ErrorFor(c.Id) == null ? c.Name : $"{c.Name} (could not load, see log)";
-        var characterItems = characters
-            .Select(c => (Control)Check(Label(c), c.Id.Equals(_character.Id, StringComparison.OrdinalIgnoreCase), _ => SetCharacter(c.Id)))
-            .ToList();
+        var characterItems = new List<Control> { Item("Browse & search characters...", () => _app.OpenCharacterBrowser(this)) };
+        characterItems.AddRange(CharacterChoices(c =>
+            Check(Label(c), c.Id.Equals(_character.Id, StringComparison.OrdinalIgnoreCase), _ => SetCharacter(c.Id))));
         characterItems.Add(new Separator());
+        characterItems.Add(Item("Install asset pack (.zip)...", InstallZip));
+        characterItems.Add(Item("Install asset pack (folder)...", InstallFolder));
         characterItems.Add(Item("Open characters folder", () => _app.OpenCharactersFolder()));
         characterItems.Add(Item("Reload characters", _app.ReloadCharacters));
         menu.Items.Add(Sub("Character", characterItems));
 
         menu.Items.Add(Sub("Size", MateSettings.Sizes.Select(scale =>
             (Control)Check($"{scale * 100:0}%", Math.Abs(Settings.Scale - scale) < 0.01, _ => SetScale(scale)))));
-        menu.Items.Add(Sub("Add another mate", characters.Select(c => (Control)Item(c.Name, () => _app.AddMate(c.Id)))));
+        var addItems = new List<Control> { Item("Browse & add mate...", () => _app.OpenCharacterBrowser()) };
+        addItems.AddRange(CharacterChoices(c => Item(c.Name, () => _app.AddMate(c.Id))));
+        menu.Items.Add(Sub("Add another mate", addItems));
         if (_app.Mates.Count > 1) menu.Items.Add(Item("Remove this mate", () => _app.RemoveMate(this)));
         menu.Items.Add(Check("Always on top", settings.AlwaysOnTop, _app.SetAlwaysOnTop));
         if (ClickThrough.Supported)
