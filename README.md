@@ -295,8 +295,11 @@ The right-click menu has everything else:
 - **Sit down / Take a nap**, and switches for wandering, dancing on its own, doing its
   actions on its own, falling when dropped, and the notes-and-sparkles effects.
 - **Character / Size / Add another mate**: switch character, resize from 50% to 300%,
-  or put several mates on screen at once. With more than one, they bump into each other
-  and meet up to dance: see [More than one mate](#more-than-one-mate) below.
+  or put several mates on screen at once. **Browse & search characters...** opens a
+  window with every character in it, with a search box and a filter by asset pack.
+  **Install asset pack (.zip)...** and **Install asset pack (folder)...** add a pack
+  someone else made. With more than one mate, they bump into each other and meet up to
+  dance: see [More than one mate](#more-than-one-mate) below.
 - **Reminders**, **Reminder sounds** and **Reminders and calendar...**: have a mate remind
   you of things, with a sound or without. See
   [Reminders and a calendar](#reminders-and-a-calendar) below.
@@ -309,17 +312,31 @@ change, on one page. Every change takes effect straight away.
 
 | Card | What is on it |
 | --- | --- |
-| **This mate** | The character and the size of the mate whose menu you opened it from. |
+| **This mate** | The character and the size of the mate whose menu you opened it from, with a box to filter the characters and **Browse & search...** for the whole list. |
 | **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, and the tempo. |
 | **On the desktop** | Always on top, click through empty space, and **Debug labels**, which draws a label over each mate naming the animation it is showing. |
 | **Reminders and calendar** | The **Reminders** switch, the **Reminder sounds** switch, a button that opens the [reminders window](#reminders-and-a-calendar), and **Choose the sounds...**, which opens it at its **Sounds** card. |
-| **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, and **Reload characters**. |
+| **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, **Reload characters**, and **Install .zip...** / **Install folder...** for asset packs. |
 | **Saving** | **Save changes as I make them** (on to begin with; switched off, changes last until you quit unless you press **Save now**), **Reset to defaults** (the tempo, the switches and the moves; your mates and characters are kept), and where the settings file is, with **Open folder**. |
 | **Updates** | Which version this is, **Update automatically** (on to begin with), **Check now**, **Restart to update** once a newer version has been downloaded, and **Downloads page**. See [Updates](#updates). |
 
 A folder chosen with **Change...** is looked in first. The usual folder is still looked in
 after it, and so are the characters that come with DeskDancer, so nothing you already had
 goes missing.
+
+### Asset packs
+
+Characters can be kept in packs: a folder in the characters folder that holds character
+folders, such as `pokemon/vulpix`. A pack is a submenu in the Character menu and a filter
+in the character browser. An optional `pack.json` in the pack folder names it:
+
+```json
+{ "name": "Pokemon Pack" }
+```
+
+A pack can be installed from a `.zip` file or a downloaded folder, with the buttons on the
+Settings window or the character browser. See
+[characters/README.md](characters/README.md#asset-packs-many-characters-in-one-folder).
 
 ### Updates
 
