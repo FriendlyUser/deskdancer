@@ -131,9 +131,12 @@ public sealed class LazyClip
 
     /// <param name="ready">The frames, if they have already been decoded.</param>
     public LazyClip(string key, string name, double seconds, string folder, Func<SpriteClip> decode, SpriteClip? ready = null,
-        ClipTravel? travel = null)
+        ClipTravel? travel = null, ClipInteraction? interaction = null, string? sound = null, double[]? frameEnds = null)
     {
         Travel = travel;
+        Interaction = interaction;
+        Sound = sound;
+        FrameEnds = frameEnds;
         Key = key;
         Name = name;
         Seconds = seconds;
@@ -148,6 +151,12 @@ public sealed class LazyClip
     public double Seconds { get; }
     /// <summary>Where the clip takes the mate, if it is an action that goes somewhere.</summary>
     public ClipTravel? Travel { get; }
+    /// <summary>What the clip does to the other mates, if the pack says.</summary>
+    public ClipInteraction? Interaction { get; }
+    /// <summary>A sound the clip asks for, if the pack says.</summary>
+    public string? Sound { get; }
+    /// <summary>When each frame ends, in seconds, for finding the moment a frame starts.</summary>
+    public double[]? FrameEnds { get; }
     /// <summary>Why the frames could not be decoded, if that was tried and went wrong.</summary>
     public Exception? Failure => _failure ?? _unreadable;
     public bool InMemory => _frames != null;
@@ -272,7 +281,7 @@ public sealed class SpriteCharacter : ICharacter
         List<OwnClip> Starting(string prefix) => clips
             .Where(c => c.Key.StartsWith(prefix, StringComparison.Ordinal))
             .OrderBy(c => c.Key, StringComparer.Ordinal)
-            .Select(c => new OwnClip(c.Key, c.Value.Name, c.Value.Seconds, c.Value.Travel))
+            .Select(c => new OwnClip(c.Key, c.Value.Name, c.Value.Seconds, c.Value.Travel, c.Value.Interaction, c.Value.Sound, c.Value.FrameEnds))
             .ToList();
         DanceClips = Starting(SpritePackLoader.DancePrefix);
         ActionClips = Starting(SpritePackLoader.ActionPrefix);
@@ -462,6 +471,10 @@ public static partial class SpritePackLoader
         public double? AnchorX, AnchorY;
         /// <summary>Where an action takes the mate: see <see cref="ClipTravel"/>.</summary>
         public ClipTravel? Travel;
+        /// <summary>What the clip does to the other mates: see <see cref="ClipInteraction"/>.</summary>
+        public ClipInteraction? Interaction;
+        /// <summary>A sound the clip asks for.</summary>
+        public string? Sound;
         /// <summary>Only the first frame is used, and held: an idle clip borrowed from another clip.</summary>
         public bool Still;
     }
@@ -538,11 +551,14 @@ public static partial class SpritePackLoader
         // single frame. The clips are gone through in the order they were found, so a pack
         // reports the same problem every time.
         var seconds = new Dictionary<string, double>();
+        var frameEnds = new Dictionary<string, double[]>();
         foreach (var src in sources.Values)
         {
             var durations = new List<double>();
             ReadClip(dir, src, options, durations, null);
-            seconds[src.Key] = EndTimes(durations)[^1];
+            var ends = EndTimes(durations);
+            seconds[src.Key] = ends[^1];
+            frameEnds[src.Key] = ends;
         }
 
         if (!sources.ContainsKey("idle"))
@@ -567,7 +583,7 @@ public static partial class SpritePackLoader
         {
             clips[src.Key] = new LazyClip(src.Key, src.Name ?? PrettyName(src.Key), seconds[src.Key], dir,
                 () => StreamClip(dir, src, options, idleShrink) ?? DecodeClip(dir, src, options, idleHeight, idleShrink, out _),
-                src.Key == "idle" ? idle : null, src.Travel);
+                src.Key == "idle" ? idle : null, src.Travel, src.Interaction, src.Sound, frameEnds[src.Key]);
         }
 
         string name = options.Name ?? Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -628,6 +644,8 @@ public static partial class SpritePackLoader
                 src.Fps = Num(c, "fps");
                 src.Loop = Bool(c, "loop");
                 src.Name = Str(c, "name");
+                src.Sound = Str(c, "sound");
+                if (c.TryGetProperty("interaction", out var interaction)) src.Interaction = ClipInteraction.Read(interaction);
                 src.Scale = Math.Clamp(Num(c, "scale") ?? 1, 0.05, 20);
                 if (c.TryGetProperty("anchor", out var anchor) && anchor.ValueKind == JsonValueKind.Array && anchor.GetArrayLength() == 2)
                 {

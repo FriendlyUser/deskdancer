@@ -51,6 +51,14 @@ public sealed class Settings
     public bool Gravity { get; set; } = true;
 
     /// <summary>
+    /// Whether the mates interact with each other: both what one sets off in another (a
+    /// dance that makes the others shiver, a gust of wind that blows them into a wall) and
+    /// how the others react to it. Switched off, nothing one mate does reaches another;
+    /// they still walk, dance and act as they always have.
+    /// </summary>
+    public bool AllowInteractions { get; set; } = true;
+
+    /// <summary>
     /// The floor: the level the mates stand on, and nothing takes one below it. A mate that
     /// is carried down past the floor stays on it and is slid along it, and one that is
     /// thrown, dropped, knocked about, dancing or in the middle of an action never has its
@@ -197,6 +205,7 @@ public sealed class Settings
         AutoDance = fresh.AutoDance;
         AutoActions = fresh.AutoActions;
         Gravity = fresh.Gravity;
+        AllowInteractions = fresh.AllowInteractions;
         Effects = fresh.Effects;
         AlwaysOnTop = fresh.AlwaysOnTop;
         ClickThrough = fresh.ClickThrough;

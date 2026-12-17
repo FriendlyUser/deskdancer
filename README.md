@@ -611,6 +611,13 @@ Both have a switch, in the right-click menu when there is more than one mate and
 Settings window: **Bump into each other** and **Meet up and dance together**. **Dance
 party** is still there for everyone dancing non-stop, wherever they are.
 
+There is one more switch for all of it: **Allow mate interactions**, in both places. Some
+dances and actions do something to the mates around them: Vulpix's **Ice Twirl** makes the
+nearest mate shiver with a dance of its own, and a gust of wind from a pack blows the
+others into the edge of the screen, where they squash against it, bounce back and land in
+a row. Switched off, nothing a mate does reaches another; they still dance and act as
+they always have.
+
 On Android there is one mate, so none of this applies there.
 
 ### The moves

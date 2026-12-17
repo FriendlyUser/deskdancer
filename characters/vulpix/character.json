@@ -132,7 +132,16 @@
         495
       ],
       "name": "Ice Twirl",
-      "loop": false
+      "loop": false,
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 6,
+        "target": "nearest_mate",
+        "maxRangeDip": 650,
+        "clipFallbackChain": ["shiver", "brr", "spin", "dance", "happy"],
+        "interruptStates": ["idle", "walk", "sit", "nap"],
+        "cooldownMs": 10000
+      }
     },
     "action_mousing_dive": {
       "file": "action_mousing_dive.webp",

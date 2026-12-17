@@ -101,7 +101,11 @@ public sealed class MateWindow : Window
             _lastTick = _watch.Elapsed.TotalSeconds;
             RequestAnimationFrame(OnFrame);
         };
-        Closed += (_, _) => _closed = true;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            Brain.DetachBus();
+        };
     }
 
     public MateSettings Settings { get; }
@@ -166,6 +170,21 @@ public sealed class MateWindow : Window
         // Stand a few pixels above the edge of the work area so the whole shadow is visible,
         // and as far above that as the settings file raises the floor.
         Brain.Floor = area.Bottom - Math.Round(0.04 * Brain.H) - _app.Settings.FloorRise(scaling, area.Height, Brain.H);
+        // What the interactions need to know: how big a device-independent pixel is here,
+        // and which screen this is, so the others can tell whether they share it.
+        Brain.Scaling = scaling;
+        int monitor = 0;
+        if (_screen != null)
+        {
+            var screens = Screens.All;
+            for (int i = 0; i < screens.Count; i++)
+                if (screens[i].Equals(_screen))
+                {
+                    monitor = i;
+                    break;
+                }
+        }
+        Brain.MonitorIndex = monitor;
     }
 
     /// <summary>The work area of the screen the mate is on: what it may walk across and stand on.</summary>
@@ -584,6 +603,8 @@ public sealed class MateWindow : Window
             menu.Items.Add(Check("Bump into each other", settings.Collide, v => Toggle(x => settings.Collide = x, v)));
             menu.Items.Add(Check("Meet up and dance together", settings.Mingle, v => Toggle(x => settings.Mingle = x, v)));
         }
+        // Always there, so it can be switched back on whenever it was switched off.
+        menu.Items.Add(Check("Allow mate interactions", settings.AllowInteractions, _app.SetAllowInteractions));
         menu.Items.Add(Check("Fall to the floor when dropped", settings.Gravity, v => Toggle(x => settings.Gravity = x, v)));
         menu.Items.Add(Check("Notes and sparkles", settings.Effects, v => Toggle(x => settings.Effects = x, v)));
         menu.Items.Add(new Separator());

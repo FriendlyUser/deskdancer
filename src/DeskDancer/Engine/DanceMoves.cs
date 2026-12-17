@@ -21,6 +21,15 @@ public sealed class DanceMove
     /// <summary>Sprite clip to show while the move plays; null uses the idle clip.</summary>
     public string? Clip { get; init; }
 
+    /// <summary>What the move's clip does to the other mates, if the pack says.</summary>
+    public Characters.ClipInteraction? Interaction { get; init; }
+
+    /// <summary>A sound the move's clip asks for, if the pack says.</summary>
+    public string? Sound { get; init; }
+
+    /// <summary>When each frame of the move's clip ends, in seconds.</summary>
+    public double[]? FrameEnds { get; init; }
+
     public (double Beat, Fx Kind)[] Effects { get; init; } = [];
 
     /// <summary>(beats since start, travel direction ±1) → pose.</summary>
@@ -505,7 +514,7 @@ public static class Moves
             double beats = Math.Max(0.25, clip.Seconds * bpm / 60);
             double total = beats;
             while (total < 4) total += beats;
-            list.Add(FromClip(clip.Id, clip.Name, total));
+            list.Add(FromClip(clip, total));
         }
         list.AddRange(All);
         return list;
@@ -521,9 +530,10 @@ public static class Moves
     public static string KeyOf(Characters.OwnClip action, string characterId) => $"{characterId}/{action.Id}";
 
     /// <summary>Wraps an artist-made animation clip so it can be queued like any other move.</summary>
-    public static DanceMove FromClip(string clip, string name, double beats) => new()
+    public static DanceMove FromClip(Characters.OwnClip clip, double beats) => new()
     {
-        Id = clip, Name = name, Beats = beats, Clip = clip,
+        Id = clip.Id, Name = clip.Name, Beats = beats, Clip = clip.Id,
+        Interaction = clip.Interaction, Sound = clip.Sound, FrameEnds = clip.FrameEnds,
         Eval = (_, _) => Happy(),
     };
 }

@@ -786,6 +786,246 @@ public static class SmokeTest
                 if (!fresh.Floor || fresh.FloorHeight != 0) Fail("a new copy of the settings should have the floor on, and not raised");
                 Note($"the floor held: carried, thrown, knocked, put below it, moved with its screen, through {moves} dances and {actions} action(s); off, and how high, are read from the settings file");
             }),
+            // Mates interacting with other mates: a dance or action that does something to
+            // them, and what they do about it. On brains of their own and a clock of their
+            // own, like the steps above, so every part of it is repeatable.
+            new(0.5425, "mate interactions", () =>
+            {
+                double now = 0;
+                var clock = new BeatClock { TimeSource = () => now };
+                var conductor = new Conductor(clock);
+                var crowd = new Crowd(clock, conductor);
+                var settings = new Settings { Persist = false, Wander = false, AutoDance = false, AutoActions = false, Mingle = false, Collide = false };
+                var bus = new InProcessMateBus();
+                const double floor = 900, height = 150;
+                var all = new List<MateBrain>();
+                int seed = 3;
+
+                // A world 1600 DIP wide and on a floor 900 DIP down, whatever the scaling:
+                // the same DIP distances then hold at 100% and at 150%.
+                MateBrain At(ICharacter character, double xDip, double scaling = 1, double yDip = floor)
+                {
+                    var brain = new MateBrain(clock, conductor, settings, character, new Random(seed++))
+                    {
+                        H = height * scaling, Left = 0, Right = 1600 * scaling, Top = 0, Floor = floor * scaling,
+                        Scaling = scaling, MonitorIndex = 0,
+                    };
+                    brain.Place(xDip * scaling, yDip * scaling);
+                    crowd.Add(brain);
+                    all.Add(brain);
+                    brain.Bus = bus;
+                    return brain;
+                }
+                void Clear()
+                {
+                    foreach (var brain in all)
+                    {
+                        brain.DetachBus();
+                        crowd.Remove(brain);
+                    }
+                    all.Clear();
+                }
+                void Run(double seconds, Action? each = null)
+                {
+                    for (double t = 0; t < seconds; t += 1.0 / 60)
+                    {
+                        now += 1.0 / 60;
+                        each?.Invoke();
+                        foreach (var brain in all.ToList()) brain.Update(1.0 / 60);
+                    }
+                }
+                [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+                static void Fail(string why) => throw new InvalidOperationException("mate interactions: " + why);
+                static double Dip(double screen, double scaling) => screen / scaling;
+                static double CentreX(MateBrain brain) => brain.CurrentBoundsDip().X + brain.CurrentBoundsDip().Width / 2;
+
+                // The packs are read as the app reads them, and the clips waited for as the
+                // steps above wait: everything here runs on a clock far ahead of the real one.
+                var vulpix = app.Library.Load("vulpix");
+                var kori = app.Library.Load("kori");
+                var deerling = app.Library.Load("deerling");
+                var munchlax = app.Library.Load("munchlax");
+                void Ready(ICharacter character, string clip)
+                {
+                    var waiting = Stopwatch.StartNew();
+                    while (character.Readiness(clip) == ClipReadiness.Coming && waiting.ElapsedMilliseconds < 8000) Thread.Sleep(5);
+                }
+                Ready(vulpix, "action_sig_ice_twirl");
+                Ready(kori, "dance_brr");
+                Ready(deerling, "dance_spin");
+
+                // Frame times: frame 0 starts at 0, and each other frame where the one before ended.
+                var timed = new OwnClip("x", "X", 2.0, FrameEnds: [0.1, 0.25, 0.6]);
+                if (ClipInteraction.TriggerTimeFor(timed, 0) != 0 || Math.Abs(ClipInteraction.TriggerTimeFor(timed, 1) - 0.1) > 1e-9
+                    || Math.Abs(ClipInteraction.TriggerTimeFor(timed, 2) - 0.25) > 1e-9 || Math.Abs(ClipInteraction.TriggerTimeFor(timed, 99) - 0.6) > 1e-9)
+                    Fail("a frame's start is not where the frame before it ended");
+
+                // 1. Ice Twirl reaches the nearest mate, who reacts with its own fallback clip.
+                var iceClip = vulpix.ActionClips.First(c => c.Id == "action_sig_ice_twirl");
+                if (iceClip.Interaction is not { } ice || !ice.Type.Equals("force_clip", StringComparison.OrdinalIgnoreCase))
+                    Fail("Vulpix's Ice Twirl has no force_clip interaction");
+                double iceAt = ice.TriggerTimeFor(iceClip);
+                foreach (var (target, expected) in new[] { (kori, "dance_brr"), (deerling, "dance_spin") })
+                {
+                    Clear();
+                    var caster = At(vulpix, 600);
+                    var near = At(target, 1000);
+                    if (!caster.DoAction("action_sig_ice_twirl")) Fail("Ice Twirl did not start");
+                    Run(iceAt + 0.25);
+                    if (near.State != MateState.React) Fail($"{target.DisplayName} did not react to Ice Twirl: {near.State}");
+                    if (near.Clip != expected) Fail($"{target.DisplayName} should react with '{expected}', and is showing '{near.Clip}'");
+                    Note($"Ice Twirl at frame {ice.TriggerFrame} ({iceAt:0.00}s) made {target.DisplayName} react with '{near.Clip}'");
+                }
+
+                // 2. A mate in the user's hand is never interrupted, by a clip or by wind.
+                Clear();
+                var heldCaster = At(vulpix, 600);
+                var held = At(kori, 1000);
+                held.BeginDrag();
+                Run(0.1);
+                heldCaster.DoAction("action_sig_ice_twirl");
+                Run(iceAt + 0.3);
+                if (held.State != MateState.Drag) Fail($"a dragged mate was interrupted by a forced clip: {held.State}");
+                var testWind = new ClipInteraction(ClipInteraction.WindGust, Target: "nearest_mate", InterruptStates: []);
+                bus.Broadcast(new MateEffectMessage(heldCaster.MateId, "vulpix", "test_wind", testWind, 0, 1,
+                    heldCaster.CurrentBoundsDip(), true, now));
+                Run(0.2);
+                if (held.State != MateState.Drag) Fail($"a dragged mate was blown about by a gust: {held.State}");
+                held.EndDrag();
+                Note("a mate in the hand is not set off, by a forced clip or by a gust");
+
+                // 3. Out of range is left alone: 900 DIP away is beyond the 650 the pack asks for.
+                Clear();
+                var farCaster = At(vulpix, 300);
+                var far = At(kori, 1200);
+                farCaster.DoAction("action_sig_ice_twirl");
+                Run(iceAt + 0.3);
+                if (far.State == MateState.React) Fail("a mate 900 DIP away reacted to a forced clip that reaches 650");
+                Note("a mate beyond maxRangeDip is left alone");
+
+                // 4. A gust of wind blows every other mate into a wall, which they bounce off
+                //    and land from in a row, 48 DIP apart, shivering. Right and left, and at
+                //    100% and 150%, with one of them napping.
+                void Gust(bool right, double scaling)
+                {
+                    Clear();
+                    // The right gust is the usual "whichever way the caster faces" (right here);
+                    // the left one says so itself.
+                    var wind = new ClipInteraction(ClipInteraction.WindGust, Target: "all_other_mates_same_monitor",
+                        InterruptStates: [], Direction: right ? "caster_facing" : "left");
+                    var move = new DanceMove
+                    {
+                        Id = "dance_wind_test", Name = "Wind Test", Beats = 4, Clip = "dance", Interaction = wind, FrameEnds = [0.1, 0.2],
+                        Eval = (_, _) => MoveFrame.Neutral,
+                    };
+                    var caster = At(vulpix, 700, scaling);
+                    var first = At(munchlax, 900, scaling);
+                    var second = At(deerling, 1100, scaling);
+                    second.Sleep();
+                    string? sound = null;
+                    int breezes = 0;
+                    caster.BreezeTriggered += _ => breezes++;
+                    var hits = new List<(double X, int Side)>();
+                    foreach (var mate in new[] { first, second })
+                    {
+                        mate.WallBonked += (x, _, side) => hits.Add((x, side));
+                        mate.SoundRequested += s => sound ??= s;
+                    }
+
+                    bool napped = second.State == MateState.Sleep, reacted = false;
+                    caster.StartDance([move]);
+                    Run(2.6, () => reacted |= second.State == MateState.React);
+
+                    string where = right ? "right" : "left";
+                    double wall = right ? 1600 : 0;
+                    double lo = 0.42 * height, hi = 1600 - 0.42 * height;
+                    if (!napped) Fail("the napping mate was not asleep to begin with");
+                    if (!reacted) Fail($"the napping mate did not wake and react to the {where} gust: {second.State}");
+                    if (hits.Count != 2) Fail($"{hits.Count} mates hit a wall in the {where} gust, not both of them");
+                    if (hits.Any(hit => hit.Side != (right ? 1 : -1))) Fail($"a mate hit the wrong wall in the {where} gust");
+                    if (hits.Any(hit => Math.Abs(Dip(hit.X, scaling) - (right ? hi + 0.42 * height : lo - 0.42 * height)) > 0.5))
+                        Fail("a wall impact was not reported at the edge of the work area");
+                    if (breezes == 0) Fail("no breeze was drawn for a gust the user asked for");
+                    if (sound != "wall_bonk.wav") Fail($"a wall impact should ask for its sound, not '{sound}'");
+                    if (first.State != MateState.Idle || second.State != MateState.Idle)
+                        Fail($"a mate did not go back to standing after the gust and the stun: {first.State}, {second.State}");
+                    foreach (var mate in new[] { first, second })
+                        if (Dip(mate.FootX, scaling) is var x && (x < lo - 0.5 || x > hi + 0.5))
+                            Fail($"a mate blew past the edge of the work area: {x:0.#} is not between {lo:0.#} and {hi:0.#}");
+                    double gap = Math.Abs(Dip(first.FootX, scaling) - Dip(second.FootX, scaling));
+                    if (Math.Abs(gap - 48) > 1) Fail($"the two should land 48 DIP apart, and landed {gap:0.0} apart");
+                    double nearest = right ? Math.Max(Dip(first.FootX, scaling), Dip(second.FootX, scaling))
+                        : Math.Min(Dip(first.FootX, scaling), Dip(second.FootX, scaling));
+                    if (Math.Abs(nearest - (right ? hi : lo)) > 1) Fail($"the mate nearest the wall should land at it, {nearest:0.#} is not {(right ? hi : lo):0.#}");
+                    Note($"the {where} gust at {scaling * 100:0}% blew two mates into the {where} wall, woke the napper, bounced them back 48 DIP apart and shivered them out");
+                }
+                Gust(true, 1);
+                Gust(false, 1);
+                Gust(true, 1.5);
+                Gust(false, 1.5);
+
+                // 5. Two Vulpixes cannot set each other off over and over: a cooldown holds a
+                //    second gust back, and one the user asked for skips it but still counts.
+                Clear();
+                var twin1 = At(vulpix, 600);
+                var twin2 = At(vulpix, 1000);
+                var loopWind = new ClipInteraction(ClipInteraction.WindGust, Target: "nearest_mate", InterruptStates: [], CooldownMs: 10000);
+                MateEffectMessage GustFrom(MateBrain from, double at, bool manual) =>
+                    new(from.MateId, "vulpix", "dance_wind_test", loopWind, 0, 1, from.CurrentBoundsDip(), manual, at);
+                // (The bus's clock has been going since the first gust: carry on from where it is.)
+                double at = now;
+                if (!bus.Broadcast(GustFrom(twin1, at + 1, false))) Fail("the first autonomous gust was held back");
+                if (bus.Broadcast(GustFrom(twin2, at + 2, false))) Fail("a second autonomous gust came during the global cooldown");
+                if (!bus.Broadcast(GustFrom(twin2, at + 2.5, true))) Fail("a gust the user asked for was held back by the cooldown");
+                if (bus.Broadcast(GustFrom(twin1, at + 3, false))) Fail("an autonomous gust came right after one the user asked for");
+                bus.GlobalAutonomousCooldownSeconds = 0;
+                if (bus.Broadcast(GustFrom(twin2, at + 8, false))) Fail("the clip's own cooldown did not hold a second gust back");
+                if (!bus.Broadcast(GustFrom(twin2, at + 13, false))) Fail("after the clip's cooldown a gust was held back");
+                Note("two Vulpixes cannot set each other off over and over, but one the user asks for always goes");
+
+                // 6. Switched off, neither what a mate sends nor what it would react to happens.
+                Clear();
+                settings.AllowInteractions = false;
+                var quietCaster = At(vulpix, 600);
+                var quiet = At(kori, 1000);
+                quietCaster.DoAction("action_sig_ice_twirl");
+                Run(iceAt + 0.3);
+                if (quiet.State == MateState.React) Fail("with interactions switched off, a mate still reacted to a clip");
+                bus.Broadcast(new MateEffectMessage(quietCaster.MateId, "vulpix", "test_wind", testWind, 0, 1,
+                    quietCaster.CurrentBoundsDip(), true, now));
+                Run(0.2);
+                if (quiet.State == MateState.React) Fail("with interactions switched off, a gust still reached a mate");
+                settings.AllowInteractions = true;
+                Note("switched off, nothing a mate does reaches another");
+
+                // 7. Where the window cannot be moved (some Wayland setups, the phone), a gust
+                //    shivers the mate where it stands instead of blowing it into a wall.
+                Clear();
+                var stillCaster = At(vulpix, 800);
+                var still = At(munchlax, 1000);
+                still.SupportsWindowMovement = false;
+                double wasAt = still.FootX;
+                bus.Broadcast(new MateEffectMessage(stillCaster.MateId, "vulpix", "test_wind", testWind, 0, 1,
+                    stillCaster.CurrentBoundsDip(), true, now));
+                Run(0.3);
+                if (still.State != MateState.React) Fail($"a gust did not set off a mate that cannot be moved: {still.State}");
+                // The shiver is at most 4 DIP either way; there is no travel across the screen.
+                if (Math.Abs(still.FootX - wasAt) > 4.5) Fail($"a mate that cannot be moved went {still.FootX - wasAt:0.#} sideways");
+                Run(1.2);
+                if (still.State == MateState.React) Fail("a mate that cannot be moved is still reacting after the stun");
+                if (Math.Abs(still.FootX - wasAt) > 0.01) Fail($"a mate that cannot be moved did not settle back where it was: {still.FootX - wasAt:0.####} ({still.FootX:0.####} against {wasAt:0.####})");
+                Note("a mate whose window cannot be moved shivers where it stands, and does not crash or slide");
+
+                // 8. What the bus is for: each mate finds the others, never itself.
+                Clear();
+                var one = At(vulpix, 600);
+                var two = At(kori, 900);
+                var others = bus.GetOtherMates(one.MateId);
+                if (others.Count != 1 || others[0].MateId != two.MateId) Fail("the bus does not give a mate the others, and only the others");
+                if (one.MateId == two.MateId) Fail("two mates have the same id");
+                if (Math.Abs(CentreX(two) - 900) > 1) Fail($"a mate's place on the bus is {CentreX(two):0.#}, not 900");
+                Clear();
+            }),
             new(0.545, "action on screen", () =>
             {
                 var mate = app.Mates[1];

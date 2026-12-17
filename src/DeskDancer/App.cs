@@ -31,6 +31,8 @@ public sealed class App : Application
     public Conductor Conductor { get; private set; } = null!;
     /// <summary>Every mate on the desktop, for each to find the others by.</summary>
     public Crowd Crowd { get; private set; } = null!;
+    /// <summary>The bus the mates tell each other what they are doing over (see <see cref="InProcessMateBus"/>).</summary>
+    public InProcessMateBus MateBus { get; } = new();
     public List<MateWindow> Mates { get; } = [];
     /// <summary>The Settings window while it is open.</summary>
     public SettingsWindow? SettingsWindow { get; private set; }
@@ -146,6 +148,8 @@ public sealed class App : Application
         Mates.Add(window);
         Crowd.Add(window.Brain);
         window.PlaceOnScreen(fraction);
+        // Now that it is somewhere, it can be found there by the other mates.
+        window.Brain.Bus = MateBus;
         window.Show();
         return window;
     }
@@ -163,9 +167,22 @@ public sealed class App : Application
         if (Mates.Count <= 1) return;
         Mates.Remove(window);
         Crowd.Remove(window.Brain);
+        window.Brain.DetachBus();
         Settings.Mates.Remove(window.Settings);
         Settings.Save();
         window.Close();
+    }
+
+    /// <summary>
+    /// Lets the mates interact with each other, or not: both what they set off and how they
+    /// react to it. Switched off, nothing they do reaches another mate.
+    /// </summary>
+    public void SetAllowInteractions(bool on)
+    {
+        if (Settings.AllowInteractions == on) return;
+        Settings.AllowInteractions = on;
+        Settings.Save();
+        SettingsWindow?.Refresh();
     }
 
     public void SetParty(bool on) => Conductor.SetParty(on);
