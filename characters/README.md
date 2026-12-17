@@ -23,6 +23,41 @@ in the [main README](../README.md#platform-notes).
 
 Only use artwork you made or have permission to use.
 
+## Asset packs: many characters in one folder
+
+When there are a lot of characters, keep them in packs. A pack is a folder inside the
+characters folder that holds character folders:
+
+```
+characters/
+    pokemon/
+        pack.json            optional
+        vulpix/
+            idle.webp
+        deerling/
+            idle.webp
+    mochi/
+        idle.png
+```
+
+The characters in a pack are found just like the others. Their ids include the pack,
+such as `pokemon/vulpix`, so two packs can each have a character called `idle`.
+
+A `pack.json` in the pack folder gives the pack a nicer name in the menus:
+
+```json
+{ "name": "Pokemon Pack" }
+```
+
+Without one, the folder's name is used and made readable: `my-pack` shows as
+"My Pack". Packs can be inside packs, a few levels deep, if you like.
+
+To install a pack someone else made, use **Character > Install asset pack (.zip)...**
+or **Install asset pack (folder)...**, or the buttons on the Settings window. A
+downloaded pack can be a `.zip` or an ordinary folder. It may hold one character, a
+pack folder, or several characters loose at the top; they are put in the right place.
+Working files such as `_source` and `__MACOSX` are left out.
+
 ## The quick version
 
 One image is enough:

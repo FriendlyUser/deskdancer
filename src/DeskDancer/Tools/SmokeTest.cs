@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Ellipse = Avalonia.Controls.Shapes.Ellipse;
@@ -41,10 +42,13 @@ public static class SmokeTest
     /// there is, so it grows with each character that is added, and on the slowest of the
     /// machines the builds run on it no longer fits in <see cref="Patience"/>.
     /// </summary>
-    const double EveryClipLimit = 40;
+    const double EveryClipLimit = 180;
 
     /// <summary>The most one hold-up counts for on the run's clock, in seconds.</summary>
     const double LongestTick = 0.5;
+
+    /// <summary>A real 4x4 opaque PNG, for the made-up character packs of the asset pack steps.</summary>
+    const string TinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mO4Y7PgPzJmIF0AAL8HK3F8QqhvAAAAAElFTkSuQmCC";
 
     public static void Start(App app, CliOptions options)
     {
@@ -188,6 +192,8 @@ public static class SmokeTest
         // The image packs that are installed, and a check that a mate really became the
         // character it was asked to be, not the built-in one standing in for a broken pack.
         var packs = app.Library.Available.Where(c => c.Folder != null).Select(c => c.Id).ToList();
+        // The characters made up for the asset pack steps, kept for the browser step.
+        var testCharacters = new List<CharacterInfo>();
 
         // Load them all now. That reads each pack's idle clip, which can take a tenth of a
         // second or more, and the steps below are on a clock: loaded on the spot, a new
@@ -2038,6 +2044,198 @@ public static class SmokeTest
                 Note($"every clip of {string.Join(", ", packs)} can be decoded");
             }, WaitingFor: () => app.Library.LoadedPacks.FirstOrDefault(p => !p.Checked) is { } pack
                 ? $"the clips of '{pack.Id}' are still being checked" : null, WaitUpTo: EveryClipLimit),
+
+            // Issue #61: asset packs in subfolders, installing them, and the searchable browser.
+            new(0.975, "asset pack subfolders", () =>
+            {
+                string root = Path.Combine(outDir, "test-packs");
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+                // A 4x4 picture, enough for a pack to be found, and to load.
+                byte[] picture = Convert.FromBase64String(TinyPng);
+                void MakePack(string folder, bool framesOnly = false)
+                {
+                    if (framesOnly)
+                    {
+                        Directory.CreateDirectory(Path.Combine(folder, "idle"));
+                        File.WriteAllBytes(Path.Combine(folder, "idle", "001.png"), picture);
+                        File.WriteAllBytes(Path.Combine(folder, "idle", "002.png"), picture);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(folder);
+                        File.WriteAllBytes(Path.Combine(folder, "idle.png"), picture);
+                    }
+                }
+
+                string pokemon = Path.Combine(root, "pokemon");
+                Directory.CreateDirectory(pokemon);
+                File.WriteAllText(Path.Combine(pokemon, "pack.json"), "{ \"name\": \"Pokemon Pack\" }");
+                for (int i = 0; i < 20; i++) MakePack(Path.Combine(pokemon, i == 0 ? "vulpix" : $"poke{i:00}"));
+                string digimon = Path.Combine(root, "digimon");
+                for (int i = 0; i < 20; i++) MakePack(Path.Combine(digimon, i == 0 ? "agumon" : $"digi{i:00}"));
+                string misc = Path.Combine(root, "misc");
+                Directory.CreateDirectory(misc);
+                File.WriteAllText(Path.Combine(misc, "pack.json"), "{ \"name\": \"Misc Pack\" }");
+                for (int i = 0; i < 14; i++) MakePack(Path.Combine(misc, $"odd{i:00}"));
+                MakePack(Path.Combine(misc, "framesy"), framesOnly: true);
+
+                string emptyA = Path.Combine(outDir, "scan-empty-a"), emptyB = Path.Combine(outDir, "scan-empty-b");
+                Directory.CreateDirectory(emptyA);
+                Directory.CreateDirectory(emptyB);
+                var library = new CharacterLibrary { ExtraFolder = root, ChosenFolder = emptyA, ShippedFolder = emptyB };
+                var loading = Stopwatch.StartNew();
+                library.Scan();
+                loading.Stop();
+
+                string rootFull = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
+                bool FromRoot(CharacterInfo c) => c.Folder != null && Path.GetFullPath(c.Folder).StartsWith(rootFull, StringComparison.Ordinal);
+                var found = library.Available.Where(FromRoot).ToList();
+                CharacterInfo Need(string id) => found.FirstOrDefault(c => Same(c.Id, id))
+                    ?? throw new InvalidOperationException($"'{id}' was not found: {string.Join(", ", found.Select(c => c.Id))}");
+                if (found.Count != 55)
+                    throw new InvalidOperationException($"expected 55 characters in the asset packs, found {found.Count}: {string.Join(", ", found.Select(c => c.Id))}");
+                if (Need("pokemon/vulpix") is not { Pack: "pokemon", PackName: "Pokemon Pack" })
+                    throw new InvalidOperationException($"pokemon/vulpix is {Need("pokemon/vulpix").Pack} / {Need("pokemon/vulpix").PackName}");
+                if (Need("digimon/agumon") is not { Pack: "digimon", PackName: "Digimon" })
+                    throw new InvalidOperationException($"digimon/agumon is {Need("digimon/agumon").Pack} / {Need("digimon/agumon").PackName}");
+                if (Need("misc/framesy") is not { Pack: "misc", PackName: "Misc Pack" })
+                    throw new InvalidOperationException("the frames-only character was not found in its pack");
+                if (found.Any(c => Same(c.Id, "pokemon") || Same(c.Id, "digimon") || Same(c.Id, "misc")))
+                    throw new InvalidOperationException("an asset pack folder was taken for a character");
+                if (loading.ElapsedMilliseconds > 3000)
+                    throw new InvalidOperationException($"looking for 55 characters took {loading.ElapsedMilliseconds} ms");
+                testCharacters = found;
+                Note($"55 characters in 3 asset packs (one with a pack.json, one without, one with a frames-only character) were found in {loading.ElapsedMilliseconds} ms; no pack folder was taken for a character");
+            }),
+            new(0.977, "installing asset packs", () =>
+            {
+                string work = Path.Combine(outDir, "install");
+                if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+                Directory.CreateDirectory(work);
+                byte[] picture = Convert.FromBase64String(TinyPng);
+                void MakePack(string folder)
+                {
+                    Directory.CreateDirectory(folder);
+                    File.WriteAllBytes(Path.Combine(folder, "idle.png"), picture);
+                }
+
+                // A zip of one asset pack folder, holding two characters, installs as that pack.
+                string source = Path.Combine(work, "zip-source");
+                MakePack(Path.Combine(source, "pokemon", "vulpix"));
+                MakePack(Path.Combine(source, "pokemon", "deerling"));
+                File.WriteAllText(Path.Combine(source, "pokemon", "pack.json"), "{ \"name\": \"Pokemon Pack\" }");
+                string zip = Path.Combine(work, "pokemon.zip");
+                ZipFile.CreateFromDirectory(source, zip);
+                string destination = Path.Combine(work, "installed");
+                var installed = AssetPackInstaller.InstallFromZip(zip, destination);
+                if (!installed.Success) throw new InvalidOperationException(installed.Error);
+                if (!File.Exists(Path.Combine(destination, "pokemon", "vulpix", "idle.png")))
+                    throw new InvalidOperationException("the pack's files are not in the characters folder after installing");
+                if (!installed.Characters.Any(c => Same(c.Id, "pokemon/vulpix") && Same(c.Pack ?? "", "pokemon")))
+                    throw new InvalidOperationException("the installed characters were not reported: " + string.Join(", ", installed.Characters.Select(c => c.Id)));
+
+                // And the installed pack loads.
+                string noneA = Path.Combine(work, "none-a"), noneB = Path.Combine(work, "none-b");
+                Directory.CreateDirectory(noneA);
+                Directory.CreateDirectory(noneB);
+                var library = new CharacterLibrary { ExtraFolder = destination, ChosenFolder = noneA, ShippedFolder = noneB };
+                library.Scan();
+                var character = library.Load("pokemon/vulpix");
+                if (library.ErrorFor("pokemon/vulpix") is { } error)
+                    throw new InvalidOperationException("the installed character did not load: " + error);
+                if (!Same(character.Id, "pokemon/vulpix"))
+                    throw new InvalidOperationException($"the installed character is '{character.Id}'");
+
+                // Several character folders loose at the top are kept together in a pack named after the zip.
+                string multi = Path.Combine(work, "multi-source");
+                MakePack(Path.Combine(multi, "alpha"));
+                MakePack(Path.Combine(multi, "beta"));
+                string multiZip = Path.Combine(work, "My Pack.zip");
+                ZipFile.CreateFromDirectory(multi, multiZip);
+                string grouped = Path.Combine(work, "grouped");
+                var groupResult = AssetPackInstaller.InstallFromZip(multiZip, grouped);
+                if (!groupResult.Success) throw new InvalidOperationException(groupResult.Error);
+                if (!File.Exists(Path.Combine(grouped, "My Pack", "alpha", "idle.png")))
+                    throw new InvalidOperationException("loose characters were not kept together under the zip's name");
+                if (!groupResult.Characters.Any(c => Same(c.Id, "My Pack/alpha")) || !groupResult.Characters.Any(c => Same(c.Id, "My Pack/beta")))
+                    throw new InvalidOperationException("the grouped characters were not reported: " + string.Join(", ", groupResult.Characters.Select(c => c.Id)));
+
+                // A zip entry that climbs out of the folder is refused, and nothing is written outside it.
+                string evil = Path.Combine(work, "evil.zip");
+                using (var archive = ZipFile.Open(evil, ZipArchiveMode.Create))
+                {
+                    var entry = archive.CreateEntry("../escaped.txt");
+                    using var writer = new StreamWriter(entry.Open());
+                    writer.Write("This must never be written.");
+                }
+                string evilDestination = Path.Combine(work, "evil-destination");
+                var slipped = AssetPackInstaller.InstallFromZip(evil, evilDestination);
+                if (slipped.Success) throw new InvalidOperationException("a zip entry going outside the destination was accepted");
+                if (File.Exists(Path.Combine(evilDestination, "escaped.txt"))) throw new InvalidOperationException("a zip entry was written outside the destination");
+
+                // A file that is not a zip is refused with a message.
+                string notZip = Path.Combine(work, "not.zip");
+                File.WriteAllText(notZip, "this is not a zip file");
+                var broken = AssetPackInstaller.InstallFromZip(notZip, Path.Combine(work, "broken-destination"));
+                if (broken.Success || string.IsNullOrEmpty(broken.Error))
+                    throw new InvalidOperationException("a file that is not a zip was accepted");
+
+                // A folder installs under its own name, and one inside its destination is refused.
+                string folderSource = Path.Combine(work, "folder-pack");
+                MakePack(Path.Combine(folderSource, "pikachu"));
+                string folderDestination = Path.Combine(work, "folder-installed");
+                var fromFolder = AssetPackInstaller.InstallFromFolder(folderSource, folderDestination);
+                if (!fromFolder.Success) throw new InvalidOperationException(fromFolder.Error);
+                if (!File.Exists(Path.Combine(folderDestination, "folder-pack", "pikachu", "idle.png")))
+                    throw new InvalidOperationException("the folder was not installed under its own name");
+                var intoItself = AssetPackInstaller.InstallFromFolder(Path.Combine(folderDestination, "folder-pack"), folderDestination);
+                if (intoItself.Success) throw new InvalidOperationException("installing a folder inside its destination was accepted");
+
+                // A folder with no character in it is refused with a message.
+                string empty = Path.Combine(work, "empty");
+                Directory.CreateDirectory(empty);
+                var nothing = AssetPackInstaller.InstallFromFolder(empty, Path.Combine(work, "nothing-installed"));
+                if (nothing.Success || string.IsNullOrEmpty(nothing.Error))
+                    throw new InvalidOperationException("an empty folder was accepted as an asset pack");
+
+                Note("a multi-character .zip installed as its pack and loaded; loose characters were grouped under the zip's name; zip-slip, a bad zip, a folder inside its destination and an empty folder were all refused; a downloaded folder installed under its own name");
+            }),
+            new(0.979, "character browser", () => app.OpenCharacterBrowser(First())),
+            new(0.981, "searching characters", () =>
+            {
+                var window = app.CharacterBrowserWindow!;
+                int all = app.Library.Available.Count;
+                if (window.VisibleCharacters.Count != all)
+                    throw new InvalidOperationException($"the browser shows {window.VisibleCharacters.Count} of {all} characters");
+                var sample = app.Library.Available[0];
+                window.SetSearch(sample.Name);
+                if (window.SearchText != sample.Name || window.VisibleCharacters.Count == 0)
+                    throw new InvalidOperationException($"searching for '{sample.Name}' shows nothing");
+                foreach (var c in window.VisibleCharacters)
+                    if (!new[] { c.Name, c.Id, c.Pack, c.PackName }.Any(text => text != null && text.Contains(sample.Name, StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException($"'{c.Id}' does not match the search '{sample.Name}'");
+                window.SetSearch("");
+
+                // The pack filter, on the made-up packs: the shipped characters are in none.
+                window.SetCharacters(testCharacters);
+                window.SetPackFilter("pokemon");
+                if (window.SelectedPack != "pokemon" || window.VisibleCharacters.Count != 20
+                    || window.VisibleCharacters.Any(c => !Same(c.Pack ?? "", "pokemon")))
+                    throw new InvalidOperationException($"the pack filter shows {window.VisibleCharacters.Count} characters, not the 20 in pokemon");
+                window.SetPackFilter(CharacterBrowserWindow.Ungrouped);
+                if (window.VisibleCharacters.Count != 0)
+                    throw new InvalidOperationException("the ungrouped filter should show none of the made-up characters");
+                window.SetPackFilter(null);
+                window.SetSearch("vulpix");
+                if (window.VisibleCharacters is not [{ } only] || !Same(only.Id, "pokemon/vulpix"))
+                    throw new InvalidOperationException("searching in all packs does not find vulpix alone: " + string.Join(", ", window.VisibleCharacters.Select(c => c.Id)));
+                Note($"the browser searched by name, filtered by asset pack, and found vulpix alone among the {testCharacters.Count} made-up characters");
+                window.SetSearch("");
+                window.SetCharacters(null);
+                window.Close();
+            }, WaitingFor: () => app.CharacterBrowserWindow is { IsVisible: true, Bounds.Width: > 0 } ? null : "the Character browser did not open"),
+            new(0.983, "character browser closed", () => { },
+                WaitingFor: () => app.CharacterBrowserWindow == null ? null : "the Character browser did not close"),
         };
 
         // On macOS the window takes the mouse only while the pointer is on the character, so

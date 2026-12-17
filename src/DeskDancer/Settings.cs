@@ -174,6 +174,9 @@ public sealed class Settings
     /// </summary>
     public IReadOnlyList<DanceMove> BuiltInMoves()
     {
+        // Nothing switched off, which is the usual case, needs no list made: the menu, the
+        // party and every random dance ask for this over and over.
+        if (DisabledMoves.Count == 0) return Moves.All;
         var on = Moves.All.Where(m => MoveEnabled(m.Id)).ToList();
         return on.Count > 0 ? on : Moves.All;
     }
