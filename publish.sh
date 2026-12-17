@@ -4,23 +4,63 @@
 #   ./publish.sh win-x64      -> Windows build (cross-compiles fine from Linux)
 #   ./publish.sh osx-arm64    -> macOS app for Apple silicon: dist/osx-arm64/DeskDancer.app
 #   ./publish.sh osx-x64      -> the same for Intel Macs
+#
+# Any of those can also choose the characters:
+#   ./publish.sh --characters vulpix,deerling
+#   ./publish.sh win-x64 --deployment-pack my-pack.json
+# The flags can come in any order, and the environment variables DESKDANCER_CHARACTERS and
+# DESKDANCER_DEPLOYMENT_PACK do the same.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 # Avalonia's build step sends anonymous usage data to its vendor unless this is set.
 export AVALONIA_TELEMETRY_OPTOUT=1
 
+characters="${DESKDANCER_CHARACTERS:-}"
+deployment_pack="${DESKDANCER_DEPLOYMENT_PACK:-}"
+rid=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --characters)
+      [[ $# -ge 2 ]] || { echo "Missing the list after --characters" >&2; exit 2; }
+      characters="$2"; shift 2 ;;
+    --characters=*)
+      characters="${1#*=}"; shift ;;
+    --deployment-pack)
+      [[ $# -ge 2 ]] || { echo "Missing the file after --deployment-pack" >&2; exit 2; }
+      deployment_pack="$2"; shift 2 ;;
+    --deployment-pack=*)
+      deployment_pack="${1#*=}"; shift ;;
+    -*)
+      echo "Unknown option: $1" >&2; exit 2 ;;
+    *)
+      [[ -z "$rid" ]] || { echo "Only one runtime can be given" >&2; exit 2; }
+      rid="$1"; shift ;;
+  esac
+done
+
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) host=osx-arm64 ;;
   Darwin-*)     host=osx-x64 ;;
   *)            host=linux-x64 ;;
 esac
-rid="${1:-$host}"
+rid="${rid:-$host}"
+
+# A comma or semicolon on dotnet's command line separates one property from the next,
+# so they are escaped here; the build reads them back as a list.
+props=()
+if [[ -n "$characters" ]]; then
+  escaped="${characters//,/\%2c}"
+  props+=("-p:IncludeCharacters=${escaped//;/\%3b}")
+fi
+if [[ -n "$deployment_pack" ]]; then
+  props+=("-p:DeploymentPack=$deployment_pack")
+fi
 
 publish() {
   dotnet publish src/DeskDancer -c Release -r "$rid" --self-contained true \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-    -p:DebugType=none -o "$1"
+    -p:DebugType=none -o "$1" ${props[@]+"${props[@]}"}
 }
 
 if [[ "$rid" != osx-* ]]; then

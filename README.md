@@ -259,6 +259,14 @@ Either script takes a runtime name if you want to build for another system, for 
 `./publish.sh win-x64`. Keep the `characters` folder next to the program: Mochi lives in
 it, and without it the mate is Remix. In the Mac app it is inside the app itself.
 
+A build can have only some of the characters. Say which with a flag, or put them in
+`deployment-pack.json` at the top of the repository:
+
+    ./publish.sh --characters vulpix,deerling
+
+With empty lists in the file, every character is included. The same choice can be made
+in the GitHub Actions workflows. [docs/BUILDING.md](docs/BUILDING.md) has the details.
+
 Every push is also built by GitHub Actions. If you would rather not install .NET, open
 the latest run under the repository's **Actions** tab and download one of its artifacts:
 `DeskDancer-win-x64`, `DeskDancer-linux-x64`, `DeskDancer-osx-arm64` (Macs with Apple
