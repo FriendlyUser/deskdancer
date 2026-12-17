@@ -714,6 +714,9 @@ public sealed class MateBrain
 
     void SetState(MateState state, double duration, double blend)
     {
+        // Leaving a reaction by any other route (a menu, being dropped or knocked) ends it
+        // here, so no wind or forced clip is left hanging over the mate's next state.
+        if (state != MateState.React) CancelReaction();
         StartBlend(blend);
         // Leaving the dance floor always drops the session, so a party can pull the mate back in later.
         if (state != MateState.Dance) _session = null;
@@ -1283,6 +1286,7 @@ public sealed class MateBrain
         _wind = null;
         _reactClip = null;
         _reactTime = 0;
+        _windPhaseTime = 0;
     }
 
     /// <summary>The shiver after a wall, showing the first reaction clip the character has.</summary>
