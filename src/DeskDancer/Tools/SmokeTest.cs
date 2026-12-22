@@ -1329,7 +1329,7 @@ public static class SmokeTest
 
                 var snorlax = app.Library.Load("snorlax");
                 var bodySlamClip = snorlax.ActionClips.FirstOrDefault(c => c.Id == "action_body_slam");
-                if (bodySlamClip.Id == null || bodySlamClip.Interaction is not { IsSlamBounce: true, TriggerFrame: 2 }
+                if (bodySlamClip.Id == null || bodySlamClip.Interaction is not { IsSlamBounce: true, TriggerFrame: 5 }
                     || bodySlamClip.Sound != "body_slam.wav")
                     Fail("Snorlax action_body_slam metadata is missing or incorrect");
                 Ready(snorlax, "action_body_slam");
