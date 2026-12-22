@@ -226,9 +226,11 @@ clip-to-clip shading and proportion jumps:
   proportions, and crisp dark outlines**.
 - **Palette matching & grounding:** Always convert new sheets with
   `tools/build_move_clip.py --match-idle-palette` (transfers body tonal
-  quantiles from `idle.webp` while leaving non-body VFX untouched). For
+  quantiles from `idle.webp` while leaving non-body VFX untouched; pass one or
+  more 2×2 sheets to stitch 8-frame clips in a single command). For
   single-transform leaping clips (`--mode single`), ground the standing start
-  and recovery frames at `idle`'s baseline.
+  and recovery frames at `idle`'s baseline (use `--airborne-frames` for jump
+  arcs).
 - **Cadence:** Prefer 8-frame sequences (two 2×2 sheets) over single 4-frame
   sheets for signature moves and high-impact actions so transitions match
   `idle` and `walk` smoothness.
@@ -236,7 +238,9 @@ clip-to-clip shading and proportion jumps:
   `bulbasaur`, `pikachu`, `squirtle`, `charmander`) side by side against
   `idle.webp` on dark and light QA strips **and** during in-app transitions
   for shading parity, silhouette consistency, baseline grounding, and frame
-  smoothness. Queue any mismatched or stiff clip for a matte 8-frame redraw.
+  smoothness. Run `python3 tools/validate_packs.py --packs snorlax,eevee,bulbasaur,pikachu,squirtle,charmander --report-palette`
+  to check clip integrity and median RGB drift. Queue any mismatched or stiff
+  clip for a matte 8-frame redraw.
 
 ## Shipped packs
 

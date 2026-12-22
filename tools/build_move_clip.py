@@ -262,6 +262,27 @@ def match_idle_palette(frames: list[Image.Image], pack_dir: Path) -> list[Image.
     return matched
 
 
+def _order_clips(clips: dict) -> dict:
+    """Orders clip entries deterministically: core states, dances, actions, then others."""
+    core_order = ("idle", "walk", "sit", "sleep", "drag", "fall")
+    ordered: dict = {}
+    for k in core_order:
+        if k in clips:
+            ordered[k] = clips[k]
+    if "dance" in clips:
+        ordered["dance"] = clips["dance"]
+    for k, v in clips.items():
+        if k not in ordered and k.startswith("dance"):
+            ordered[k] = v
+    for k, v in clips.items():
+        if k not in ordered and k.startswith("action_"):
+            ordered[k] = v
+    for k, v in clips.items():
+        if k not in ordered:
+            ordered[k] = v
+    return ordered
+
+
 def save_qa_strip(idle_f0: Image.Image, frames: list[Image.Image], dest: Path) -> None:
     cell = 190
     all_fr = [idle_f0] + frames
@@ -280,17 +301,21 @@ def save_qa_strip(idle_f0: Image.Image, frames: list[Image.Image], dest: Path) -
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert 2x2 chroma-keyed sheet to lossless DeskDancer WebP.")
+    parser = argparse.ArgumentParser(description="Convert one or more 2x2 chroma-keyed sheets to lossless DeskDancer WebP.")
     parser.add_argument("slug", help="Character folder name under characters/<slug>/")
     parser.add_argument("clip_id", help="Target clip key & filename stem (e.g. dance_swift)")
-    parser.add_argument("sheet", type=Path, help="Path to 2x2 sprite sheet image")
+    parser.add_argument("sheets", nargs="+", type=Path, help="One or more 2x2 sprite sheet images")
     parser.add_argument("--key", choices=("green", "magenta", "blue"), required=True)
-    parser.add_argument("--cells", default="0,1,2,3", help="Comma-separated quadrant indices (0=TL,1=TR,2=BL,3=BR)")
+    parser.add_argument("--cells", default="0,1,2,3", help="Comma-separated quadrant indices per sheet (0=TL,1=TR,2=BL,3=BR)")
     parser.add_argument("--mode", choices=("grounded", "single"), default="grounded")
-    parser.add_argument("--durations", default="140,140,140,140", help="Comma-separated ms per frame")
+    parser.add_argument("--durations", default="140", help="Comma-separated ms per frame (single value broadcasts to all frames)")
     parser.add_argument("--loop", type=int, choices=(0, 1), default=0, help="0=infinite loop, 1=one-shot")
     parser.add_argument("--name", help="Display name in character.json (preserves existing if omitted)")
     parser.add_argument("--sound", help="Optional WAV filename in sounds/")
+    parser.add_argument("--trigger-frame", type=int, help="Optional interaction triggerFrame to update in character.json")
+    parser.add_argument("--airborne-frames", default="", help="Comma-separated 0-based frame indices lifted in --mode single")
+    parser.add_argument("--airborne-lift-px", type=float, default=36.0, help="Peak parabolic vertical lift in px for --airborne-frames")
+    parser.add_argument("--max-scale", type=float, help="Optional hard cap on resize scale factor")
     parser.add_argument("--no-vfx", action="store_true", help="Keep only the single largest component")
     parser.add_argument("--despill-interior", action="store_true", help="Also despill chroma-key bleed inside translucent foreground VFX (e.g. bubbles)")
     parser.add_argument("--no-fill-holes", action="store_true", help="Do not fill enclosed chroma-key holes inside foreground (useful for translucent bubbles/rings)")
@@ -304,27 +329,31 @@ def main() -> None:
         raise SystemExit(f"Missing pack dir: {pack_dir}")
 
     keep_indices = [int(x.strip()) for x in args.cells.split(",") if x.strip()]
-    durations = [int(x.strip()) for x in args.durations.split(",") if x.strip()]
-    if len(durations) == 1:
-        durations = durations * len(keep_indices)
-    if len(durations) != len(keep_indices):
-        raise SystemExit(f"durations count ({len(durations)}) != cells count ({len(keep_indices)})")
-
-    sheet = Image.open(args.sheet).convert("RGB")
-    sw, sh = sheet.size
-    cw, ch = sw // 2, sh // 2
+    airborne = {int(x.strip()) for x in args.airborne_frames.split(",") if x.strip()}
     grid_coords = [(0, 0), (0, 1), (1, 0), (1, 1)]
     extracted = []
     bboxes = []
-    for ci in keep_indices:
-        r, c = grid_coords[ci]
-        cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
-        rgba = key_cell(np.asarray(cell), args.key, keep_vfx=not args.no_vfx, despill_interior=args.despill_interior, fill_holes=not args.no_fill_holes)
-        bbox = rgba.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
-        if bbox is None:
-            raise RuntimeError(f"{args.sheet.name} cell {ci} is empty")
-        extracted.append(rgba)
-        bboxes.append(bbox)
+    for sheet_path in args.sheets:
+        sheet = Image.open(sheet_path).convert("RGB")
+        sw, sh = sheet.size
+        cw, ch = sw // 2, sh // 2
+        for ci in keep_indices:
+            r, c = grid_coords[ci]
+            cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
+            rgba = key_cell(np.asarray(cell), args.key, keep_vfx=not args.no_vfx, despill_interior=args.despill_interior, fill_holes=not args.no_fill_holes)
+            bbox = rgba.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
+            if bbox is None:
+                raise RuntimeError(f"{sheet_path.name} cell {ci} is empty")
+            extracted.append(rgba)
+            bboxes.append(bbox)
+
+    durations = [int(x.strip()) for x in args.durations.split(",") if x.strip()]
+    if len(durations) == 1:
+        durations = durations * len(extracted)
+    if len(durations) != len(extracted):
+        raise SystemExit(f"durations count ({len(durations)}) != frames count ({len(extracted)})")
+    if args.trigger_frame is not None and not (0 <= args.trigger_frame < len(extracted)):
+        raise SystemExit(f"trigger-frame {args.trigger_frame} out of range for {len(extracted)} frames")
 
     target_h, ground_y = idle_metrics(pack_dir)
     if args.mode == "single":
@@ -340,15 +369,32 @@ def main() -> None:
         span_y = ref_bot - min_top
         max_scale_fit = min(MAX_CONTENT_SPAN / max(1.0, max_w), (ground_y - 10.0) / max(1.0, span_y))
         scale = min(scale, max_scale_fit)
+        if args.max_scale is not None:
+            scale = min(scale, args.max_scale)
+        if scale > 1.10:
+            print(f"WARN: upscaling by {scale:.3f}x (>1.10x)")
         # Common horizontal center & baseline offset across the clip.
         ref_cx = float(np.median([(b[0] + b[2]) * 0.5 for b in bboxes]))
         out_frames = []
-        for fr, b in zip(extracted, bboxes):
+        air_sorted = sorted(i for i in airborne if 0 <= i < len(extracted))
+        air_n = len(air_sorted)
+        for idx, (fr, b) in enumerate(zip(extracted, bboxes)):
             nw = max(1, int(round(fr.width * scale)))
             nh = max(1, int(round(fr.height * scale)))
             rs = fr.resize((nw, nh), Image.LANCZOS)
             dx = int(round(256.0 - ref_cx * scale))
-            dy = int(round((ground_y - 1.0) - ref_bot * scale))
+            if airborne:
+                if idx in air_sorted:
+                    pos = air_sorted.index(idx)
+                    t = (pos + 1.0) / (air_n + 1.0)
+                    # Smooth parabolic arc peaking at 1.0 at mid-air.
+                    lift = args.airborne_lift_px * (4.0 * t * (1.0 - t))
+                    dy = int(round((ground_y - 1.0 - lift) - b[3] * scale))
+                else:
+                    dy = int(round((ground_y - 1.0) - b[3] * scale))
+                dy = max(6 - int(round(b[1] * scale)), min(CANVAS_SIZE - 6 - int(round(b[3] * scale)), dy))
+            else:
+                dy = int(round((ground_y - 1.0) - ref_bot * scale))
             canvas = Image.new("RGBA", (CANVAS_SIZE, CANVAS_SIZE), (0, 0, 0, 0))
             canvas.alpha_composite(rs, (dx, dy))
             out_frames.append(canvas)
@@ -357,6 +403,10 @@ def main() -> None:
         max_w = max(b[2] - b[0] for b in bboxes)
         max_h = max(b[3] - b[1] for b in bboxes)
         scale = min(target_h / max(1.0, med_h), MAX_CONTENT_SPAN / max(1.0, max_w), (ground_y - 10.0) / max(1.0, max_h))
+        if args.max_scale is not None:
+            scale = min(scale, args.max_scale)
+        if scale > 1.10:
+            print(f"WARN: upscaling by {scale:.3f}x (>1.10x)")
         out_frames = []
         for fr, b in zip(extracted, bboxes):
             pad = 4
@@ -424,7 +474,10 @@ def main() -> None:
             entry["name"] = args.name
         if args.sound:
             entry["sound"] = args.sound
+        if args.trigger_frame is not None and isinstance(entry.get("interaction"), dict):
+            entry["interaction"]["triggerFrame"] = args.trigger_frame
         cj["clips"][args.clip_id] = entry
+        cj["clips"] = _order_clips(cj["clips"])
         with cj_path.open("w", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(cj, indent=2) + "\n")
 
