@@ -76,10 +76,17 @@ public sealed class MateBrain
     double _windDistanceScale = 1.0, _windPeakSpeedDip, _windPushSeconds;
     bool _windHitWall;
     int _windDir = 1, _windTargetIndex;
+    ClipInteraction? _shock;
+    ShockSpec _shockSpec = new();
+    ShockPhase _shockPhase;
+    double _shockPhaseTime, _shockVxDip, _shockVyDip;
+    int _shockDir = 1;
+    bool _shockLanded;
     string? _reactClip;
     double _reactTime, _reactDuration;
 
     enum WindPhase { Flight, Skid, WallSquash, Rebound, Recovery }
+    enum ShockPhase { Hitstop, Knockback, Stun }
 
     public MateBrain(BeatClock clock, Conductor conductor, Settings settings, ICharacter character, Random? rng = null)
     {
@@ -142,6 +149,9 @@ public sealed class MateBrain
 
     /// <summary>Raised when this mate lets off a gust of wind, for the breeze drawn over the desktop.</summary>
     public event Action<MateEffectMessage>? BreezeTriggered;
+
+    /// <summary>Raised when this mate discharges an electric shock, for the lightning arcs drawn over the desktop.</summary>
+    public event Action<MateEffectMessage>? ShockTriggered;
 
     /// <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
     public event Action<double, double, int>? WallBonked;
@@ -1124,6 +1134,8 @@ public sealed class MateBrain
         if (interaction.IsWindGust
             && (manual || sent || bus.GetOtherMates(MateId).Any(m => m.MonitorIndex == MonitorIndex)))
             BreezeTriggered?.Invoke(message);
+        if (interaction.IsElectricShock && (manual || sent))
+            ShockTriggered?.Invoke(message);
     }
 
     /// <summary>
@@ -1138,11 +1150,13 @@ public sealed class MateBrain
         if (message.SourceMateId == MateId) return;                  // the caster is immune to its own
         if (State == MateState.Drag) return;                          // the hand wins
         if (message.TargetMateIds is { } targets && !targets.Contains(MateId)) return;
-        // A gust already blowing this mate about is not blown again.
+        // A gust already blowing this mate about is not blown again; likewise a shock.
         if (_wind != null && message.Interaction.IsWindGust) return;
+        if (_shock != null && message.Interaction.IsElectricShock) return;
         if (!MayInterrupt(message.Interaction)) return;
 
         if (message.Interaction.IsWindGust) StartWindGust(message);
+        else if (message.Interaction.IsElectricShock) StartElectricShock(message);
         else StartForcedClip(message);
     }
 
@@ -1152,9 +1166,9 @@ public sealed class MateBrain
         var states = interaction.Interrupts;
         if (states == null)
         {
-            // No list of its own: a gust of wind may interrupt anything but the hand (and
-            // another gust), which is seen to above; a forced clip the usual states.
-            if (interaction.IsWindGust) return true;
+            // No list of its own: a gust of wind or shock may interrupt anything but the hand
+            // (and one already running), which is seen to above; a forced clip the usual states.
+            if (interaction.IsWindGust || interaction.IsElectricShock) return true;
             states = ClipInteraction.DefaultInterruptStates;
         }
         if (states.Count == 0) return true;
@@ -1301,6 +1315,47 @@ public sealed class MateBrain
         SetState(MateState.React, _reactDuration, 0.15);
     }
 
+    /// <summary>Starts an electric shock: brief hitstop jitter, short radial pop and hop, then static stun.</summary>
+    void StartElectricShock(MateEffectMessage message)
+    {
+        _wind = null;
+        _windHitWall = false;
+        var interaction = message.Interaction;
+        _shock = interaction;
+        _shockSpec = interaction.Shock ?? new ShockSpec();
+        double s = Scaling > 0 ? Scaling : 1;
+        double casterXDip = message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0;
+        double dx = FootX / s - casterXDip;
+        _shockDir = dx > 0.5 ? 1 : dx < -0.5 ? -1 : (message.FacingSign >= 0 ? 1 : -1);
+
+        _reactClip = _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
+        _character.Prepare(_reactClip);
+        _shockPhase = ShockPhase.Hitstop;
+        _shockPhaseTime = 0;
+        _shockVxDip = 0;
+        _shockVyDip = 0;
+        _shockLanded = false;
+        _reactTime = 0;
+        ShockSparks();
+
+        _reactDuration = (_shockSpec.HitstopMs + _shockSpec.StunMs) / 1000.0 + 3.0;
+        SetState(MateState.React, _reactDuration, 0.08);
+    }
+
+    /// <summary>The static stun after a shock knockback, showing the first matching reaction clip.</summary>
+    void EnterShockStun()
+    {
+        _shockPhase = ShockPhase.Stun;
+        _shockPhaseTime = 0;
+        _shockVxDip = 0;
+        _shockVyDip = 0;
+        if (ResolveReactionClip(_character, _shockSpec.ReactionFallbackChain ?? ClipInteraction.DefaultShockReaction) is { } clip)
+        {
+            _reactClip = clip;
+            _character.Prepare(clip);
+        }
+    }
+
     /// <summary>Ends whatever another mate set off, as the user taking the mate does.</summary>
     void CancelReaction()
     {
@@ -1309,6 +1364,11 @@ public sealed class MateBrain
         _windDistanceScale = 1.0;
         _windPeakSpeedDip = 0;
         _windPushSeconds = 0;
+        _shock = null;
+        _shockPhaseTime = 0;
+        _shockVxDip = 0;
+        _shockVyDip = 0;
+        _shockLanded = false;
         _reactClip = null;
         _reactTime = 0;
         _windPhaseTime = 0;
@@ -1330,6 +1390,7 @@ public sealed class MateBrain
     MoveFrame ReactFrame(double dt, out string clip)
     {
         if (_wind != null) return WindFrame(dt, out clip);
+        if (_shock != null) return ShockFrame(dt, out clip);
         clip = _reactClip ?? "idle";
         _reactTime += dt;
 
@@ -1541,6 +1602,144 @@ public sealed class MateBrain
             }
         }
         return f;
+    }
+
+    /// <summary>
+    /// The electric shock, in three parts: hitstop jitter in place, a short radial knockback
+    /// hop under high drag (skipped where the window cannot be moved), and a decaying static
+    /// stun before returning to standing.
+    /// </summary>
+    MoveFrame ShockFrame(double dt, out string clip)
+    {
+        clip = _reactClip ?? "idle";
+        double s = Scaling > 0 ? Scaling : 1;
+        double loDip = (Left + EdgeMargin * H) / s, hiDip = (Right - EdgeMargin * H) / s, floorDip = Floor / s;
+        var f = MoveFrame.Neutral;
+
+        switch (_shockPhase)
+        {
+            case ShockPhase.Hitstop:
+            {
+                _shockPhaseTime += dt;
+                double jitterDip = Math.Sin(_shockPhaseTime * 110.0) * 4.0;
+                f.Body.X = jitterDip * s / H;
+                f.Body.ScaleX = 0.94;
+                f.Body.ScaleY = 1.07;
+                f.Body.Facing = -_shockDir;
+                f.Limbs.Face = _shockPhaseTime * 20 % 2 < 1 ? Face.Wide : Face.Dizzy;
+                f.Limbs.ArmL = 140;
+                f.Limbs.ArmR = 140;
+                if (_shockPhaseTime >= _shockSpec.HitstopMs / 1000.0)
+                {
+                    if (!SupportsWindowMovement)
+                    {
+                        EnterShockStun();
+                    }
+                    else
+                    {
+                        _shockPhase = ShockPhase.Knockback;
+                        _shockPhaseTime = 0;
+                        _shockLanded = false;
+                        _shockVxDip = _shockDir * _shockSpec.KnockbackSpeedDipPerSec;
+                        _shockVyDip = _shockSpec.KnockbackLiftDipPerSec;
+                    }
+                }
+                break;
+            }
+
+            case ShockPhase.Knockback:
+            {
+                _shockPhaseTime += dt;
+                double drag = _shockLanded ? _shockSpec.DragPerSec : _shockSpec.DragPerSec * 0.40;
+                _shockVxDip *= Math.Exp(-drag * dt);
+                double xDip = FootX / s + _shockVxDip * dt;
+                if (xDip <= loDip || xDip >= hiDip)
+                {
+                    xDip = Math.Clamp(xDip, loDip, hiDip);
+                    _shockVxDip = -_shockVxDip * _shockSpec.WallRestitution;
+                }
+                _baseX = xDip * s;
+
+                if (!_shockLanded)
+                {
+                    double yDip = FootY / s + _shockVyDip * dt;
+                    _shockVyDip += GravityAccel * (H / s) * dt;
+                    if (yDip >= floorDip && _shockVyDip >= 0)
+                    {
+                        yDip = floorDip;
+                        _shockVyDip = 0;
+                        _shockLanded = true;
+                        _impact = 0.45;
+                        _landT = 0;
+                    }
+                    _baseY = yDip * s;
+                }
+                else
+                {
+                    _baseY = Floor;
+                }
+
+                f.Body.Lean = -_shockDir * 12;
+                f.Body.ScaleX = 1.04;
+                f.Body.ScaleY = 0.96;
+                f.Body.Facing = -_shockDir;
+                f.Limbs.Face = Face.Dizzy;
+                f.Limbs.ArmL = 135 + 20 * Math.Sin(_stateTime * 22);
+                f.Limbs.ArmR = 135 - 20 * Math.Sin(_stateTime * 22);
+
+                if (_shockLanded && (Math.Abs(_shockVxDip) <= 25.0 || _shockPhaseTime > 1.8))
+                {
+                    _baseY = Floor;
+                    EnterShockStun();
+                }
+                break;
+            }
+
+            case ShockPhase.Stun:
+            {
+                _shockPhaseTime += dt;
+                double stunSec = Math.Max(0.05, _shockSpec.StunMs / 1000.0);
+                double decay = Math.Max(0, 1 - _shockPhaseTime / stunSec);
+                double twitchDip = Math.Sin(_shockPhaseTime * 55.0) * 3.0 * decay;
+                f.Body.X = twitchDip * s / H;
+                f.Body.ScaleX = 1 + 0.025 * Math.Sin(_shockPhaseTime * 36) * decay;
+                f.Limbs.Face = Face.Dizzy;
+                f.Limbs.HeadTilt = 7 * Math.Sin(_shockPhaseTime * 28) * decay;
+                if (_shockPhaseTime >= stunSec)
+                {
+                    double settledX = _baseX;
+                    _shock = null;
+                    _reactClip = null;
+                    SetState(MateState.Idle, RandomIdle(), 0.3);
+                    _baseX = settledX;
+                }
+                break;
+            }
+        }
+        return f;
+    }
+
+    /// <summary>A burst of yellow electric sparks when a mate is shocked.</summary>
+    void ShockSparks()
+    {
+        if (!_settings.Effects) return;
+        double cx = FootX, cy = FootY - 0.5 * H;
+        for (int i = 0; i < 10; i++)
+        {
+            double a = _rng.NextDouble() * Tau, v = (0.45 + _rng.NextDouble() * 0.85) * H;
+            double life = 0.28 + _rng.NextDouble() * 0.28;
+            Particles.Add(new Particle
+            {
+                Kind = ParticleKind.Star,
+                X = cx, Y = cy,
+                Vx = Math.Cos(a) * v,
+                Vy = Math.Sin(a) * v - 0.2 * H,
+                Life = life, MaxLife = life,
+                Size = 0.04 + _rng.NextDouble() * 0.035,
+                VRot = (_rng.NextDouble() - 0.5) * 10,
+                Color = i % 2 == 0 ? 0xFFFFE047u : 0xFFFFFDE7u,
+            });
+        }
     }
 
     /// <summary>A puff of ice-blue sparks where the mate hits the wall.</summary>

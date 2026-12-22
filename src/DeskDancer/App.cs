@@ -165,14 +165,17 @@ public sealed class App : Application
         // holding on to it.
         void SoundRequested(string sound) => PlayEffectSound(sound);
         void BreezeRequested(MateEffectMessage message) => TriggerBreeze(window, message);
+        void ShockRequested(MateEffectMessage message) => TriggerShock(window, message);
         void WallBonked(double x, double y, int side) => _breezeOverlay?.AddWallImpact(x, y, side);
         window.Brain.SoundRequested += SoundRequested;
         window.Brain.BreezeTriggered += BreezeRequested;
+        window.Brain.ShockTriggered += ShockRequested;
         window.Brain.WallBonked += WallBonked;
         window.Closed += (_, _) =>
         {
             window.Brain.SoundRequested -= SoundRequested;
             window.Brain.BreezeTriggered -= BreezeRequested;
+            window.Brain.ShockTriggered -= ShockRequested;
             window.Brain.WallBonked -= WallBonked;
         };
         window.Show();
@@ -322,6 +325,32 @@ public sealed class App : Application
         var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
         return _breezeOverlay.Trigger(screen, caster.ScreenArea, ScreenUnits.PerDip(caster), direction,
             message.Interaction.Vfx, message.Interaction.DurationMs);
+    }
+
+    /// <summary>
+    /// Draws lightning arcs and sparks for an electric shock over <paramref name="caster"/>'s
+    /// screen. Nothing is drawn while visual effects are switched off: the shock physics run
+    /// all the same. Returns true if the overlay was shown.
+    /// </summary>
+    public bool TriggerShock(MateWindow caster, MateEffectMessage message)
+    {
+        if (!Settings.Effects) return false;
+        _breezeOverlay ??= new BreezeOverlayWindow();
+        var ids = MateBus.ResolveTargets(message);
+        var byId = MateBus.GetOtherMates(message.SourceMateId).ToDictionary(m => m.MateId, StringComparer.Ordinal);
+        var casterCentre = new Point(
+            message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0,
+            message.SourceBoundsDip.Y + message.SourceBoundsDip.Height / 2.0);
+        var targets = new List<Point>(ids.Count);
+        foreach (string id in ids)
+        {
+            if (byId.TryGetValue(id, out var mate))
+                targets.Add(new Point(mate.BoundsDip.X + mate.BoundsDip.Width / 2.0,
+                    mate.BoundsDip.Y + mate.BoundsDip.Height / 2.0));
+        }
+        var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
+        return _breezeOverlay.TriggerShock(screen, caster.ScreenArea, ScreenUnits.PerDip(caster),
+            casterCentre, targets, message.Interaction.Vfx);
     }
 
     /// <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>

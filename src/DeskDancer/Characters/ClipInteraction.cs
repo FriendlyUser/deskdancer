@@ -61,13 +61,57 @@ public sealed record BreezeVfxSpec(string Style = "icy_breeze", int ParticleCoun
 }
 
 /// <summary>
+/// What a mate does when struck by an electric shock: brief hitstop jitter, a short radial
+/// knockback hop under high drag, and a static stun afterwards. Distances are in
+/// device-independent pixels, speeds in device-independent pixels a second, and a negative
+/// lift throws the mate up.
+/// </summary>
+public sealed record ShockSpec(
+    int HitstopMs = 200,
+    double KnockbackSpeedDipPerSec = 520,
+    double KnockbackLiftDipPerSec = -260,
+    double DragPerSec = 6.5,
+    int StunMs = 1100,
+    double WallRestitution = 0.25,
+    IReadOnlyList<string>? ReactionFallbackChain = null)
+{
+    /// <summary>Reads a "shock" block; anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+    public static ShockSpec Read(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return new ShockSpec();
+        return new ShockSpec(
+            HitstopMs: (int)Math.Clamp(Number(e, "hitstopMs") ?? 200, 0, 2000),
+            KnockbackSpeedDipPerSec: Math.Clamp(Number(e, "knockbackSpeedDipPerSec") ?? 520, 0, 10_000),
+            KnockbackLiftDipPerSec: Math.Clamp(Number(e, "knockbackLiftDipPerSec") ?? -260, -10_000, 10_000),
+            DragPerSec: Math.Clamp(Number(e, "dragPerSec") ?? 6.5, 0.1, 100),
+            StunMs: (int)Math.Clamp(Number(e, "stunMs") ?? 1100, 0, 60_000),
+            WallRestitution: Math.Clamp(Number(e, "wallRestitution") ?? 0.25, 0, 2),
+            ReactionFallbackChain: Words(e, "reactionFallbackChain"));
+    }
+
+    static double? Number(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    static IReadOnlyList<string>? Words(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<string>();
+        foreach (var item in v.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
+                list.Add(word.ToLowerInvariant());
+        return list;
+    }
+}
+
+/// <summary>
 /// One thing a dance or action clip does to the other mates, declared on the clip in
 /// character.json. <see cref="Type"/> is "force_clip" (the target is made to play a clip,
-/// such as a shiver) or "wind_gust" (the target is blown across the screen, skidding to a
-/// stop on its own or bouncing off a wall if it reaches one). The trigger fires once,
-/// <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that is given.
-/// Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
-/// the event bus.
+/// such as a shiver), "wind_gust" (the target is blown across the screen, skidding to a
+/// stop on its own or bouncing off a wall if it reaches one), or "electric_shock" (nearby
+/// mates freeze briefly, pop outwards with a hop, and recover stunned). The trigger fires
+/// once, <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that
+/// is given. Nothing here knows about windows or the UI: it is what a mate reads, and what
+/// travels over the event bus.
 /// </summary>
 public sealed record ClipInteraction(
     string Type,
@@ -87,12 +131,15 @@ public sealed record ClipInteraction(
     int GustPushMs = 420,
     double SkidDecelDipPerSec2 = 1500,
     double DistanceFalloffDip = 950,
-    double MinDistanceScale = 0.42)
+    double MinDistanceScale = 0.42,
+    ShockSpec? Shock = null)
 {
     /// <summary>The type that makes the target play a clip.</summary>
     public const string ForceClip = "force_clip";
     /// <summary>The type that blows the target across the screen into a wall.</summary>
     public const string WindGust = "wind_gust";
+    /// <summary>The type that zaps nearby mates with a radial shock and stun.</summary>
+    public const string ElectricShock = "electric_shock";
 
     /// <summary>The clips a force_clip looks for when the pack names none.</summary>
     public static readonly IReadOnlyList<string> DefaultClipFallback = ["dance", "idle"];
@@ -103,8 +150,14 @@ public sealed record ClipInteraction(
     /// <summary>The clips a wall-bonked mate shows, one after another, the first it has.</summary>
     public static readonly IReadOnlyList<string> DefaultWallReaction = ["wall_bonk", "shiver", "sit", "stand"];
 
+    /// <summary>The clips a shocked mate shows while recovering, one after another, the first it has.</summary>
+    public static readonly IReadOnlyList<string> DefaultShockReaction = ["shocked", "dizzy", "wall_bonk", "shiver", "sit", "stand"];
+
     /// <summary>True for a gust of wind, which blows the target across the screen.</summary>
     public bool IsWindGust => Type.Equals(WindGust, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for an electric shock, which pops nearby mates radially and stuns them.</summary>
+    public bool IsElectricShock => Type.Equals(ElectricShock, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The clips to look for, the pack's or the usual ones.</summary>
     public IReadOnlyList<string> FallbackChain => ClipFallbackChain is { Count: > 0 } chain ? chain : DefaultClipFallback;
@@ -145,17 +198,19 @@ public sealed record ClipInteraction(
     {
         if (element.ValueKind != JsonValueKind.Object) return null;
         string type = (Text(element, "type") ?? "").Trim().ToLowerInvariant();
-        if (type is not (ForceClip or WindGust)) return null;
+        if (type is not (ForceClip or WindGust or ElectricShock)) return null;
 
         string target = (Text(element, "target") ?? "").Trim().ToLowerInvariant();
-        if (target is not ("nearest_mate" or "all_other_mates_same_monitor")) target = "nearest_mate";
+        if (target is not ("nearest_mate" or "all_other_mates_same_monitor" or "all_within_range_same_monitor"))
+            target = type == ElectricShock ? "all_within_range_same_monitor" : "nearest_mate";
         string direction = (Text(element, "direction") ?? "").Trim().ToLowerInvariant();
         if (direction is not ("caster_facing" or "left" or "right")) direction = "caster_facing";
 
         double? triggerSeconds = Number(element, "triggerSeconds") is { } seconds && double.IsFinite(seconds) && seconds >= 0
             ? Math.Min(seconds, 3600) : null;
-        double range = Number(element, "maxRangeDip") ?? 650;
-        if (!double.IsFinite(range)) range = 650;
+        double defaultRange = type == ElectricShock ? 500 : 650;
+        double range = Number(element, "maxRangeDip") ?? defaultRange;
+        if (!double.IsFinite(range)) range = defaultRange;
 
         return new ClipInteraction(
             type,
@@ -175,7 +230,8 @@ public sealed record ClipInteraction(
             GustPushMs: (int)Math.Clamp(Number(element, "gustPushMs") ?? 420, 50, 10_000),
             SkidDecelDipPerSec2: Math.Clamp(Number(element, "skidDecelDipPerSec2") ?? 1500, 50, 100_000),
             DistanceFalloffDip: Math.Clamp(Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
-            MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0));
+            MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0),
+            Shock: element.TryGetProperty("shock", out var shock) ? ShockSpec.Read(shock) : null);
     }
 
     static string? Text(JsonElement e, string name) =>
