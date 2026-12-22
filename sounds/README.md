@@ -27,6 +27,7 @@ of `SoundLibrary.BuiltIn`, so they do not appear in the reminder sound picker.
 | `thunderbolt.wav` | `electric_shock` interactions | Brief static charge ticks into a crisp electric snap and crackling tail (~1.00 s). |
 | `surf_swell.wav` | Piplup (**Surf**) | Rising ocean wave whoosh with bubbly crest pops and soft foam decay (~1.80 s). |
 | `water_splash.wav` | `surf_wave` mate hit | Playful splash burst paired with a cute rising water bloop (~0.42 s). |
+| `body_slam.wav` | `slam_bounce` interactions | Heavy resonant pitch-drop floor thump, warm sub-boom and dust puff (~0.62 s). |
 
 ## Format and mastering
 
@@ -41,7 +42,7 @@ Every `.wav` file is mono, 16-bit PCM, 44,100 Hz, generated procedurally with:
 
 ## Where they come from
 
-All six sounds are original. `_source/make_sounds.py` works every one of them out from
+All built-in sounds are original. `_source/make_sounds.py` works every one of them out from
 numbers (additive synthesis, filtered noise and short damped echoes): nothing is recorded,
 sampled or taken from anywhere else. The tune **Sleeping** plays is the opening of Brahms'
 *Wiegenlied* (Op. 49 No. 4, 1868), which is public domain; the music-box rendering here is
@@ -53,7 +54,7 @@ the script's own.
 python3 sounds/_source/make_sounds.py
 ```
 
-writes all six files again (needs Python 3 and `numpy`). Each generator uses a fixed seed,
+writes all sound files again (needs Python 3 and `numpy`). Each generator uses a fixed seed,
 so running the script always produces the exact same files byte for byte.
 
 - **Adding a reminder sound:** register it in `REMINDER_SOUNDS` inside

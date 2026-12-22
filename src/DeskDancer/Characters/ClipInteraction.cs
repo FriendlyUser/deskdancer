@@ -136,10 +136,59 @@ public sealed record WaveSpec(
 }
 
 /// <summary>
+/// What other mates do when a heavy mate lands a body slam: an upward launch scaled by
+/// horizontal distance, outward horizontal scatter, gravity, and a single dampened landing
+/// hop. Distances are in device-independent pixels and negative vertical speeds move upward.
+/// </summary>
+public sealed record SlamSpec(
+    double ImpulseYDipPerSec = -420,
+    double ImpulseXDipPerSec = 140,
+    bool DistanceFalloff = true,
+    double MinFalloff = 0.45,
+    double Restitution = 0.25,
+    double GravityDipPerSec2 = 1600,
+    double MaxUpwardSpeedDipPerSec = 650,
+    double MinBounceSpeedDipPerSec = 60,
+    IReadOnlyList<string>? ReactionFallbackChain = null)
+{
+    /// <summary>Reads a "slam" block (or inline slam fields); anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+    public static SlamSpec Read(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return new SlamSpec();
+        bool falloff = true;
+        if (e.TryGetProperty("distanceFalloff", out var df) && df.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            falloff = df.GetBoolean();
+        return new SlamSpec(
+            ImpulseYDipPerSec: Math.Clamp(Number(e, "impulseY") ?? Number(e, "impulseYDipPerSec") ?? -420, -2000, 0),
+            ImpulseXDipPerSec: Math.Clamp(Number(e, "impulseX") ?? Number(e, "impulseXDipPerSec") ?? 140, 0, 2000),
+            DistanceFalloff: falloff,
+            MinFalloff: Math.Clamp(Number(e, "minFalloff") ?? 0.45, 0.1, 1.0),
+            Restitution: Math.Clamp(Number(e, "restitution") ?? 0.25, 0, 0.85),
+            GravityDipPerSec2: Math.Clamp(Number(e, "gravityDipPerSec2") ?? 1600, 200, 10_000),
+            MaxUpwardSpeedDipPerSec: Math.Clamp(Number(e, "maxUpwardSpeedDipPerSec") ?? 650, 100, 2500),
+            MinBounceSpeedDipPerSec: Math.Clamp(Number(e, "minBounceSpeedDipPerSec") ?? 60, 10, 500),
+            ReactionFallbackChain: Words(e, "reactionFallbackChain"));
+    }
+
+    static double? Number(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    static IReadOnlyList<string>? Words(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<string>();
+        foreach (var item in v.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
+                list.Add(word.ToLowerInvariant());
+        return list;
+    }
+}
+
+/// <summary>
 /// One thing a dance or action clip does to the other mates, declared on the clip in
-/// character.json. <see cref="Type"/> is "force_clip", "wind_gust", "electric_shock", or
-/// "surf_wave" (a traveling ocean wave that lifts nearby mates, carries them briefly, lets
-/// them slip off mid-screen, and skids them to a stop). The trigger fires once,
+/// character.json. <see cref="Type"/> is "force_clip", "wind_gust", "electric_shock",
+/// "surf_wave", or "slam_bounce" (a floor shockwave that bounces other mates into the air
+/// with distance falloff and a dampened landing hop). The trigger fires once,
 /// <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that is given.
 /// Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
 /// the event bus.
@@ -164,7 +213,8 @@ public sealed record ClipInteraction(
     double DistanceFalloffDip = 950,
     double MinDistanceScale = 0.42,
     ShockSpec? Shock = null,
-    WaveSpec? Wave = null)
+    WaveSpec? Wave = null,
+    SlamSpec? Slam = null)
 {
     /// <summary>The type that makes the target play a clip.</summary>
     public const string ForceClip = "force_clip";
@@ -174,6 +224,8 @@ public sealed record ClipInteraction(
     public const string ElectricShock = "electric_shock";
     /// <summary>The type that sweeps a buoyant wave across the desktop.</summary>
     public const string SurfWave = "surf_wave";
+    /// <summary>The type that sends a floor shockwave bouncing other mates into the air.</summary>
+    public const string SlamBounce = "slam_bounce";
 
     /// <summary>The clips a force_clip looks for when the pack names none.</summary>
     public static readonly IReadOnlyList<string> DefaultClipFallback = ["dance", "idle"];
@@ -195,6 +247,9 @@ public sealed record ClipInteraction(
 
     /// <summary>True for a traveling surf wave.</summary>
     public bool IsSurfWave => Type.Equals(SurfWave, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a floor shockwave body slam.</summary>
+    public bool IsSlamBounce => Type.Equals(SlamBounce, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The clips to look for, the pack's or the usual ones.</summary>
     public IReadOnlyList<string> FallbackChain => ClipFallbackChain is { Count: > 0 } chain ? chain : DefaultClipFallback;
@@ -235,12 +290,13 @@ public sealed record ClipInteraction(
     {
         if (element.ValueKind != JsonValueKind.Object) return null;
         string type = (Text(element, "type") ?? "").Trim().ToLowerInvariant();
-        if (type is not (ForceClip or WindGust or ElectricShock or SurfWave)) return null;
+        if (type is not (ForceClip or WindGust or ElectricShock or SurfWave or SlamBounce)) return null;
 
         string target = (Text(element, "target") ?? "").Trim().ToLowerInvariant();
+        if (target == "all_other_mates") target = "all_other_mates_same_monitor";
         if (target is not ("nearest_mate" or "all_other_mates_same_monitor" or "all_within_range_same_monitor"))
             target = type == ElectricShock ? "all_within_range_same_monitor"
-                : type == SurfWave ? "all_other_mates_same_monitor" : "nearest_mate";
+                : type is SurfWave or SlamBounce ? "all_other_mates_same_monitor" : "nearest_mate";
         string direction = (Text(element, "direction") ?? "").Trim().ToLowerInvariant();
         if (direction is not ("caster_facing" or "left" or "right")) direction = "caster_facing";
 
@@ -249,16 +305,18 @@ public sealed record ClipInteraction(
         double defaultRange = type == ElectricShock ? 500 : 650;
         double range = Number(element, "maxRangeDip") ?? defaultRange;
         if (!double.IsFinite(range)) range = defaultRange;
+        double defaultCooldown = type == SlamBounce ? 8000 : 10000;
+        double triggerFrame = Number(element, "triggerFrame") ?? Number(element, "impactFrame") ?? 0;
 
         return new ClipInteraction(
             type,
-            TriggerFrame: (int)Math.Clamp(Number(element, "triggerFrame") ?? 0, 0, 1_000_000),
+            TriggerFrame: (int)Math.Clamp(triggerFrame, 0, 1_000_000),
             TriggerSeconds: triggerSeconds,
             Target: target,
             MaxRangeDip: Math.Clamp(range, -100_000, 100_000),
             ClipFallbackChain: Words(element, "clipFallbackChain"),
             InterruptStates: Words(element, "interruptStates"),
-            CooldownMs: (int)Math.Clamp(Number(element, "cooldownMs") ?? 10000, 0, 3_600_000),
+            CooldownMs: (int)Math.Clamp(Number(element, "cooldownMs") ?? defaultCooldown, 0, 3_600_000),
             DurationMs: (int)Math.Clamp(Number(element, "durationMs") ?? 1400, 0, 120_000),
             Direction: direction,
             GustAccelDipPerSec2: Math.Clamp(Number(element, "gustAccelDipPerSec2") ?? 3200, 0, 1_000_000),
@@ -270,7 +328,9 @@ public sealed record ClipInteraction(
             DistanceFalloffDip: Math.Clamp(Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
             MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0),
             Shock: element.TryGetProperty("shock", out var shock) ? ShockSpec.Read(shock) : null,
-            Wave: element.TryGetProperty("wave", out var wave) ? WaveSpec.Read(wave) : null);
+            Wave: element.TryGetProperty("wave", out var wave) ? WaveSpec.Read(wave) : null,
+            Slam: element.TryGetProperty("slam", out var slam) ? SlamSpec.Read(slam)
+                : type == SlamBounce ? SlamSpec.Read(element) : null);
     }
 
     static string? Text(JsonElement e, string name) =>

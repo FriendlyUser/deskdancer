@@ -1,0 +1,129 @@
+{
+  "name": "Snorlax",
+  "height": 150,
+  "facing": "right",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        255.5,
+        476.0
+      ],
+      "loop": true
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        257.2,
+        476.0
+      ],
+      "loop": true
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        249.5,
+        476.0
+      ],
+      "loop": true
+    },
+    "sleep": {
+      "file": "sleep.webp",
+      "anchor": [
+        264.0,
+        476.0
+      ],
+      "loop": true
+    },
+    "dance": {
+      "file": "dance.webp",
+      "anchor": [
+        256.2,
+        466.0
+      ],
+      "loop": true,
+      "name": "Dance"
+    },
+    "dance_happy_bounce": {
+      "file": "dance_happy_bounce.webp",
+      "anchor": [
+        256.0,
+        464.5
+      ],
+      "loop": true,
+      "name": "Happy Bounce"
+    },
+    "dance_spin": {
+      "file": "dance_spin.webp",
+      "anchor": [
+        256.0,
+        476.0
+      ],
+      "loop": true,
+      "name": "Spin"
+    },
+    "dance_star_jump": {
+      "file": "dance_star_jump.webp",
+      "anchor": [
+        256.5,
+        446.5
+      ],
+      "loop": true,
+      "name": "Star Jump"
+    },
+    "action_look_around": {
+      "file": "action_look_around.webp",
+      "anchor": [
+        255.8,
+        476.0
+      ],
+      "loop": false,
+      "name": "Look Around"
+    },
+    "action_yawn": {
+      "file": "action_yawn.webp",
+      "anchor": [
+        256.0,
+        476.0
+      ],
+      "loop": false,
+      "name": "Yawn"
+    },
+    "action_body_slam": {
+      "file": "dance_star_jump.webp",
+      "anchor": [
+        256.0,
+        476.0
+      ],
+      "name": "Body Slam",
+      "loop": false,
+      "sound": "body_slam.wav",
+      "interaction": {
+        "type": "slam_bounce",
+        "triggerFrame": 10,
+        "target": "all_other_mates_same_monitor",
+        "cooldownMs": 8000,
+        "interruptStates": [
+          "idle",
+          "walk",
+          "sit",
+          "nap",
+          "dance"
+        ],
+        "slam": {
+          "impulseY": -420,
+          "impulseX": 140,
+          "distanceFalloff": true,
+          "minFalloff": 0.45,
+          "restitution": 0.25
+        },
+        "vfx": {
+          "style": "slam_shockwave",
+          "particleCount": 24,
+          "tintHex": "#D9C3A3"
+        }
+      }
+    }
+  }
+}

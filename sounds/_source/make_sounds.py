@@ -23,6 +23,7 @@ Effect sounds (loaded via SoundLibrary.EffectBytes, not in BuiltIn):
   thunderbolt   static charge ticks into crisp electric snap and crackling tail (~1.00 s)
   surf_swell    rising ocean whoosh, bubbly crest pops and soft surf decay (~1.80 s)
   water_splash  playful splash burst with a cute rising water bloop (~0.42 s)
+  body_slam     heavy resonant floor thump, warm sub-boom and dust puff (~0.62 s)
 
 To add a future effect sound (e.g. surf_swell, water_splash, thunderbolt), write a
 generator returning (track, target_active_aw_db) and register it in EFFECT_SOUNDS.
@@ -498,6 +499,41 @@ def water_splash():
     return track, -16.8
 
 
+def body_slam():
+    """Heavy resonant pitch-drop floor thump with warm sub-boom and dusty rumble (~0.62 s)."""
+    rng = np.random.default_rng(7575)
+    length = 0.62
+    t = seconds(length)
+
+    # Heavy belly-impact pitch drop from 140 Hz down to 42 Hz with warm sub-boom.
+    freq = 42.0 + 98.0 * np.exp(-t / 0.055)
+    phase = 2.0 * np.pi * np.cumsum(freq) / RATE
+    thump = (
+        0.95 * np.sin(phase) * np.exp(-t / 0.145)
+        + 0.34 * np.sin(0.5 * phase + 0.2) * np.exp(-t / 0.19)
+        + 0.18 * np.sin(2.0 * phase) * np.exp(-t / 0.065)
+    )
+
+    # Brief dusty impact rumble burst at touchdown.
+    raw = rng.standard_normal(len(t))
+    rumble = band(raw, 80.0, 620.0, order=3) * np.exp(-t / 0.115)
+    rumble = rumble / (np.max(np.abs(rumble)) + 1e-9) * 0.42
+    dust = band(raw, 700.0, 2600.0, order=2) * np.exp(-t / 0.075)
+    dust = dust / (np.max(np.abs(dust)) + 1e-9) * 0.14
+
+    track = thump + rumble + dust
+
+    # Subtle springy secondary floor rattle matching the rebound hop.
+    rt = seconds(0.18)
+    rfreq = 55.0 + 48.0 * np.exp(-rt / 0.045)
+    rphase = 2.0 * np.pi * np.cumsum(rfreq) / RATE
+    rebound = np.sin(rphase) * np.exp(-rt / 0.055) * 0.22
+    place(track, cosine_fade(rebound, 0.004, 0.03), 0.24)
+
+    track = cosine_fade(track, 0.002, 0.045)
+    return track, -20.0
+
+
 REMINDER_SOUNDS = (
     ("chime", chime),
     ("alarm", alarm),
@@ -511,6 +547,7 @@ EFFECT_SOUNDS = (
     ("thunderbolt", thunderbolt),
     ("surf_swell", surf_swell),
     ("water_splash", water_splash),
+    ("body_slam", body_slam),
 )
 
 
