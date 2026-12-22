@@ -179,6 +179,10 @@
         "direction": "caster_facing",
         "gustAccelDipPerSec2": 3200,
         "maxWindSpeedDipPerSec": 1500,
+        "gustPushMs": 420,
+        "skidDecelDipPerSec2": 1500,
+        "distanceFalloffDip": 950,
+        "minDistanceScale": 0.42,
         "wallImpact": {
           "restitution": 0.35,
           "bounceLiftDipPerSec": -260,
