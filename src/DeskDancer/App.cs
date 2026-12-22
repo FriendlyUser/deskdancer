@@ -166,16 +166,22 @@ public sealed class App : Application
         void SoundRequested(string sound) => PlayEffectSound(sound);
         void BreezeRequested(MateEffectMessage message) => TriggerBreeze(window, message);
         void ShockRequested(MateEffectMessage message) => TriggerShock(window, message);
+        void SurfRequested(MateEffectMessage message) => TriggerSurf(window, message);
+        void SurfCancelled() => _breezeOverlay?.CancelSurf();
         void WallBonked(double x, double y, int side) => _breezeOverlay?.AddWallImpact(x, y, side);
         window.Brain.SoundRequested += SoundRequested;
         window.Brain.BreezeTriggered += BreezeRequested;
         window.Brain.ShockTriggered += ShockRequested;
+        window.Brain.SurfTriggered += SurfRequested;
+        window.Brain.SurfCancelled += SurfCancelled;
         window.Brain.WallBonked += WallBonked;
         window.Closed += (_, _) =>
         {
             window.Brain.SoundRequested -= SoundRequested;
             window.Brain.BreezeTriggered -= BreezeRequested;
             window.Brain.ShockTriggered -= ShockRequested;
+            window.Brain.SurfTriggered -= SurfRequested;
+            window.Brain.SurfCancelled -= SurfCancelled;
             window.Brain.WallBonked -= WallBonked;
         };
         window.Show();
@@ -351,6 +357,30 @@ public sealed class App : Application
         var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
         return _breezeOverlay.TriggerShock(screen, caster.ScreenArea, ScreenUnits.PerDip(caster),
             casterCentre, targets, message.Interaction.Vfx);
+    }
+
+    /// <summary>
+    /// Draws a traveling ocean wave for a surf interaction over <paramref name="caster"/>'s
+    /// screen. Nothing is drawn while visual effects are switched off: the wave physics run
+    /// all the same. Returns true if the overlay was shown.
+    /// </summary>
+    public bool TriggerSurf(MateWindow caster, MateEffectMessage message)
+    {
+        if (!Settings.Effects) return false;
+        _breezeOverlay ??= new BreezeOverlayWindow();
+        int direction = message.Interaction.Direction.ToLowerInvariant() switch
+        {
+            "left" => -1,
+            "right" => 1,
+            _ => message.FacingSign >= 0 ? 1 : -1,
+        };
+        var casterFoot = new Point(
+            message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0,
+            message.SourceBoundsDip.Y + message.SourceBoundsDip.Height);
+        var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
+        return _breezeOverlay.TriggerSurf(screen, caster.ScreenArea, ScreenUnits.PerDip(caster),
+            casterFoot, message.SourceBoundsDip.Width, message.SourceBoundsDip.Height,
+            direction, message.Interaction.Wave, message.Interaction.DurationMs, message.Interaction.Vfx);
     }
 
     /// <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>

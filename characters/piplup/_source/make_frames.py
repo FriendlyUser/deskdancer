@@ -1694,6 +1694,67 @@ def take_a_bow(t):
                 fx=sparkles(t, 0.55, 0.6, (112, -262), 34, count=3, size=14, seed=0.2))
 
 
+def surf(t):
+    """An action, played once (3.90 s): crouches and summons a wave, mounts its crest, rides
+    joyfully with subtle bobbing and sway (horizontal travel is driven by character.json),
+    hops off as the wave breaks, and shakes off the water back into idle."""
+    side = ease(t, 0.08, 0.45) * (1 - ease(t, 3.05, 3.45))
+    crouch = bump(t, 0.0, 0.16, 0.0, 0.10)
+    summon_hop = arc(t, 0.24, 0.24)
+    mount = ease(t, 0.45, 0.80) * (1 - ease(t, 2.75, 3.15))
+    dismount_hop = arc(t, 2.80, 0.40)
+    land = bump(t, 3.20, 0.04, 0.0, 0.14)
+    bob = math.sin(2 * math.pi * 2.2 * (t - 0.80)) * mount
+    sway = math.sin(2 * math.pi * 1.1 * (t - 0.80)) * mount
+    shake = math.sin(2 * math.pi * 7.0 * (t - 3.45)) * bump(t, 3.45, 0.06, 0.28, 0.10)
+    ride_lift = 34.0 * mount + 8.0 * bob + 28.0 * summon_hop + 36.0 * dismount_hop
+    eyes = blink(t, 3.74) or (HAPPY if 0.45 <= t < 3.05 else OPEN)
+    if t < 0.24:
+        eyes = SQUINT if t < 0.14 else OPEN
+    fx = []
+    # Wake droplets and bubbles while cruising on the wave.
+    if 0.60 <= t < 2.95:
+        for i, born in enumerate(np.arange(0.62, 2.85, 0.14)):
+            if born > t:
+                continue
+            a, b = jitter(i, 11), jitter(i, 12)
+            fx += flung(t, float(born), -48.0 - 16.0 * a, -12.0, -(120.0 + 140.0 * b), -(90.0 + 90.0 * a), 2.8 + 1.8 * a)
+        for i in range(2):
+            phase = ((t - 0.60) * 1.6 + 0.5 * i) % 1.0
+            bx = -55.0 - 65.0 * phase
+            by = -18.0 - 30.0 * phase + 6.0 * math.sin(phase * 6.0 + i)
+            fx.append(("bubble", q(bx, 0.5), q(by, 0.5), q(5.0 + 4.0 * (1 - phase), 0.5), q(0.85 * (1 - phase), 0.05)))
+    # Shed water droplets during the shake-off recovery.
+    for i in range(5):
+        born = 3.46 + i * 0.045
+        if t >= born:
+            ang = -2.4 + i * 0.65
+            fx += flung(t, born, math.cos(ang) * 44.0, -110.0 + math.sin(ang) * 28.0,
+                        math.cos(ang) * 170.0, -150.0, 2.8)
+    return dict(
+        eyes=eyes,
+        beak=q(0.55 * mount + 0.45 * dismount_hop, 0.05),
+        yaw=q(56.0 * side, 0.5),
+        lean=q(10.0 * mount - 6.0 * crouch + 5.0 * sway + 4.0 * shake, 0.25),
+        tilt=q(-7.0 * mount + 5.0 * sway + 8.0 * shake, 0.25),
+        nod=q(-8.0 * mount + 5.0 * bob + 10.0 * crouch, 0.5),
+        turn=q(12.0 * shake, 0.5),
+        sway=q(3.0 * sway + 6.0 * shake, 0.25),
+        dy=q(-ride_lift, 0.5),
+        squash=q(0.08 * crouch - 0.05 * summon_hop + 0.08 * land, 0.005),
+        flippers=flap(
+            72.0 * mount + 18.0 * sway + 34.0 * summon_hop + 56.0 * dismount_hop + 22.0 * abs(shake),
+            64.0 * mount - 18.0 * sway + 34.0 * summon_hop + 56.0 * dismount_hop + 22.0 * abs(shake),
+        ),
+        feet=(
+            (q(-14.0 * mount, 0.5), q(6.0 * (summon_hop + dismount_hop), 0.5), 0.0, q(-14.0 * mount, 1)),
+            (q(14.0 * mount, 0.5), q(8.0 * (summon_hop + dismount_hop), 0.5), 0.0, q(16.0 * mount, 1)),
+        ),
+        tail=q(16.0 * math.sin(2 * math.pi * 4.0 * t) * (mount + abs(shake)), 1),
+        fx=tuple(fx),
+    )
+
+
 CLIPS = {
     # key: file, name in the menu, the clip, its length, frames a second, calm
     "idle": ("idle.webp", None, idle, 10.0, 20, True),
@@ -1705,8 +1766,39 @@ CLIPS = {
     "dance_pirouette": ("dance_pirouette.webp", "Pirouette", pirouette, 2.0, 30, False),
     "dance_belly_slide": ("dance_belly_slide.webp", "Belly Slide", belly_slide, 2.0, 30, False),
     "action_take_a_bow": ("action_take_a_bow.webp", "Take a Bow", take_a_bow, 4.0, 30, True),
+    "action_surf": ("action_surf.webp", "Surf", surf, 3.90, 20, False),
     "drag": ("drag.webp", None, carried, 0.40, 30, False),
     "fall": ("fall.webp", None, falling, FALL, 30, False),
+}
+
+CLIP_META = {
+    "action_surf": {
+        "loop": False,
+        "sound": "surf_swell.wav",
+        "travel": [[0.45, 0.0], [2.80, 3.2], [3.45, 3.5]],
+        "interaction": {
+            "type": "surf_wave",
+            "triggerFrame": 9,
+            "durationMs": 2000,
+            "target": "all_other_mates_same_monitor",
+            "direction": "caster_facing",
+            "cooldownMs": 120000,
+            "wave": {
+                "speedDipPerSec": 450,
+                "widthScale": 2.8,
+                "heightScale": 1.5,
+                "carryFactor": 0.72,
+                "maxRideSeconds": 0.55,
+                "skidDecelDipPerSec2": 750,
+                "wallRestitution": 0.25,
+            },
+            "vfx": {
+                "style": "surf_wave",
+                "particleCount": 40,
+                "tintHex": "#2E9CCA",
+            },
+        },
+    }
 }
 
 HEIGHT = 150                             # how tall Piplup stands on screen at 100%, in pixels
@@ -1733,7 +1825,7 @@ def main():
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     old = json.loads((PACK / "character.json").read_text()).get("clips", {}) if (PACK / "character.json").exists() else {}
-    with multiprocessing.get_context("fork").Pool() as pool:
+    with multiprocessing.get_context("fork" if hasattr(os, "fork") else "spawn").Pool() as pool:
         for key, (file, name, *_) in CLIPS.items():
             if only and key not in only:
                 if key in old:
@@ -1742,7 +1834,7 @@ def main():
             images, durations, anchor = build(key, pool)
             images[0].save(PACK / file, save_all=True, append_images=images[1:], duration=durations, loop=0,
                            lossless=True, quality=100, method=4)
-            manifest["clips"][key] = {"file": file, "anchor": anchor, **({"name": name} if name else {})}
+            manifest["clips"][key] = {"file": file, "anchor": anchor, **({"name": name} if name else {}), **CLIP_META.get(key, {})}
             if key == "idle":
                 # The app makes the idle clip, at its tallest, `height` pixels high. Should idle
                 # ever reach above its head, that would shrink it, so allow for it.

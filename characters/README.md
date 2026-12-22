@@ -280,8 +280,10 @@ A dance or action can do something to the other mates. Put an `interaction` in i
 `type` is `force_clip`, which makes the target play a clip (the first in
 `clipFallbackChain` that it has), `wind_gust`, which blows it across the screen so it
 skids to a stop on its own, or squashes against the edge and bounces back if it reaches
-one, or `electric_shock`, which zaps nearby mates with hitstop jitter, a short outward
-hop, and static stun. The trigger fires once,
+one, `electric_shock`, which zaps nearby mates with hitstop jitter, a short outward
+hop, and static stun, or `surf_wave`, which sends a translucent traveling ocean wave
+that lifts mates ahead of the caster, carries them briefly, lets them slip off
+mid-screen, and skids them to a stop. The trigger fires once,
 `triggerFrame` frames in, or at `triggerSeconds` if that is given. `target` is
 `nearest_mate`, `all_other_mates_same_monitor`, or `all_within_range_same_monitor`, and
 `maxRangeDip` is how far away it
@@ -294,7 +296,9 @@ can also set `durationMs`, `direction` (`caster_facing`, `left` or `right`),
 `bounceLiftDipPerSec`, `squashMs`, `stunMs`, `reactionFallbackChain`) and a `vfx`
 (`style`, `particleCount`, `tintHex`). An `electric_shock` can set a `shock` block
 (`hitstopMs`, `knockbackSpeedDipPerSec`, `knockbackLiftDipPerSec`, `dragPerSec`,
-`stunMs`, `wallRestitution`, `reactionFallbackChain`) and a `vfx` block.
+`stunMs`, `wallRestitution`, `reactionFallbackChain`) and a `vfx` block. A `surf_wave`
+can set a `wave` block (`speedDipPerSec`, `widthScale`, `heightScale`, `carryFactor`,
+`maxRideSeconds`, `skidDecelDipPerSec2`, `wallRestitution`) and a `vfx` block.
 
 ## If it does not show up
 

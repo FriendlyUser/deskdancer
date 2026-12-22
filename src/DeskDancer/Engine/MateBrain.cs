@@ -13,6 +13,38 @@ namespace DeskDancer.Engine;
 public enum MateState { Idle, Walk, Sit, Sleep, Dance, Act, Drag, Fall, React }
 
 /// <summary>
+/// Shared wavefront kinematics used by both <see cref="MateBrain"/> physics and the
+/// screen-wide wave overlay so visual contact matches physics contact frame-for-frame.
+/// All positions and sizes are in device-independent pixels.
+/// </summary>
+public static class SurfWaveMath
+{
+    public static double WaveX(double originDip, int dir, double speedDip, double elapsed) =>
+        originDip + (dir >= 0 ? 1 : -1) * speedDip * Math.Max(0, elapsed);
+
+    public static bool InHitZone(double xDip, double waveXDip, double waveWidthDip, int dir)
+    {
+        double ahead = (xDip - waveXDip) * (dir >= 0 ? 1 : -1);
+        return ahead >= -0.25 * waveWidthDip && ahead <= 0.45 * waveWidthDip;
+    }
+
+    public static double SampleWaveHeightAt(double xDip, double waveXDip, double waveWidthDip, double waveHeightDip, int dir)
+    {
+        if (waveWidthDip <= 1 || waveHeightDip <= 0) return 0;
+        double ahead = (xDip - waveXDip) * (dir >= 0 ? 1 : -1) / waveWidthDip;
+        if (ahead < -0.55 || ahead > 0.45) return 0;
+        double crest = 0.18;
+        if (ahead >= crest)
+        {
+            double u = (ahead - crest) / (0.45 - crest);
+            return waveHeightDip * Math.Cos(u * Math.PI * 0.5);
+        }
+        double back = (crest - ahead) / (crest - (-0.55));
+        return waveHeightDip * Math.Pow(Math.Max(0, 1 - back), 1.35);
+    }
+}
+
+/// <summary>
 /// Decides what one mate is doing and where it is. Knows nothing about windows or
 /// drawing: it takes the usable screen area in pixels and produces a foot position,
 /// a pose and some particles each frame.
@@ -82,11 +114,20 @@ public sealed class MateBrain
     double _shockPhaseTime, _shockVxDip, _shockVyDip;
     int _shockDir = 1;
     bool _shockLanded;
+    ClipInteraction? _surf;
+    WaveSpec _waveSpec = new();
+    SurfPhase _surfPhase;
+    double _surfPhaseTime, _surfWaveElapsed, _surfRideElapsed;
+    double _surfWaveOriginDip, _surfWaveSpeedDip, _surfWaveWidthDip, _surfWaveHeightDip, _surfWaveDurationSec;
+    double _surfVxDip, _surfVyDip, _surfYOffsetDip;
+    int _surfDir = 1;
+    bool _castingSurf;
     string? _reactClip;
     double _reactTime, _reactDuration;
 
     enum WindPhase { Flight, Skid, WallSquash, Rebound, Recovery }
     enum ShockPhase { Hitstop, Knockback, Stun }
+    enum SurfPhase { WaitingForWave, Riding, SplashDown, Skidding, Recovering }
 
     public MateBrain(BeatClock clock, Conductor conductor, Settings settings, ICharacter character, Random? rng = null)
     {
@@ -153,6 +194,12 @@ public sealed class MateBrain
     /// <summary>Raised when this mate discharges an electric shock, for the lightning arcs drawn over the desktop.</summary>
     public event Action<MateEffectMessage>? ShockTriggered;
 
+    /// <summary>Raised when this mate summons a traveling surf wave, for the wave overlay.</summary>
+    public event Action<MateEffectMessage>? SurfTriggered;
+
+    /// <summary>Raised when a casting mate cancels its surf early (drag or character switch).</summary>
+    public event Action? SurfCancelled;
+
     /// <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
     public event Action<double, double, int>? WallBonked;
 
@@ -218,7 +265,11 @@ public sealed class MateBrain
             // A clip-based move from the old character means nothing to the new one, and nor
             // does an action, unless the new one has an action by that name too.
             if (_session != null && !ReferenceEquals(_session, _conductor.Session)) StopOwnSession();
-            if (State == MateState.Act && !value.ActionClips.Any(a => a.Id == _action.Id)) SetState(MateState.Idle, RandomIdle(), 0.3);
+            if (State == MateState.Act && !value.ActionClips.Any(a => a.Id == _action.Id))
+            {
+                CancelCastingSurf();
+                SetState(MateState.Idle, RandomIdle(), 0.3);
+            }
         }
     }
 
@@ -729,6 +780,7 @@ public sealed class MateBrain
         // Leaving a reaction by any other route (a menu, being dropped or knocked) ends it
         // here, so no wind or forced clip is left hanging over the mate's next state.
         if (state != MateState.React) CancelReaction();
+        if (state != MateState.Act && _castingSurf) CancelCastingSurf();
         StartBlend(blend);
         // Leaving the dance floor always drops the session, so a party can pull the mate back in later.
         if (state != MateState.Dance) _session = null;
@@ -1128,7 +1180,10 @@ public sealed class MateBrain
     {
         if (Bus is not { } bus) return;
         if (sound is { Length: > 0 } sfx) SoundRequested?.Invoke(sfx);
-        var message = new MateEffectMessage(MateId, _character.Id, clipId, interaction, MonitorIndex, Facing,
+        int facing = interaction.IsSurfWave && _action.Travel != null
+            ? (_actionSide * _character.NaturalFacing >= 0 ? 1 : -1)
+            : Facing;
+        var message = new MateEffectMessage(MateId, _character.Id, clipId, interaction, MonitorIndex, facing,
             CurrentBoundsDip(), manual, _time, null, sound);
         bool sent = bus.Broadcast(message);
         if (interaction.IsWindGust
@@ -1136,6 +1191,19 @@ public sealed class MateBrain
             BreezeTriggered?.Invoke(message);
         if (interaction.IsElectricShock && (manual || sent))
             ShockTriggered?.Invoke(message);
+        if (interaction.IsSurfWave
+            && (manual || sent || bus.GetOtherMates(MateId).Any(m => m.MonitorIndex == MonitorIndex)))
+        {
+            _castingSurf = true;
+            SurfTriggered?.Invoke(message);
+        }
+    }
+
+    void CancelCastingSurf()
+    {
+        if (!_castingSurf) return;
+        _castingSurf = false;
+        SurfCancelled?.Invoke();
     }
 
     /// <summary>
@@ -1150,13 +1218,15 @@ public sealed class MateBrain
         if (message.SourceMateId == MateId) return;                  // the caster is immune to its own
         if (State == MateState.Drag) return;                          // the hand wins
         if (message.TargetMateIds is { } targets && !targets.Contains(MateId)) return;
-        // A gust already blowing this mate about is not blown again; likewise a shock.
+        // A reaction already running for the same push type is not stacked.
         if (_wind != null && message.Interaction.IsWindGust) return;
         if (_shock != null && message.Interaction.IsElectricShock) return;
+        if (_surf != null && message.Interaction.IsSurfWave) return;
         if (!MayInterrupt(message.Interaction)) return;
 
         if (message.Interaction.IsWindGust) StartWindGust(message);
         else if (message.Interaction.IsElectricShock) StartElectricShock(message);
+        else if (message.Interaction.IsSurfWave) StartSurfWave(message);
         else StartForcedClip(message);
     }
 
@@ -1166,9 +1236,9 @@ public sealed class MateBrain
         var states = interaction.Interrupts;
         if (states == null)
         {
-            // No list of its own: a gust of wind or shock may interrupt anything but the hand
+            // No list of its own: a gust, shock, or wave may interrupt anything but the hand
             // (and one already running), which is seen to above; a forced clip the usual states.
-            if (interaction.IsWindGust || interaction.IsElectricShock) return true;
+            if (interaction.IsWindGust || interaction.IsElectricShock || interaction.IsSurfWave) return true;
             states = ClipInteraction.DefaultInterruptStates;
         }
         if (states.Count == 0) return true;
@@ -1356,6 +1426,51 @@ public sealed class MateBrain
         }
     }
 
+    /// <summary>Prepares this mate to wait for a traveling surf wave and ride it when the crest arrives.</summary>
+    void StartSurfWave(MateEffectMessage message)
+    {
+        if (!SupportsWindowMovement) return;
+        var interaction = message.Interaction;
+        var wave = interaction.Wave ?? new WaveSpec();
+        int dir = interaction.Direction.ToLowerInvariant() switch
+        {
+            "left" => -1,
+            "right" => 1,
+            _ => message.FacingSign >= 0 ? 1 : -1,
+        };
+        double s = Scaling > 0 ? Scaling : 1;
+        double originX = message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0;
+        double casterW = Math.Max(60.0, message.SourceBoundsDip.Width);
+        double casterH = Math.Max(80.0, message.SourceBoundsDip.Height);
+        double waveW = casterW * wave.WidthScale;
+        double waveH = casterH * wave.HeightScale;
+        // Mates already behind the wave's starting edge are untouched.
+        if ((FootX / s - originX) * dir < -0.25 * waveW) return;
+
+        _wind = null;
+        _windHitWall = false;
+        _shock = null;
+        _surf = interaction;
+        _waveSpec = wave;
+        _surfDir = dir;
+        _surfWaveOriginDip = originX;
+        _surfWaveSpeedDip = wave.SpeedDipPerSec;
+        _surfWaveWidthDip = waveW;
+        _surfWaveHeightDip = waveH;
+        _surfWaveDurationSec = Math.Max(0.4, interaction.DurationMs / 1000.0);
+        _surfPhase = SurfPhase.WaitingForWave;
+        _surfPhaseTime = 0;
+        _surfWaveElapsed = 0;
+        _surfRideElapsed = 0;
+        _surfVxDip = 0;
+        _surfVyDip = 0;
+        _surfYOffsetDip = 0;
+        _reactClip = "idle";
+        _reactTime = 0;
+        _reactDuration = _surfWaveDurationSec + 4.0;
+        SetState(MateState.React, _reactDuration, 0.08);
+    }
+
     /// <summary>Ends whatever another mate set off, as the user taking the mate does.</summary>
     void CancelReaction()
     {
@@ -1369,6 +1484,13 @@ public sealed class MateBrain
         _shockVxDip = 0;
         _shockVyDip = 0;
         _shockLanded = false;
+        _surf = null;
+        _surfPhaseTime = 0;
+        _surfWaveElapsed = 0;
+        _surfRideElapsed = 0;
+        _surfVxDip = 0;
+        _surfVyDip = 0;
+        _surfYOffsetDip = 0;
         _reactClip = null;
         _reactTime = 0;
         _windPhaseTime = 0;
@@ -1391,6 +1513,7 @@ public sealed class MateBrain
     {
         if (_wind != null) return WindFrame(dt, out clip);
         if (_shock != null) return ShockFrame(dt, out clip);
+        if (_surf != null) return SurfFrame(dt, out clip);
         clip = _reactClip ?? "idle";
         _reactTime += dt;
 
@@ -1717,6 +1840,197 @@ public sealed class MateBrain
             }
         }
         return f;
+    }
+
+    /// <summary>
+    /// Progressive surf wave reaction: wait untouched until the wavefront arrives, lift and
+    /// ride buoyantly at carryFactor &lt; 1.0 so the crest overtakes mid-screen, splash down,
+    /// wet-skid to a stop, and shake off before returning to Idle.
+    /// </summary>
+    MoveFrame SurfFrame(double dt, out string clip)
+    {
+        clip = _reactClip ?? "idle";
+        double s = Scaling > 0 ? Scaling : 1;
+        double loDip = (Left + EdgeMargin * H) / s, hiDip = (Right - EdgeMargin * H) / s;
+        _surfWaveElapsed += dt;
+        double waveXDip = SurfWaveMath.WaveX(_surfWaveOriginDip, _surfDir, _surfWaveSpeedDip, _surfWaveElapsed);
+        var f = MoveFrame.Neutral;
+
+        switch (_surfPhase)
+        {
+            case SurfPhase.WaitingForWave:
+            {
+                if (SurfWaveMath.InHitZone(FootX / s, waveXDip, _surfWaveWidthDip, _surfDir))
+                {
+                    _surfPhase = SurfPhase.Riding;
+                    _surfPhaseTime = 0;
+                    _surfRideElapsed = 0;
+                    SoundRequested?.Invoke("water_splash.wav");
+                    SplashDroplets(8);
+                    _reactClip = _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
+                    _character.Prepare(_reactClip);
+                    clip = _reactClip;
+                    f.Limbs.Face = Face.Wide;
+                    f.Body.Squash(0.10);
+                }
+                else if (_surfWaveElapsed >= _surfWaveDurationSec)
+                {
+                    double settledX = _baseX;
+                    _surf = null;
+                    _reactClip = null;
+                    SetState(MateState.Idle, RandomIdle(), 0.25);
+                    _baseX = settledX;
+                }
+                break;
+            }
+
+            case SurfPhase.Riding:
+            {
+                _surfPhaseTime += dt;
+                _surfRideElapsed += dt;
+                double targetVx = _surfDir * _surfWaveSpeedDip * _waveSpec.CarryFactor;
+                _surfVxDip = Lerp(_surfVxDip, targetVx, 1.0 - Math.Exp(-10.0 * dt));
+
+                double xDip = FootX / s + _surfVxDip * dt;
+                double surfaceY = SurfWaveMath.SampleWaveHeightAt(xDip, waveXDip, _surfWaveWidthDip, _surfWaveHeightDip, _surfDir);
+                double targetY = surfaceY * 0.65;
+                double accelY = (targetY - _surfYOffsetDip) * 45.0 - _surfVyDip * 9.0;
+                _surfVyDip += accelY * dt;
+                _surfYOffsetDip = Math.Max(0, _surfYOffsetDip + _surfVyDip * dt);
+
+                bool hitWall = xDip <= loDip || xDip >= hiDip;
+                if (hitWall)
+                {
+                    xDip = Math.Clamp(xDip, loDip, hiDip);
+                    _surfVxDip = -_surfVxDip * _waveSpec.WallRestitution;
+                    SplashDroplets(8);
+                    _surfPhase = _surfYOffsetDip > 1.0 ? SurfPhase.SplashDown : SurfPhase.Skidding;
+                    _surfPhaseTime = 0;
+                }
+                else if (_surfRideElapsed >= _waveSpec.MaxRideSeconds
+                    || (waveXDip - xDip) * _surfDir > 0.55 * _surfWaveWidthDip
+                    || _surfWaveElapsed >= _surfWaveDurationSec)
+                {
+                    _surfPhase = SurfPhase.SplashDown;
+                    _surfPhaseTime = 0;
+                }
+                _baseX = xDip * s;
+
+                f.Body.Y = _surfYOffsetDip * s / H;
+                f.Body.Lean = _surfDir * (14 + 6 * Math.Sin(_surfRideElapsed * 9.0));
+                f.Body.Facing = _surfDir;
+                f.Limbs.Face = Face.Wide;
+                f.Limbs.ArmL = 140 + 25 * Math.Sin(_surfRideElapsed * 12.0);
+                f.Limbs.ArmR = 140 - 25 * Math.Sin(_surfRideElapsed * 12.0);
+                break;
+            }
+
+            case SurfPhase.SplashDown:
+            {
+                _surfPhaseTime += dt;
+                _surfVxDip *= Math.Exp(-1.5 * dt);
+                double xDip = FootX / s + _surfVxDip * dt;
+                if (xDip <= loDip || xDip >= hiDip)
+                {
+                    xDip = Math.Clamp(xDip, loDip, hiDip);
+                    _surfVxDip = -_surfVxDip * _waveSpec.WallRestitution;
+                    SplashDroplets(6);
+                }
+                _baseX = xDip * s;
+
+                _surfVyDip -= 1400.0 * dt;
+                _surfYOffsetDip += _surfVyDip * dt;
+                if (_surfYOffsetDip <= 0)
+                {
+                    _surfYOffsetDip = 0;
+                    _surfVyDip = 0;
+                    _impact = 0.40;
+                    _landT = 0;
+                    SplashDroplets(6);
+                    _surfPhase = SurfPhase.Skidding;
+                    _surfPhaseTime = 0;
+                }
+                f.Body.Y = _surfYOffsetDip * s / H;
+                f.Body.Lean = _surfDir * 10;
+                f.Body.Facing = _surfDir;
+                f.Limbs.Face = Face.Dizzy;
+                break;
+            }
+
+            case SurfPhase.Skidding:
+            {
+                _surfPhaseTime += dt;
+                double decel = _waveSpec.SkidDecelDipPerSec2 * dt;
+                if (Math.Abs(_surfVxDip) <= decel) _surfVxDip = 0;
+                else _surfVxDip -= Math.Sign(_surfVxDip) * decel;
+                double xDip = FootX / s + _surfVxDip * dt;
+                if (xDip <= loDip || xDip >= hiDip)
+                {
+                    xDip = Math.Clamp(xDip, loDip, hiDip);
+                    _surfVxDip = -_surfVxDip * _waveSpec.WallRestitution;
+                    SplashDroplets(5);
+                }
+                _baseX = xDip * s;
+                double speedFrac = Math.Clamp(Math.Abs(_surfVxDip) / Math.Max(1.0, _surfWaveSpeedDip), 0, 1);
+                f.Body.Lean = -_surfDir * 8 * speedFrac;
+                f.Body.Facing = _surfDir;
+                f.Limbs.Face = Face.Dizzy;
+                if (Math.Abs(_surfVxDip) < 15.0 || _surfPhaseTime > 2.5)
+                {
+                    _surfVxDip = 0;
+                    _surfPhase = SurfPhase.Recovering;
+                    _surfPhaseTime = 0;
+                    SplashDroplets(4);
+                }
+                break;
+            }
+
+            case SurfPhase.Recovering:
+            {
+                _surfPhaseTime += dt;
+                const double recoverSec = 0.42;
+                double decay = Math.Max(0, 1 - _surfPhaseTime / recoverSec);
+                f.Body.X = Math.Sin(_surfPhaseTime * 42.0) * 2.5 * decay * s / H;
+                f.Limbs.HeadTilt = 7 * Math.Sin(_surfPhaseTime * 28.0) * decay;
+                f.Limbs.Face = Face.Happy;
+                if (_surfPhaseTime >= recoverSec)
+                {
+                    double settledX = _baseX;
+                    _surf = null;
+                    _reactClip = null;
+                    SetState(MateState.Idle, RandomIdle(), 0.3);
+                    _baseX = settledX;
+                }
+                break;
+            }
+        }
+        return f;
+    }
+
+    /// <summary>A splash of water droplets around the mate's base.</summary>
+    void SplashDroplets(int count)
+    {
+        if (!_settings.Effects) return;
+        double cx = FootX, cy = FootY - 0.15 * H;
+        for (int i = 0; i < count; i++)
+        {
+            double a = -Math.PI * (0.15 + 0.70 * _rng.NextDouble());
+            double v = (0.45 + _rng.NextDouble() * 0.65) * H;
+            double life = 0.32 + _rng.NextDouble() * 0.25;
+            Particles.Add(new Particle
+            {
+                Kind = ParticleKind.Star,
+                X = cx + (_rng.NextDouble() - 0.5) * 0.25 * H,
+                Y = cy,
+                Vx = Math.Cos(a) * v,
+                Vy = Math.Sin(a) * v - 0.25 * H,
+                Gravity = 3.2 * H,
+                Life = life,
+                MaxLife = life,
+                Size = 0.03 + _rng.NextDouble() * 0.025,
+                Color = i % 2 == 0 ? 0xFF56CCF2u : 0xFFA8EDFFu,
+            });
+        }
     }
 
     /// <summary>A burst of yellow electric sparks when a mate is shocked.</summary>

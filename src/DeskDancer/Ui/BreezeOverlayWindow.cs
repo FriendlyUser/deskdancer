@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
 using DeskDancer.Characters;
+using DeskDancer.Engine;
 using DeskDancer.Platform;
 
 namespace DeskDancer.Ui;
@@ -34,6 +35,7 @@ public sealed class BreezeOverlayWindow : Window
     readonly List<WallBurst> _bursts = [];
     readonly List<ShockArc> _shockArcs = [];
     readonly List<Spark> _shockSparks = [];
+    SurfWaveVisual? _surfWave;
 
     bool _playing, _breezeActive, _framePending;
     double _elapsed, _lastTick, _duration, _width = 1, _height = 1, _scaling = 1;
@@ -70,12 +72,16 @@ public sealed class BreezeOverlayWindow : Window
     /// <summary>How many electric shock lightning arcs have been made in all.</summary>
     public int ShockArcCount { get; private set; }
 
-    /// <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, and electric sparks.</summary>
+    /// <summary>How many traveling surf waves have been drawn in all.</summary>
+    public int SurfWaveCount { get; private set; }
+
+    /// <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, electric sparks, and surf spray.</summary>
     public int ActiveParticleCount =>
         _flakes.Count + _ribbons.Count
         + _bursts.Sum(burst => burst.Sparks.Count(spark => spark.Life < spark.MaxLife))
         + _shockArcs.Count(arc => _elapsed - arc.At < ShockArcSeconds)
-        + _shockSparks.Count(spark => spark.Life < spark.MaxLife);
+        + _shockSparks.Count(spark => spark.Life < spark.MaxLife)
+        + (_surfWave is { } w ? 1 + w.Drops.Count(d => d.Life < d.MaxLife) : 0);
 
     /// <summary>
     /// For the checks: true makes <see cref="Trigger"/> behave as it does where a window cannot
@@ -212,6 +218,72 @@ public sealed class BreezeOverlayWindow : Window
         return true;
     }
 
+    /// <summary>
+    /// Draws a translucent curling ocean wave matching <see cref="SurfWaveMath.WaveX"/> across
+    /// the caster's monitor. Returns false without showing anything when click-through is unavailable.
+    /// </summary>
+    public bool TriggerSurf(Screen? screen, PixelRect area, double scaling, Point casterDip,
+        double casterWidthDip, double casterHeightDip, int direction, WaveSpec? wave, int durationMs, BreezeVfxSpec? vfx)
+    {
+        if (ForceUnsupportedOverlay) return false;
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            if (screen == null) return false;
+            area = screen.WorkingArea;
+            if (area.Width <= 0 || area.Height <= 0) return false;
+        }
+        _scaling = scaling > 0 ? scaling : 1;
+        _origin = area.Position;
+        _width = area.Width / _scaling;
+        _height = area.Height / _scaling;
+
+        Width = _width;
+        Height = _height;
+        if (!IsVisible) Show();
+        Position = area.Position;
+        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
+        if (!ClickThroughApplied)
+        {
+            Stop();
+            return false;
+        }
+
+        if (!_playing)
+        {
+            _elapsed = 0;
+            _lastTick = _watch.Elapsed.TotalSeconds;
+        }
+
+        var spec = wave ?? new WaveSpec();
+        double originLocalX = casterDip.X - _origin.X / _scaling;
+        double floorLocalY = Math.Clamp(casterDip.Y - _origin.Y / _scaling, 40, _height);
+        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#2E9CCA");
+        _surfWave = new SurfWaveVisual
+        {
+            OriginX = originLocalX,
+            FloorY = floorLocalY,
+            Dir = direction >= 0 ? 1 : -1,
+            Speed = spec.SpeedDipPerSec,
+            Width = Math.Max(60, casterWidthDip) * spec.WidthScale,
+            Height = Math.Max(80, casterHeightDip) * spec.HeightScale,
+            Duration = Math.Max(0.4, durationMs / 1000.0),
+            StartAt = _elapsed,
+            CancelAt = double.PositiveInfinity,
+            Tint = tint,
+        };
+        SurfWaveCount++;
+        _playing = true;
+        RequestFrame();
+        return true;
+    }
+
+    /// <summary>Fades out an active surf wave over 0.2 s when the caster stops surfing early.</summary>
+    public void CancelSurf()
+    {
+        if (_surfWave is { } w && double.IsPositiveInfinity(w.CancelAt))
+            w.CancelAt = _elapsed;
+    }
+
     void SpawnElectricSparks(Point at, int count, Color tint)
     {
         for (int i = 0; i < count; i++)
@@ -274,6 +346,7 @@ public sealed class BreezeOverlayWindow : Window
         _bursts.Clear();
         _shockArcs.Clear();
         _shockSparks.Clear();
+        _surfWave = null;
         _view.InvalidateVisual();
         if (IsVisible) Hide();
     }
@@ -301,7 +374,8 @@ public sealed class BreezeOverlayWindow : Window
         bool keepBursts = _bursts.Any(burst => _elapsed - burst.At < WallBurstSeconds);
         bool keepShock = _shockArcs.Any(arc => _elapsed - arc.At < ShockArcSeconds)
             || _shockSparks.Any(spark => spark.Life < spark.MaxLife);
-        if (keepBreeze || keepBursts || keepShock) RequestFrame();
+        bool keepSurf = _surfWave != null;
+        if (keepBreeze || keepBursts || keepShock || keepSurf) RequestFrame();
         else Stop();
     }
 
@@ -351,6 +425,35 @@ public sealed class BreezeOverlayWindow : Window
             _breezeActive = false;
             _flakes.Clear();
             _ribbons.Clear();
+        }
+        if (_surfWave is { } sw)
+        {
+            double age = _elapsed - sw.StartAt;
+            double end = Math.Min(sw.Duration + 0.45, sw.CancelAt - sw.StartAt + 0.20);
+            if (age < sw.Duration && age < sw.CancelAt - sw.StartAt && _rng.NextDouble() < 0.75)
+            {
+                double wx = SurfWaveMath.WaveX(sw.OriginX, sw.Dir, sw.Speed, age);
+                sw.Drops.Add(new Spark
+                {
+                    X = wx + sw.Dir * sw.Width * (0.20 + _rng.NextDouble() * 0.22),
+                    Y = sw.FloorY - 6 - _rng.NextDouble() * 20,
+                    Vx = sw.Dir * (60 + _rng.NextDouble() * 140),
+                    Vy = -(70 + _rng.NextDouble() * 150),
+                    MaxLife = 0.35 + _rng.NextDouble() * 0.25,
+                    Size = 2.0 + _rng.NextDouble() * 2.5,
+                    Tint = Color.Parse("#A8EDFF"),
+                });
+            }
+            foreach (var d in sw.Drops)
+            {
+                if (d.Life >= d.MaxLife) continue;
+                d.Life += dt;
+                d.X += d.Vx * dt;
+                d.Y += d.Vy * dt;
+                d.Vy += 420 * dt;
+            }
+            sw.Drops.RemoveAll(d => d.Life >= d.MaxLife);
+            if (age >= end && sw.Drops.Count == 0) _surfWave = null;
         }
     }
 
@@ -510,6 +613,92 @@ public sealed class BreezeOverlayWindow : Window
             var pen = new Pen(new SolidColorBrush(Fade(spark.Tint, alpha)), spark.Size, lineCap: PenLineCap.Round);
             ctx.DrawLine(pen, new Point(spark.X, spark.Y), new Point(spark.X - spark.Vx * 0.032, spark.Y - spark.Vy * 0.032));
         }
+
+        if (_surfWave is { } sw)
+        {
+            double age = _elapsed - sw.StartAt;
+            double rise = Math.Clamp(age / 0.30, 0, 1);
+            double collapse = age <= sw.Duration ? 1.0 : Math.Clamp(1.0 - (age - sw.Duration) / 0.45, 0, 1);
+            double cancelFade = double.IsPositiveInfinity(sw.CancelAt) ? 1.0 : Math.Clamp(1.0 - (_elapsed - sw.CancelAt) / 0.20, 0, 1);
+            double env = rise * collapse * cancelFade;
+            if (env > 0.01)
+            {
+                double wx = SurfWaveMath.WaveX(sw.OriginX, sw.Dir, sw.Speed, age);
+                double ww = sw.Width, wh = sw.Height * (0.25 + 0.75 * env);
+                double fy = sw.FloorY;
+                double d = sw.Dir;
+
+                // Soft floor shadow under the wave body.
+                ctx.DrawEllipse(new SolidColorBrush(Fade(Color.Parse("#0B2A45"), 0.20 * env)), null,
+                    new Point(wx - d * ww * 0.05, fy), ww * 0.52, 8);
+
+                var bodyGeo = new StreamGeometry();
+                using (var g = bodyGeo.Open())
+                {
+                    g.BeginFigure(new Point(wx - d * ww * 0.55, fy), true);
+                    g.CubicBezierTo(
+                        new Point(wx - d * ww * 0.28, fy - wh * (0.18 + 0.06 * Math.Sin(age * 6))),
+                        new Point(wx - d * ww * 0.05, fy - wh * 1.05),
+                        new Point(wx + d * ww * 0.22, fy - wh * 0.96), true);
+                    g.CubicBezierTo(
+                        new Point(wx + d * ww * 0.42, fy - wh * 0.85),
+                        new Point(wx + d * ww * 0.26, fy - wh * 0.35),
+                        new Point(wx + d * ww * 0.45, fy), true);
+                    g.EndFigure(true);
+                }
+                var bodyBrush = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    GradientStops =
+                    [
+                        new GradientStop(Fade(Color.Parse("#1B6CA8"), 0.55 * env), 0),
+                        new GradientStop(Fade(sw.Tint, 0.58 * env), 1),
+                    ],
+                };
+                ctx.DrawGeometry(bodyBrush, null, bodyGeo);
+
+                // Bright curling crest lip + specular highlight.
+                var crestGeo = new StreamGeometry();
+                using (var g = crestGeo.Open())
+                {
+                    g.BeginFigure(new Point(wx - d * ww * 0.16, fy - wh * 0.80), false);
+                    g.CubicBezierTo(
+                        new Point(wx + d * ww * 0.08, fy - wh * 1.12),
+                        new Point(wx + d * ww * 0.36, fy - wh * 1.02),
+                        new Point(wx + d * ww * 0.40, fy - wh * 0.66), true);
+                    g.EndFigure(false);
+                }
+                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#56CCF2"), 0.85 * env)), 10, lineCap: PenLineCap.Round), crestGeo);
+                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#A8EDFF"), 0.92 * env)), 4.5, lineCap: PenLineCap.Round), crestGeo);
+
+                // Crest foam puffs & trailing wake ripples.
+                var foamBrush = new SolidColorBrush(Fade(Colors.White, 0.78 * env));
+                for (int i = 0; i < 6; i++)
+                {
+                    double u = i / 5.0;
+                    double px = wx + d * ww * (-0.12 + 0.50 * u);
+                    double py = fy - wh * (0.86 + 0.14 * Math.Sin(u * Math.PI)) + 3 * Math.Sin(age * 10 + i);
+                    double r = 5 + 4 * Math.Sin(u * Math.PI);
+                    ctx.DrawEllipse(foamBrush, null, new Point(px, py), r, r * 0.75);
+                }
+                var ripplePen = new Pen(new SolidColorBrush(Fade(Color.Parse("#A8EDFF"), 0.55 * env)), 2.2, lineCap: PenLineCap.Round);
+                for (int i = 0; i < 3; i++)
+                {
+                    double rx = wx - d * ww * (0.28 + 0.12 * i);
+                    double ry = fy - 4 - 5 * i + 2.5 * Math.Sin(age * 8 + i * 2);
+                    ctx.DrawLine(ripplePen, new Point(rx - 14, ry), new Point(rx + 14, ry));
+                }
+            }
+
+            foreach (var drop in sw.Drops)
+            {
+                if (drop.Life >= drop.MaxLife) continue;
+                double a = 1 - drop.Life / drop.MaxLife;
+                ctx.DrawEllipse(new SolidColorBrush(Fade(drop.Tint, a * 0.85)), null,
+                    new Point(drop.X, drop.Y), drop.Size, drop.Size);
+            }
+        }
     }
 
     static List<Point> BuildBolt(Point from, Point to, int subdivisions, double displacement, Random rng)
@@ -584,5 +773,13 @@ public sealed class BreezeOverlayWindow : Window
         public double At;
         public Color Tint = Color.Parse("#FFE047");
         public int Seed;
+    }
+
+    sealed class SurfWaveVisual
+    {
+        public double OriginX, FloorY, Speed, Width, Height, Duration, StartAt, CancelAt;
+        public int Dir;
+        public Color Tint = Color.Parse("#2E9CCA");
+        public readonly List<Spark> Drops = [];
     }
 }

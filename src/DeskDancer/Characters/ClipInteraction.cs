@@ -104,14 +104,45 @@ public sealed record ShockSpec(
 }
 
 /// <summary>
+/// What a mate does when caught in a traveling surf wave: how fast the wave moves, its size
+/// relative to the caster, how strongly it carries mates, how long they ride before slipping
+/// off mid-screen, wet skid deceleration, and soft wall rebound.
+/// </summary>
+public sealed record WaveSpec(
+    double SpeedDipPerSec = 450,
+    double WidthScale = 2.8,
+    double HeightScale = 1.5,
+    double CarryFactor = 0.72,
+    double MaxRideSeconds = 0.55,
+    double SkidDecelDipPerSec2 = 750,
+    double WallRestitution = 0.25)
+{
+    /// <summary>Reads a "wave" block; anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+    public static WaveSpec Read(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return new WaveSpec();
+        return new WaveSpec(
+            SpeedDipPerSec: Math.Clamp(Number(e, "speedDipPerSec") ?? 450, 50, 5000),
+            WidthScale: Math.Clamp(Number(e, "widthScale") ?? 2.8, 0.5, 10),
+            HeightScale: Math.Clamp(Number(e, "heightScale") ?? 1.5, 0.3, 5),
+            CarryFactor: Math.Clamp(Number(e, "carryFactor") ?? 0.72, 0.1, 0.95),
+            MaxRideSeconds: Math.Clamp(Number(e, "maxRideSeconds") ?? 0.55, 0.1, 3.0),
+            SkidDecelDipPerSec2: Math.Clamp(Number(e, "skidDecelDipPerSec2") ?? 750, 50, 20_000),
+            WallRestitution: Math.Clamp(Number(e, "wallRestitution") ?? 0.25, 0, 2));
+    }
+
+    static double? Number(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+}
+
+/// <summary>
 /// One thing a dance or action clip does to the other mates, declared on the clip in
-/// character.json. <see cref="Type"/> is "force_clip" (the target is made to play a clip,
-/// such as a shiver), "wind_gust" (the target is blown across the screen, skidding to a
-/// stop on its own or bouncing off a wall if it reaches one), or "electric_shock" (nearby
-/// mates freeze briefly, pop outwards with a hop, and recover stunned). The trigger fires
-/// once, <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that
-/// is given. Nothing here knows about windows or the UI: it is what a mate reads, and what
-/// travels over the event bus.
+/// character.json. <see cref="Type"/> is "force_clip", "wind_gust", "electric_shock", or
+/// "surf_wave" (a traveling ocean wave that lifts nearby mates, carries them briefly, lets
+/// them slip off mid-screen, and skids them to a stop). The trigger fires once,
+/// <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that is given.
+/// Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
+/// the event bus.
 /// </summary>
 public sealed record ClipInteraction(
     string Type,
@@ -132,7 +163,8 @@ public sealed record ClipInteraction(
     double SkidDecelDipPerSec2 = 1500,
     double DistanceFalloffDip = 950,
     double MinDistanceScale = 0.42,
-    ShockSpec? Shock = null)
+    ShockSpec? Shock = null,
+    WaveSpec? Wave = null)
 {
     /// <summary>The type that makes the target play a clip.</summary>
     public const string ForceClip = "force_clip";
@@ -140,6 +172,8 @@ public sealed record ClipInteraction(
     public const string WindGust = "wind_gust";
     /// <summary>The type that zaps nearby mates with a radial shock and stun.</summary>
     public const string ElectricShock = "electric_shock";
+    /// <summary>The type that sweeps a buoyant wave across the desktop.</summary>
+    public const string SurfWave = "surf_wave";
 
     /// <summary>The clips a force_clip looks for when the pack names none.</summary>
     public static readonly IReadOnlyList<string> DefaultClipFallback = ["dance", "idle"];
@@ -158,6 +192,9 @@ public sealed record ClipInteraction(
 
     /// <summary>True for an electric shock, which pops nearby mates radially and stuns them.</summary>
     public bool IsElectricShock => Type.Equals(ElectricShock, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a traveling surf wave.</summary>
+    public bool IsSurfWave => Type.Equals(SurfWave, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The clips to look for, the pack's or the usual ones.</summary>
     public IReadOnlyList<string> FallbackChain => ClipFallbackChain is { Count: > 0 } chain ? chain : DefaultClipFallback;
@@ -198,11 +235,12 @@ public sealed record ClipInteraction(
     {
         if (element.ValueKind != JsonValueKind.Object) return null;
         string type = (Text(element, "type") ?? "").Trim().ToLowerInvariant();
-        if (type is not (ForceClip or WindGust or ElectricShock)) return null;
+        if (type is not (ForceClip or WindGust or ElectricShock or SurfWave)) return null;
 
         string target = (Text(element, "target") ?? "").Trim().ToLowerInvariant();
         if (target is not ("nearest_mate" or "all_other_mates_same_monitor" or "all_within_range_same_monitor"))
-            target = type == ElectricShock ? "all_within_range_same_monitor" : "nearest_mate";
+            target = type == ElectricShock ? "all_within_range_same_monitor"
+                : type == SurfWave ? "all_other_mates_same_monitor" : "nearest_mate";
         string direction = (Text(element, "direction") ?? "").Trim().ToLowerInvariant();
         if (direction is not ("caster_facing" or "left" or "right")) direction = "caster_facing";
 
@@ -231,7 +269,8 @@ public sealed record ClipInteraction(
             SkidDecelDipPerSec2: Math.Clamp(Number(element, "skidDecelDipPerSec2") ?? 1500, 50, 100_000),
             DistanceFalloffDip: Math.Clamp(Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
             MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0),
-            Shock: element.TryGetProperty("shock", out var shock) ? ShockSpec.Read(shock) : null);
+            Shock: element.TryGetProperty("shock", out var shock) ? ShockSpec.Read(shock) : null,
+            Wave: element.TryGetProperty("wave", out var wave) ? WaveSpec.Read(wave) : null);
     }
 
     static string? Text(JsonElement e, string name) =>

@@ -25,6 +25,8 @@ of `SoundLibrary.BuiltIn`, so they do not appear in the reminder sound picker.
 | `icy_breeze.wav` | Vulpix (**Icy Breeze**) | Airy swept wind gust layered with delicate crystalline sparkles (~1.40 s). |
 | `wall_bonk.wav` | Wind gust wall impact | Soft cushioned rubbery thud with brief puff and gentle tinkle (~0.30 s). |
 | `thunderbolt.wav` | `electric_shock` interactions | Brief static charge ticks into a crisp electric snap and crackling tail (~1.00 s). |
+| `surf_swell.wav` | Piplup (**Surf**) | Rising ocean wave whoosh with bubbly crest pops and soft foam decay (~1.80 s). |
+| `water_splash.wav` | `surf_wave` mate hit | Playful splash burst paired with a cute rising water bloop (~0.42 s). |
 
 ## Format and mastering
 

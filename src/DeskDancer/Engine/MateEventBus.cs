@@ -68,12 +68,19 @@ public sealed class InProcessMateBus : IMateEventBus
     readonly object _gate = new();
     readonly Dictionary<string, double> _lastByClip = [];
     double _lastAutonomousAt = double.NegativeInfinity;
+    double _lastScreenWidePushAt = double.NegativeInfinity;
 
     /// <summary>
     /// Seconds between interactions that a mate starts by itself, whatever it is doing.
     /// Set it lower (or to 0) in a test to try out several in a row.
     /// </summary>
     public double GlobalAutonomousCooldownSeconds { get; set; } = 12.0;
+
+    /// <summary>
+    /// Shared seconds between autonomous screen-wide pushes (wind gusts and surf waves) so
+    /// different characters do not chain them back-to-back.
+    /// </summary>
+    public double ScreenWidePushCooldownSeconds { get; set; } = 45.0;
 
     public event Action<MateEffectMessage>? EffectReceived;
 
@@ -99,17 +106,22 @@ public sealed class InProcessMateBus : IMateEventBus
         var targets = ResolveTargets(message);
         if (targets.Count == 0) return false;
 
+        bool isScreenWidePush = message.Interaction.IsWindGust || message.Interaction.IsSurfWave;
         lock (_gate)
         {
             if (!message.ManualTrigger)
             {
                 if (message.SentAtSeconds - _lastAutonomousAt < GlobalAutonomousCooldownSeconds) return false;
+                if (isScreenWidePush && GlobalAutonomousCooldownSeconds > 0 && ScreenWidePushCooldownSeconds > 0
+                    && message.SentAtSeconds - _lastScreenWidePushAt < ScreenWidePushCooldownSeconds)
+                    return false;
                 string key = message.SourceMateId + "|" + message.SourceClipId;
                 if (_lastByClip.TryGetValue(key, out double last)
                     && message.SentAtSeconds - last < message.Interaction.CooldownMs / 1000.0)
                     return false;
             }
             _lastAutonomousAt = message.SentAtSeconds;
+            if (isScreenWidePush) _lastScreenWidePushAt = message.SentAtSeconds;
             _lastByClip[message.SourceMateId + "|" + message.SourceClipId] = message.SentAtSeconds;
         }
 

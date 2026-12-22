@@ -1007,8 +1007,8 @@ public static class SmokeTest
                 var loopWind = new ClipInteraction(ClipInteraction.WindGust, Target: "nearest_mate", InterruptStates: [], CooldownMs: 10000);
                 MateEffectMessage GustFrom(MateBrain from, double at, bool manual) =>
                     new(from.MateId, "vulpix", "dance_wind_test", loopWind, 0, 1, from.CurrentBoundsDip(), manual, at);
-                // (The bus's clock has been going since the first gust: carry on from where it is.)
-                double at = now;
+                // (The bus's clock has been going since the first gust: advance past the shared screen-wide push cooldown.)
+                double at = now + bus.ScreenWidePushCooldownSeconds;
                 if (!bus.Broadcast(GustFrom(twin1, at + 1, false))) Fail("the first autonomous gust was held back");
                 if (bus.Broadcast(GustFrom(twin2, at + 2, false))) Fail("a second autonomous gust came during the global cooldown");
                 if (!bus.Broadcast(GustFrom(twin2, at + 2.5, true))) Fail("a gust the user asked for was held back by the cooldown");
@@ -1208,6 +1208,96 @@ public static class SmokeTest
                 fbTarget.EndDrag();
                 Note("electric_shock parses, targets within range, pops opposite sides radially, respects no-movement fallback and drag cancel, and loads thunderbolt.wav");
                 Clear();
+
+                // 12. Piplup Surf (surf_wave): JSON parsing/clamping, water sounds, progressive
+                //     domino hit timing, behind-caster immunity, wet skid stop, edge rebound,
+                //     shared 45 s screen-wide push cooldown, no-movement fallback, and drag cancel.
+                using (var waveJson = System.Text.Json.JsonDocument.Parse("""
+                    {
+                      "type": "surf_wave",
+                      "triggerFrame": 9,
+                      "durationMs": 2000,
+                      "wave": {
+                        "speedDipPerSec": 450,
+                        "widthScale": 2.8,
+                        "heightScale": 1.5,
+                        "carryFactor": 0.72,
+                        "maxRideSeconds": 0.55,
+                        "skidDecelDipPerSec2": 750,
+                        "wallRestitution": 0.25
+                      },
+                      "vfx": { "style": "surf_wave", "particleCount": 40, "tintHex": "#2E9CCA" }
+                    }
+                    """))
+                {
+                    var parsedWave = ClipInteraction.Read(waveJson.RootElement);
+                    if (parsedWave is not { IsSurfWave: true, Target: "all_other_mates_same_monitor", Wave: { } wp }
+                        || Math.Abs(wp.CarryFactor - 0.72) > 1e-6)
+                        Fail("surf_wave JSON did not parse as expected");
+                }
+                foreach (string wSound in new[] { "surf_swell.wav", "water_splash.wav" })
+                    if (app.SoundLibrary.EffectBytes(wSound) is not { } wb || WavSound.Read(wb) == null)
+                        Fail($"effect sound '{wSound}' should be embedded as a readable WAV");
+                if (SoundLibrary.BuiltIn.Select(sound => sound.Id).ToList() is not ["chime", "alarm", "eating", "sleeping"])
+                    Fail("surf sounds must not be added to SoundLibrary.BuiltIn");
+
+                Clear();
+                var surfSpec = new ClipInteraction(ClipInteraction.SurfWave, Target: "all_other_mates_same_monitor",
+                    DurationMs: 2000, InterruptStates: [],
+                    Wave: new WaveSpec(SpeedDipPerSec: 450, WidthScale: 2.8, HeightScale: 1.5,
+                        CarryFactor: 0.72, MaxRideSeconds: 0.55, SkidDecelDipPerSec2: 750, WallRestitution: 0.25));
+                var surfCaster = At(vulpix, 450);
+                var behind = At(kori, 120);
+                var nearMate = At(munchlax, 750);
+                var farAhead = At(deerling, 1050);
+                bool behindReacted = false;
+                double nearSplashAt = -1, farSplashAt = -1;
+                nearMate.SoundRequested += s => { if (s == "water_splash.wav" && nearSplashAt < 0) nearSplashAt = now; };
+                farAhead.SoundRequested += s => { if (s == "water_splash.wav" && farSplashAt < 0) farSplashAt = now; };
+                bus.Broadcast(new MateEffectMessage(surfCaster.MateId, "piplup", "action_surf", surfSpec, 0, 1,
+                    surfCaster.CurrentBoundsDip(), true, now));
+                Run(3.8, () => behindReacted |= behind.State == MateState.React);
+                if (behindReacted) Fail("a mate behind the wave start should stay untouched");
+                if (nearSplashAt < 0 || farSplashAt < 0 || farSplashAt <= nearSplashAt)
+                    Fail($"surf wave did not hit mates in progressive order: near={nearSplashAt:0.00}, far={farSplashAt:0.00}");
+                if (nearMate.FootX <= 790 || nearMate.State != MateState.Idle || farAhead.State != MateState.Idle)
+                    Fail($"surf wave targets did not slide and recover cleanly: nearX={nearMate.FootX:0.#}, states={nearMate.State}/{farAhead.State}");
+
+                // Shared 45 s autonomous screen-wide push cooldown between wind_gust and surf_wave.
+                Clear();
+                var cdA = At(vulpix, 500);
+                var cdB = At(munchlax, 800);
+                bus.GlobalAutonomousCooldownSeconds = 12.0;
+                bus.ScreenWidePushCooldownSeconds = 45.0;
+                double cdAt = now + 100.0;
+                if (!bus.Broadcast(new MateEffectMessage(cdA.MateId, "vulpix", "action_icy_breeze", testWind, 0, 1, cdA.CurrentBoundsDip(), false, cdAt)))
+                    Fail("first autonomous screen-wide push should fire");
+                if (bus.Broadcast(new MateEffectMessage(cdA.MateId, "piplup", "action_surf", surfSpec, 0, 1, cdA.CurrentBoundsDip(), false, cdAt + 20.0)))
+                    Fail("surf_wave should wait for the shared 45 s screen-wide push cooldown");
+                if (!bus.Broadcast(new MateEffectMessage(cdA.MateId, "piplup", "action_surf", surfSpec, 0, 1, cdA.CurrentBoundsDip(), true, cdAt + 21.0)))
+                    Fail("manual surf_wave should bypass the cooldown");
+                if (!bus.Broadcast(new MateEffectMessage(cdA.MateId, "piplup", "action_surf", surfSpec, 0, 1, cdA.CurrentBoundsDip(), false, cdAt + 70.0)))
+                    Fail("surf_wave should fire again once the 45 s cooldown passes");
+                bus.GlobalAutonomousCooldownSeconds = 0;
+
+                // No-movement fallback + drag cancel mid-surf.
+                Clear();
+                var surfStill = At(munchlax, 700);
+                var surfCast2 = At(vulpix, 500);
+                surfStill.SupportsWindowMovement = false;
+                double surfStillX = surfStill.FootX;
+                bus.Broadcast(new MateEffectMessage(surfCast2.MateId, "piplup", "action_surf", surfSpec, 0, 1, surfCast2.CurrentBoundsDip(), true, now + 120));
+                Run(1.0);
+                if (Math.Abs(surfStill.FootX - surfStillX) > 0.01) Fail("surf moved a mate without window movement");
+                surfStill.SupportsWindowMovement = true;
+                var dragSurf = At(deerling, 700);
+                bus.Broadcast(new MateEffectMessage(surfCast2.MateId, "piplup", "action_surf", surfSpec, 0, 1, surfCast2.CurrentBoundsDip(), true, now + 140));
+                Run(0.35);
+                dragSurf.BeginDrag();
+                if (dragSurf.State != MateState.Drag) Fail("dragging a riding mate did not cancel surf");
+                dragSurf.EndDrag();
+                Note("surf_wave parses, plays water SFX, hits progressively, respects 45 s shared push cooldown, no-movement fallback, and drag cancel");
+                Clear();
             }),
             // The breeze over the desktop: one window, kept and used again, that is click-through,
             // never takes the focus, and only draws (and asks for frames) while a gust is playing.
@@ -1257,6 +1347,13 @@ public static class SmokeTest
                     First().Brain.CurrentBoundsDip(), true, 0);
                 if (app.TriggerShock(First(), shockMsg) || overlay.IsPlaying || overlay.IsVisible)
                     Fail("with click-through impossible, shock overlay was started anyway");
+                var surfInteraction = new ClipInteraction(ClipInteraction.SurfWave,
+                    Target: "all_other_mates_same_monitor", DurationMs: 2000,
+                    InterruptStates: [], Wave: new WaveSpec(), Vfx: new BreezeVfxSpec("surf_wave", 40, "#2E9CCA"));
+                var surfOverlayMsg = new MateEffectMessage("test-mate", "piplup", "action_surf", surfInteraction, 0, 1,
+                    First().Brain.CurrentBoundsDip(), true, 0);
+                if (app.TriggerSurf(First(), surfOverlayMsg) || overlay.IsPlaying || overlay.IsVisible)
+                    Fail("with click-through impossible, surf overlay was started anyway");
                 overlay.ForceUnsupportedOverlay = false;
 
                 // And where it can, it starts again (the same window) and stops cleanly, hidden.
@@ -1271,6 +1368,12 @@ public static class SmokeTest
                     overlay.Stop();
                     if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0)
                         Fail("shock overlay did not stop cleanly");
+                    int wavesBefore = overlay.SurfWaveCount;
+                    if (!app.TriggerSurf(First(), surfOverlayMsg) || !overlay.IsPlaying || overlay.SurfWaveCount <= wavesBefore)
+                        Fail("surf overlay did not start");
+                    overlay.Stop();
+                    if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0)
+                        Fail("surf overlay did not stop cleanly");
                 }
                 Note("the breeze overlay is made when a gust needs it, plays click-through without the focus, and stops hidden");
             }),

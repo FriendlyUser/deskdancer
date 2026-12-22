@@ -18,9 +18,11 @@ Reminder sounds (listed in SoundLibrary.BuiltIn):
               on a cozy music box
 
 Effect sounds (loaded via SoundLibrary.EffectBytes, not in BuiltIn):
-  icy_breeze   airy swept wind gust with crystalline high sparkle tones (~1.40 s)
-  wall_bonk    soft cushioned playful thud with brief puff and gentle tinkle (~0.30 s)
-  thunderbolt  static charge ticks into crisp electric snap and crackling tail (~1.00 s)
+  icy_breeze    airy swept wind gust with crystalline high sparkle tones (~1.40 s)
+  wall_bonk     soft cushioned playful thud with brief puff and gentle tinkle (~0.30 s)
+  thunderbolt   static charge ticks into crisp electric snap and crackling tail (~1.00 s)
+  surf_swell    rising ocean whoosh, bubbly crest pops and soft surf decay (~1.80 s)
+  water_splash  playful splash burst with a cute rising water bloop (~0.42 s)
 
 To add a future effect sound (e.g. surf_swell, water_splash, thunderbolt), write a
 generator returning (track, target_active_aw_db) and register it in EFFECT_SOUNDS.
@@ -425,6 +427,77 @@ def thunderbolt():
     return track, -16.5
 
 
+def surf_swell():
+    """Rising ocean wave whoosh with bubbly crest pops and soft foam decay (~1.80 s)."""
+    rng = np.random.default_rng(7101)
+    length = 1.80
+    t = seconds(length)
+    raw = rng.standard_normal(len(t))
+
+    deep_rumble = band(raw, 110.0, 480.0, order=3)
+    mid_roll = band(raw, 400.0, 1650.0, order=3)
+    foam_hiss = band(raw, 1500.0, 5800.0, order=3)
+
+    rise = 0.5 - 0.5 * np.cos(np.pi * np.clip(t / 0.55, 0.0, 1.0))
+    taper = np.exp(-np.maximum(0.0, t - 0.55) / 0.62)
+    env = rise * taper * np.sin(np.pi * np.clip(t / length, 0.0, 1.0)) ** 0.55
+    foam_env = (
+        (0.5 - 0.5 * np.cos(np.pi * np.clip((t - 0.18) / 0.45, 0.0, 1.0)))
+        * (t >= 0.18)
+        * np.exp(-np.maximum(0.0, t - 0.63) / 0.55)
+    )
+
+    track = (
+        0.58 * deep_rumble / (np.max(np.abs(deep_rumble)) + 1e-9) * env
+        + 0.72 * mid_roll / (np.max(np.abs(mid_roll)) + 1e-9) * env
+        + 0.46 * foam_hiss / (np.max(np.abs(foam_hiss)) + 1e-9) * foam_env
+    )
+
+    # Playful bubbly pops riding the crest.
+    for i in range(14):
+        at = 0.22 + rng.uniform(0.0, 1.25)
+        dur = rng.uniform(0.032, 0.060)
+        bt = seconds(dur)
+        f0 = rng.uniform(340.0, 760.0)
+        fp = 2.0 * np.pi * np.cumsum(f0 * (1.0 + 1.45 * (bt / dur) ** 1.3)) / RATE
+        bub = np.sin(fp) * np.sin(np.pi * bt / dur) ** 1.5
+        place(track, bub * rng.uniform(0.055, 0.12), at)
+
+    track = comb_tail(track, delays_ms=(31.0, 47.0), gains=(0.14, 0.09), damp=0.62)
+    track = cosine_fade(track, 0.004, 0.06)
+    return track, -17.0
+
+
+def water_splash():
+    """Playful splash burst paired with a cute rising water bloop (~0.42 s)."""
+    rng = np.random.default_rng(7102)
+    length = 0.42
+    t = seconds(length)
+    raw = rng.standard_normal(len(t))
+
+    spray = band(raw, 700.0, 6200.0, order=3) * np.exp(-t / 0.085)
+    low_plop = band(raw, 200.0, 950.0, order=2) * np.exp(-t / 0.065)
+    track = (
+        0.75 * spray / (np.max(np.abs(spray)) + 1e-9)
+        + 0.45 * low_plop / (np.max(np.abs(low_plop)) + 1e-9)
+    )
+
+    # Cute rising water bloop.
+    bt = seconds(0.11)
+    fp = 2.0 * np.pi * np.cumsum(310.0 + 620.0 * (bt / 0.11) ** 1.25) / RATE
+    bloop = np.sin(fp) * np.sin(np.pi * bt / 0.11) ** 1.35 * 0.42
+    place(track, bloop, 0.025)
+
+    # Two tiny droplet pops on the tail.
+    for at, f0 in ((0.12, 680.0), (0.19, 860.0)):
+        dt = seconds(0.045)
+        dp = 2.0 * np.pi * np.cumsum(f0 + 480.0 * (dt / 0.045)) / RATE
+        place(track, np.sin(dp) * np.sin(np.pi * dt / 0.045) ** 1.5 * 0.16, at)
+
+    track = cosine_fade(track, 0.002, 0.03)
+    return track, -16.8
+
+
 REMINDER_SOUNDS = (
     ("chime", chime),
     ("alarm", alarm),
@@ -436,6 +509,8 @@ EFFECT_SOUNDS = (
     ("icy_breeze", icy_breeze),
     ("wall_bonk", wall_bonk),
     ("thunderbolt", thunderbolt),
+    ("surf_swell", surf_swell),
+    ("water_splash", water_splash),
 )
 
 
