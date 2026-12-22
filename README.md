@@ -186,7 +186,8 @@ pile, then bursting out and shaking the snow off), **Groom Paw** (sitting up to
 lick a paw and wash its face), **Nod Off** (sitting down, nodding off with
 little zzz's, curling up asleep, then starting awake with a yawn and a stretch),
 and **Icy Breeze**: a blast of wintry wind, drawn over the whole screen, that
-blows the other mates across it into the wall.
+blows the other mates across it—skidding to a stop mid-screen, or bouncing off the
+edge if they start near it.
 Pick it under **Character**, or start with `--character vulpix`. How it
 was made is in [characters/vulpix/_source](characters/vulpix/_source/README.md).
 
@@ -640,9 +641,10 @@ party** is still there for everyone dancing non-stop, wherever they are.
 
 There is one more switch for all of it: **Allow mate interactions**, in both places. Some
 dances and actions do something to the mates around them: Vulpix's **Ice Twirl** makes the
-nearest mate shiver with a dance of its own, and its **Icy Breeze** blows the others into
-the edge of the screen under a wintry overlay, where they squash against it, bounce back
-and land in a row. Switched off, nothing a mate does reaches another; they still dance and act as
+nearest mate shiver with a dance of its own, and its **Icy Breeze** blows the others
+across the screen under a wintry overlay—stronger up close and softer further away—so they
+skid to a stop in the open, or squash against the edge and bounce back if they reach it.
+Switched off, nothing a mate does reaches another; they still dance and act as
 they always have.
 
 On Android there is one mate, so none of this applies there.

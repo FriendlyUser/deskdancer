@@ -63,10 +63,11 @@ public sealed record BreezeVfxSpec(string Style = "icy_breeze", int ParticleCoun
 /// <summary>
 /// One thing a dance or action clip does to the other mates, declared on the clip in
 /// character.json. <see cref="Type"/> is "force_clip" (the target is made to play a clip,
-/// such as a shiver) or "wind_gust" (the target is blown across the screen into a wall and
-/// bounces back). The trigger fires once, <see cref="TriggerFrame"/> frames in, or at
-/// <see cref="TriggerSeconds"/> if that is given. Nothing here knows about windows or the
-/// UI: it is what a mate reads, and what travels over the event bus.
+/// such as a shiver) or "wind_gust" (the target is blown across the screen, skidding to a
+/// stop on its own or bouncing off a wall if it reaches one). The trigger fires once,
+/// <see cref="TriggerFrame"/> frames in, or at <see cref="TriggerSeconds"/> if that is given.
+/// Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
+/// the event bus.
 /// </summary>
 public sealed record ClipInteraction(
     string Type,
@@ -82,7 +83,11 @@ public sealed record ClipInteraction(
     double GustAccelDipPerSec2 = 3200,
     double MaxWindSpeedDipPerSec = 1500,
     WallImpactSpec? WallImpact = null,
-    BreezeVfxSpec? Vfx = null)
+    BreezeVfxSpec? Vfx = null,
+    int GustPushMs = 420,
+    double SkidDecelDipPerSec2 = 1500,
+    double DistanceFalloffDip = 950,
+    double MinDistanceScale = 0.42)
 {
     /// <summary>The type that makes the target play a clip.</summary>
     public const string ForceClip = "force_clip";
@@ -166,7 +171,11 @@ public sealed record ClipInteraction(
             GustAccelDipPerSec2: Math.Clamp(Number(element, "gustAccelDipPerSec2") ?? 3200, 0, 1_000_000),
             MaxWindSpeedDipPerSec: Math.Clamp(Number(element, "maxWindSpeedDipPerSec") ?? 1500, 0, 1_000_000),
             WallImpact: element.TryGetProperty("wallImpact", out var wall) ? WallImpactSpec.Read(wall) : null,
-            Vfx: element.TryGetProperty("vfx", out var vfx) ? BreezeVfxSpec.Read(vfx) : null);
+            Vfx: element.TryGetProperty("vfx", out var vfx) ? BreezeVfxSpec.Read(vfx) : null,
+            GustPushMs: (int)Math.Clamp(Number(element, "gustPushMs") ?? 420, 50, 10_000),
+            SkidDecelDipPerSec2: Math.Clamp(Number(element, "skidDecelDipPerSec2") ?? 1500, 50, 100_000),
+            DistanceFalloffDip: Math.Clamp(Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
+            MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0));
     }
 
     static string? Text(JsonElement e, string name) =>

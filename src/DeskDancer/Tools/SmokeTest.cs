@@ -909,14 +909,13 @@ public static class SmokeTest
                 if (far.State == MateState.React) Fail("a mate 900 DIP away reacted to a forced clip that reaches 650");
                 Note("a mate beyond maxRangeDip is left alone");
 
-                // 4. A gust of wind blows every other mate into a wall, which they bounce off
-                //    and land from in a row, 48 DIP apart, shivering. Right and left, and at
-                //    100% and 150%, with one of them napping.
+                // 4. A gust of wind attenuates with distance and skids to a stop mid-screen
+                //    when there is room, while mates near the downwind edge still bonk the
+                //    wall and bounce back. Checked right and left, at 100% and 150%, with a
+                //    napping mate included.
                 void Gust(bool right, double scaling)
                 {
                     Clear();
-                    // The right gust is the usual "whichever way the caster faces" (right here);
-                    // the left one says so itself.
                     var wind = new ClipInteraction(ClipInteraction.WindGust, Target: "all_other_mates_same_monitor",
                         InterruptStates: [], Direction: right ? "caster_facing" : "left");
                     var move = new DanceMove
@@ -924,46 +923,76 @@ public static class SmokeTest
                         Id = "dance_wind_test", Name = "Wind Test", Beats = 4, Clip = "dance", Interaction = wind, FrameEnds = [0.1, 0.2],
                         Eval = (_, _) => MoveFrame.Neutral,
                     };
-                    var caster = At(vulpix, 700, scaling);
-                    var first = At(munchlax, 900, scaling);
-                    var second = At(deerling, 1100, scaling);
-                    second.Sleep();
-                    string? sound = null;
-                    int breezes = 0;
-                    caster.BreezeTriggered += _ => breezes++;
-                    var hits = new List<(double X, int Side)>();
-                    foreach (var mate in new[] { first, second })
-                    {
-                        mate.WallBonked += (x, _, side) => hits.Add((x, side));
-                        mate.SoundRequested += s => sound ??= s;
-                    }
-
-                    bool napped = second.State == MateState.Sleep, reacted = false;
-                    caster.StartDance([move]);
-                    Run(2.6, () => reacted |= second.State == MateState.React);
-
                     string where = right ? "right" : "left";
-                    double wall = right ? 1600 : 0;
                     double lo = 0.42 * height, hi = 1600 - 0.42 * height;
+
+                    // 4a. Mid-screen stop (centered target with plenty of room ahead, sleeping).
+                    var midCaster = At(vulpix, right ? 250 : 1350, scaling);
+                    double midStart = right ? 500 : 1100;
+                    var midTarget = At(munchlax, midStart, scaling);
+                    midTarget.Sleep();
+                    string? midSound = null;
+                    int midBreezes = 0, midHits = 0;
+                    midCaster.BreezeTriggered += _ => midBreezes++;
+                    midTarget.WallBonked += (_, _, _) => midHits++;
+                    midTarget.SoundRequested += s => midSound ??= s;
+                    bool napped = midTarget.State == MateState.Sleep, reacted = false;
+                    midCaster.StartDance([move]);
+                    Run(2.6, () => reacted |= midTarget.State == MateState.React);
+                    double midEnd = Dip(midTarget.FootX, scaling);
+                    double midSlide = (midEnd - midStart) * (right ? 1 : -1);
                     if (!napped) Fail("the napping mate was not asleep to begin with");
-                    if (!reacted) Fail($"the napping mate did not wake and react to the {where} gust: {second.State}");
-                    if (hits.Count != 2) Fail($"{hits.Count} mates hit a wall in the {where} gust, not both of them");
-                    if (hits.Any(hit => hit.Side != (right ? 1 : -1))) Fail($"a mate hit the wrong wall in the {where} gust");
-                    if (hits.Any(hit => Math.Abs(Dip(hit.X, scaling) - (right ? hi + 0.42 * height : lo - 0.42 * height)) > 0.5))
+                    if (!reacted) Fail($"the napping mate did not wake and react to the {where} gust: {midTarget.State}");
+                    if (midHits != 0) Fail($"a mate with plenty of room hit the wall in the {where} gust ({midHits} hits)");
+                    if (midSound != null) Fail($"a mid-screen stop should not ask for a wall sound, got '{midSound}'");
+                    if (midSlide < 250 || midSlide > 750) Fail($"the mid-screen slide was {midSlide:0.#} DIP, expected 250..750");
+                    if (midBreezes == 0) Fail("no breeze was drawn for a gust the user asked for");
+                    if (midTarget.State != MateState.Idle) Fail($"the mid-screen mate did not return to Idle: {midTarget.State}");
+                    if (midEnd <= lo + 20 || midEnd >= hi - 20) Fail($"the mid-screen mate stopped right on the edge: {midEnd:0.#}");
+
+                    // 4b. Situational wall hit (mate near the downwind edge).
+                    Clear();
+                    var edgeCaster = At(vulpix, right ? 950 : 650, scaling);
+                    var edgeTarget = At(deerling, right ? 1250 : 350, scaling);
+                    string? edgeSound = null;
+                    var hits = new List<(double X, int Side)>();
+                    edgeTarget.WallBonked += (x, _, side) => hits.Add((x, side));
+                    edgeTarget.SoundRequested += s => edgeSound ??= s;
+                    edgeCaster.StartDance([move]);
+                    Run(2.6);
+                    double edgeEnd = Dip(edgeTarget.FootX, scaling);
+                    if (hits.Count != 1) Fail($"the edge mate had {hits.Count} wall hits in the {where} gust, expected 1");
+                    if (hits[0].Side != (right ? 1 : -1)) Fail($"the edge mate hit the wrong wall in the {where} gust");
+                    if (Math.Abs(Dip(hits[0].X, scaling) - (right ? hi + 0.42 * height : lo - 0.42 * height)) > 0.5)
                         Fail("a wall impact was not reported at the edge of the work area");
-                    if (breezes == 0) Fail("no breeze was drawn for a gust the user asked for");
-                    if (sound != "wall_bonk.wav") Fail($"a wall impact should ask for its sound, not '{sound}'");
-                    if (first.State != MateState.Idle || second.State != MateState.Idle)
-                        Fail($"a mate did not go back to standing after the gust and the stun: {first.State}, {second.State}");
-                    foreach (var mate in new[] { first, second })
-                        if (Dip(mate.FootX, scaling) is var x && (x < lo - 0.5 || x > hi + 0.5))
-                            Fail($"a mate blew past the edge of the work area: {x:0.#} is not between {lo:0.#} and {hi:0.#}");
-                    double gap = Math.Abs(Dip(first.FootX, scaling) - Dip(second.FootX, scaling));
-                    if (Math.Abs(gap - 48) > 1) Fail($"the two should land 48 DIP apart, and landed {gap:0.0} apart");
-                    double nearest = right ? Math.Max(Dip(first.FootX, scaling), Dip(second.FootX, scaling))
-                        : Math.Min(Dip(first.FootX, scaling), Dip(second.FootX, scaling));
-                    if (Math.Abs(nearest - (right ? hi : lo)) > 1) Fail($"the mate nearest the wall should land at it, {nearest:0.#} is not {(right ? hi : lo):0.#}");
-                    Note($"the {where} gust at {scaling * 100:0}% blew two mates into the {where} wall, woke the napper, bounced them back 48 DIP apart and shivered them out");
+                    if (edgeSound != "wall_bonk.wav") Fail($"a wall impact should ask for its sound, not '{edgeSound}'");
+                    if (edgeTarget.State != MateState.Idle) Fail($"the edge mate did not return to Idle: {edgeTarget.State}");
+                    if (edgeEnd < lo - 0.5 || edgeEnd > hi + 0.5)
+                        Fail($"the edge mate blew past the edge of the work area: {edgeEnd:0.#} is not between {lo:0.#} and {hi:0.#}");
+
+                    // 4c. Distance attenuation & staggered multi-mate stops.
+                    Clear();
+                    var multiCaster = At(vulpix, right ? 200 : 1400, scaling);
+                    double closeStart = right ? 350 : 1250, farStart = right ? 1050 : 550;
+                    var closeMate = At(munchlax, closeStart, scaling);
+                    var farMate = At(deerling, farStart, scaling);
+                    int multiHits = 0;
+                    closeMate.WallBonked += (_, _, _) => multiHits++;
+                    farMate.WallBonked += (_, _, _) => multiHits++;
+                    multiCaster.StartDance([move]);
+                    Run(2.6);
+                    double closeEnd = Dip(closeMate.FootX, scaling), farEnd = Dip(farMate.FootX, scaling);
+                    double closeSlide = (closeEnd - closeStart) * (right ? 1 : -1);
+                    double farSlide = (farEnd - farStart) * (right ? 1 : -1);
+                    if (multiHits != 0) Fail($"the staggered mid-screen mates hit a wall ({multiHits} hits)");
+                    if (farSlide <= 50) Fail($"the far mate barely moved ({farSlide:0.#} DIP)");
+                    if (closeSlide <= farSlide + 100)
+                        Fail($"the close mate should slide much farther than the far mate: {closeSlide:0.#} vs {farSlide:0.#}");
+                    if (Math.Abs(closeEnd - farEnd) < 40)
+                        Fail($"the two mates stopped too close together: {closeEnd:0.#} vs {farEnd:0.#}");
+                    if (closeMate.State != MateState.Idle || farMate.State != MateState.Idle)
+                        Fail($"a staggered mate did not settle to Idle: {closeMate.State}, {farMate.State}");
+                    Note($"the {where} gust at {scaling * 100:0}% stopped the centered napper mid-screen ({midSlide:0} DIP), bonked the edge mate, and staggered close ({closeSlide:0} DIP) vs far ({farSlide:0} DIP)");
                 }
                 Gust(true, 1);
                 Gust(false, 1);
@@ -1049,39 +1078,41 @@ public static class SmokeTest
                     Fail("the sounds a reminder can play should still be only the four that come with the program");
                 Note($"Icy Breeze is a wind gust at frame {gust.TriggerFrame}; its sound and the wall's are in the program ({app.SoundLibrary.EffectBytes("icy_breeze.wav")!.Length} and {app.SoundLibrary.EffectBytes("wall_bonk.wav")!.Length} bytes), and not among the reminders' {SoundLibrary.BuiltIn.Length}");
 
-                // 10. The real Icy Breeze: Vulpix's action blows every other mate on the screen
-                //     into the wall, asks for both sounds, and they land in a row, 48 DIP apart.
+                // 10. The real Icy Breeze: Vulpix's action slides a centered mate to a stop
+                //     mid-screen without a wall hit, while blowing a mate near the right edge
+                //     into the wall with wall_bonk.wav.
                 Clear();
                 Ready(vulpix, "action_icy_breeze");
-                var breezeCaster = At(vulpix, 700);
-                var blownA = At(munchlax, 900);
-                var blownB = At(deerling, 1100);
+                var breezeCaster = At(vulpix, 400);
+                var midMate = At(munchlax, 650);
+                var edgeMate = At(deerling, 1400);
                 string? castSound = null;
                 int breezesDrawn = 0;
                 var wallSounds = new List<string>();
-                var breezeHits = new List<(double X, int Side)>();
+                var midHits = new List<(double X, int Side)>();
+                var edgeHits = new List<(double X, int Side)>();
                 breezeCaster.SoundRequested += s => castSound ??= s;
                 breezeCaster.BreezeTriggered += _ => breezesDrawn++;
-                foreach (var mate in new[] { blownA, blownB })
-                {
-                    mate.SoundRequested += s => wallSounds.Add(s);
-                    mate.WallBonked += (x, _, side) => breezeHits.Add((x, side));
-                }
+                midMate.SoundRequested += s => wallSounds.Add(s);
+                midMate.WallBonked += (x, _, side) => midHits.Add((x, side));
+                edgeMate.SoundRequested += s => wallSounds.Add(s);
+                edgeMate.WallBonked += (x, _, side) => edgeHits.Add((x, side));
                 if (!breezeCaster.DoAction("action_icy_breeze")) Fail("Icy Breeze did not start");
                 bool showedBreeze = false;
                 Run(3.0, () => showedBreeze |= breezeCaster.Clip == "action_icy_breeze");
                 if (!showedBreeze) Fail("Icy Breeze was never shown by the caster");
                 if (castSound != "icy_breeze.wav") Fail($"Icy Breeze should ask for its own sound, not '{castSound}'");
                 if (breezesDrawn == 0) Fail("no breeze was drawn for Icy Breeze");
-                if (breezeHits.Count != 2 || breezeHits.Any(hit => hit.Side != 1))
-                    Fail($"{breezeHits.Count} mate(s) hit a wall in Icy Breeze, and both should have hit the right one");
-                if (wallSounds.Count != 2 || wallSounds.Any(s => s != "wall_bonk.wav"))
-                    Fail("each wall impact should ask for its sound: " + string.Join(", ", wallSounds));
-                double breezeGap = Math.Abs(Dip(blownA.FootX, 1) - Dip(blownB.FootX, 1));
-                if (Math.Abs(breezeGap - 48) > 1) Fail($"the two should land 48 DIP apart, and landed {breezeGap:0.0} apart");
-                if (blownA.State != MateState.Idle || blownB.State != MateState.Idle)
-                    Fail($"a mate did not settle after Icy Breeze: {blownA.State}, {blownB.State}");
-                Note($"Icy Breeze blew two mates into the right wall, played '{castSound}' and '{string.Join("', '", wallSounds)}', and landed them {breezeGap:0.0} DIP apart");
+                if (midHits.Count != 0) Fail($"the centered mate should stop mid-screen, not hit a wall {midHits.Count} time(s)");
+                if (edgeHits.Count != 1 || edgeHits[0].Side != 1)
+                    Fail($"the edge mate had {edgeHits.Count} wall hit(s) in Icy Breeze, expected 1 on the right wall");
+                if (wallSounds.Count != 1 || wallSounds[0] != "wall_bonk.wav")
+                    Fail("only the edge wall impact should ask for wall_bonk.wav: " + string.Join(", ", wallSounds));
+                double midSlideDist = Dip(midMate.FootX, 1) - 650;
+                if (midSlideDist < 200) Fail($"the centered mate only slid {midSlideDist:0.#} DIP in Icy Breeze");
+                if (midMate.State != MateState.Idle || edgeMate.State != MateState.Idle)
+                    Fail($"a mate did not settle after Icy Breeze: {midMate.State}, {edgeMate.State}");
+                Note($"Icy Breeze slid the centered mate {midSlideDist:0} DIP to a mid-screen stop and bonked the edge mate off the right wall with '{castSound}' and '{wallSounds[0]}'");
                 Clear();
             }),
             // The breeze over the desktop: one window, kept and used again, that is click-through,

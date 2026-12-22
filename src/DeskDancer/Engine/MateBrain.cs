@@ -73,11 +73,13 @@ public sealed class MateBrain
     WallImpactSpec _wallImpact = new();
     WindPhase _windPhase;
     double _windPhaseTime, _windFlightTime, _windVxDip, _windVyDip, _windWallDip;
+    double _windDistanceScale = 1.0, _windPeakSpeedDip, _windPushSeconds;
+    bool _windHitWall;
     int _windDir = 1, _windTargetIndex;
     string? _reactClip;
     double _reactTime, _reactDuration;
 
-    enum WindPhase { Flight, WallSquash, Rebound, Recovery }
+    enum WindPhase { Flight, Skid, WallSquash, Rebound, Recovery }
 
     public MateBrain(BeatClock clock, Conductor conductor, Settings settings, ICharacter character, Random? rng = null)
     {
@@ -1231,7 +1233,7 @@ public sealed class MateBrain
         SetState(MateState.React, _reactDuration, 0.15);
     }
 
-    /// <summary>Starts a gust of wind: flying with it into a wall, then bouncing back and shivering.</summary>
+    /// <summary>Starts a gust of wind: pushed along by the breeze, then skidding to a stop or bouncing off a wall if it reaches one.</summary>
     void StartWindGust(MateEffectMessage message)
     {
         var interaction = message.Interaction;
@@ -1259,6 +1261,25 @@ public sealed class MateBrain
         }
         _reactClip = _character.HasClip("walk") ? "walk" : _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
         _character.Prepare(_reactClip);
+
+        double s = Scaling > 0 ? Scaling : 1;
+        double loDip = (Left + EdgeMargin * H) / s, hiDip = (Right - EdgeMargin * H) / s;
+        double spanDip = Math.Max(400.0, hiDip - loDip);
+        double casterXDip = message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0;
+        double mateXDip = FootX / s;
+        double signedDx = (mateXDip - casterXDip) * _windDir;
+        // Mates downwind take the full front of the gust; mates behind the caster still get nudged, just softer.
+        double effectiveDist = signedDx >= 0 ? signedDx : Math.Abs(signedDx) * 1.35 + 220.0;
+        double falloff = interaction.DistanceFalloffDip > 0 ? interaction.DistanceFalloffDip : Math.Max(600.0, spanDip * 0.65);
+        double frac = Math.Clamp(effectiveDist / falloff, 0.0, 1.0);
+        _windDistanceScale = Lerp(1.0, interaction.MinDistanceScale, frac);
+        // Scale peak speed with the monitor width so a typical slide covers a sensible fraction of the desktop.
+        double baseSpeed = Math.Min(interaction.MaxWindSpeedDipPerSec, Math.Clamp(0.80 * spanDip, 950.0, 1450.0));
+        _windPeakSpeedDip = baseSpeed * _windDistanceScale;
+        double durationSec = Math.Max(0.05, interaction.DurationMs / 1000.0);
+        _windPushSeconds = Math.Min(Math.Max(0.05, interaction.GustPushMs / 1000.0), durationSec);
+        _windHitWall = false;
+
         _windPhaseTime = 0;
         _windFlightTime = 0;
         _windVxDip = 0;
@@ -1276,7 +1297,7 @@ public sealed class MateBrain
         }
 
         _windPhase = WindPhase.Flight;
-        _reactDuration = (interaction.DurationMs + 1500) / 1000.0 + _wallImpact.SquashMs / 1000.0 + _wallImpact.StunMs / 1000.0;
+        _reactDuration = _windPushSeconds + 3.0 + _wallImpact.SquashMs / 1000.0 + _wallImpact.StunMs / 1000.0;
         SetState(MateState.React, _reactDuration, 0.15);
     }
 
@@ -1284,6 +1305,10 @@ public sealed class MateBrain
     void CancelReaction()
     {
         _wind = null;
+        _windHitWall = false;
+        _windDistanceScale = 1.0;
+        _windPeakSpeedDip = 0;
+        _windPushSeconds = 0;
         _reactClip = null;
         _reactTime = 0;
         _windPhaseTime = 0;
@@ -1335,11 +1360,32 @@ public sealed class MateBrain
         return f;
     }
 
+    /// <summary>Stops the mate against a wall during a gust and plans the rebound away from it.</summary>
+    void HitWindWall(double xDip, double loDip, double hiDip, double s)
+    {
+        _windHitWall = true;
+        xDip = Math.Clamp(xDip, loDip, hiDip);
+        _baseX = xDip * s;
+        _windWallDip = xDip;
+        _windPhase = WindPhase.WallSquash;
+        _windPhaseTime = 0;
+        SoundRequested?.Invoke("wall_bonk.wav");
+        WallBonked?.Invoke(_windDir > 0 ? Right : Left, FootY - H * 0.5, _windDir);
+        FrostPuff();
+        double rebound = -_windVxDip * _wallImpact.Restitution;
+        rebound = -_windDir * Math.Max(Math.Abs(rebound), 260);
+        double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
+        double steer = Math.Clamp(scatter - xDip, -600, 600);
+        _windVxDip = rebound + steer * 0.5;
+        _windVyDip = _wallImpact.BounceLiftDipPerSec;
+    }
+
     /// <summary>
-    /// The gust of wind, in four parts: flying with it into a wall, squashed against it,
-    /// bouncing back up and inwards, and shivering where it lands. All of it is worked out
-    /// in device-independent pixels, so it looks the same at every display scaling, and the
-    /// feet are kept on the screen's floor throughout.
+    /// The gust of wind, in five parts: pushed along by the breeze, skidding down under floor
+    /// friction, and either stopping mid-screen or—when it reaches the edge—squashing against
+    /// the wall and bouncing back before shivering to a settle. All of it is worked out in
+    /// device-independent pixels, so it looks the same at every display scaling, and the feet
+    /// are kept on the screen's floor throughout.
     /// </summary>
     MoveFrame WindFrame(double dt, out string clip)
     {
@@ -1354,37 +1400,22 @@ public sealed class MateBrain
             case WindPhase.Flight:
             {
                 _windFlightTime += dt;
-                _windVxDip = Math.Clamp(_windVxDip + _windDir * wind.GustAccelDipPerSec2 * dt,
-                    -wind.MaxWindSpeedDipPerSec, wind.MaxWindSpeedDipPerSec);
+                double accel = wind.GustAccelDipPerSec2 * (0.65 + 0.35 * _windDistanceScale);
+                _windVxDip = Math.Clamp(_windVxDip + _windDir * accel * dt,
+                    -_windPeakSpeedDip, _windPeakSpeedDip);
                 double xDip = FootX / s + _windVxDip * dt;
                 if (_windDir > 0 ? xDip >= hiDip : xDip <= loDip)
                 {
-                    // The wall: stop there, and plan the bounce.
-                    xDip = Math.Clamp(xDip, loDip, hiDip);
-                    _baseX = xDip * s;
-                    _windWallDip = xDip;
-                    _windPhase = WindPhase.WallSquash;
-                    _windPhaseTime = 0;
-                    SoundRequested?.Invoke("wall_bonk.wav");
-                    WallBonked?.Invoke(_windDir > 0 ? Right : Left, FootY - H * 0.5, _windDir);
-                    FrostPuff();
-                    double rebound = -_windVxDip * _wallImpact.Restitution;
-                    rebound = -_windDir * Math.Max(Math.Abs(rebound), 260);
-                    double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
-                    double steer = Math.Clamp(scatter - xDip, -600, 600);
-                    _windVxDip = rebound + steer * 0.5;
-                    _windVyDip = _wallImpact.BounceLiftDipPerSec;
+                    HitWindWall(xDip, loDip, hiDip, s);
                 }
                 else
                 {
                     _baseX = xDip * s;
-                }
-
-                // An endless desktop has no wall to hit: slow down and recover instead.
-                if (_windFlightTime > (wind.DurationMs + 1500) / 1000.0)
-                {
-                    _windVxDip = 0;
-                    EnterRecovery();
+                    if (_windFlightTime >= _windPushSeconds)
+                    {
+                        _windPhase = WindPhase.Skid;
+                        _windPhaseTime = 0;
+                    }
                 }
 
                 f.Body.Lean = _windDir * 14;
@@ -1395,6 +1426,42 @@ public sealed class MateBrain
                 f.Limbs.Face = Face.Wide;
                 f.Limbs.ArmL = 150 + 20 * Math.Sin(_stateTime * 24);
                 f.Limbs.ArmR = 150 - 20 * Math.Sin(_stateTime * 24);
+                break;
+            }
+
+            case WindPhase.Skid:
+            {
+                _windPhaseTime += dt;
+                double decel = wind.SkidDecelDipPerSec2 * dt;
+                if (Math.Abs(_windVxDip) <= decel) _windVxDip = 0;
+                else _windVxDip -= Math.Sign(_windVxDip) * decel;
+
+                double xDip = FootX / s + _windVxDip * dt;
+                if (_windDir > 0 ? xDip >= hiDip : xDip <= loDip)
+                {
+                    HitWindWall(xDip, loDip, hiDip, s);
+                }
+                else
+                {
+                    _baseX = xDip * s;
+                }
+
+                double speedFrac = _windPeakSpeedDip > 1 ? Math.Clamp(Math.Abs(_windVxDip) / _windPeakSpeedDip, 0, 1) : 0;
+                f.Body.Lean = -_windDir * 10 * speedFrac;
+                f.Body.ScaleX = 1 + 0.04 * speedFrac;
+                f.Body.ScaleY = 1 - 0.04 * speedFrac;
+                f.Body.Facing = _windDir;
+                f.Body.Y = 0;
+                f.Limbs.Face = Face.Dizzy;
+                f.Limbs.ArmL = 120 + 25 * speedFrac;
+                f.Limbs.ArmR = 120 + 25 * speedFrac;
+
+                if (_windPhase == WindPhase.Skid && (Math.Abs(_windVxDip) <= 15.0 || _windPhaseTime > 3.0))
+                {
+                    _windVxDip = 0;
+                    _windHitWall = false;
+                    EnterRecovery();
+                }
                 break;
             }
 
@@ -1450,9 +1517,11 @@ public sealed class MateBrain
             case WindPhase.Recovery:
             {
                 _windPhaseTime += dt;
-                double stunSec = Math.Max(0.05, _wallImpact.StunMs / 1000.0);
+                double baseStun = Math.Max(0.05, _wallImpact.StunMs / 1000.0);
+                double stunSec = _windHitWall || !SupportsWindowMovement ? baseStun : Math.Clamp(baseStun * 0.5, 0.25, 0.45);
                 double decay = Math.Max(0, 1 - _windPhaseTime / stunSec);
-                double shiverDip = Math.Sin(_windPhaseTime * 45.0) * 4.0 * decay;
+                double amp = _windHitWall || !SupportsWindowMovement ? 4.0 : 2.0;
+                double shiverDip = Math.Sin(_windPhaseTime * 45.0) * amp * decay;
                 // Body.X is in heights, so this is exactly the same shiver at every scaling.
                 f.Body.X = shiverDip * s / H;
                 f.Body.ScaleX = 1 + 0.02 * Math.Sin(_windPhaseTime * 30);
@@ -1463,6 +1532,7 @@ public sealed class MateBrain
                     // The shiver is only a drawing: where it stands is where it settled.
                     double settledX = _baseX;
                     _wind = null;
+                    _windHitWall = false;
                     _reactClip = null;
                     SetState(MateState.Idle, RandomIdle(), 0.3);
                     _baseX = settledX;
