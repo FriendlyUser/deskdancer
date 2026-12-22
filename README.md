@@ -231,8 +231,10 @@ Provenance is in [characters/pikachu/_source](characters/pikachu/_source/README.
 
 **Eevee** (#133) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
 collection (strict lateral right-facing walk cycle, zero magenta fringe, grounded paw
-baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump**, with
-**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
+baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Swift
+Star Swirl** (a data-driven `force_clip` move that gets nearby mates dancing), **Quick
+Attack Zoom**, **Tail Whip Twirl**, **Helping Hand Cheer**, and **Sand Attack Shuffle**,
+with **Look Around** and **Yawn** actions. Pick it under **Character**, or start with
 `--character eevee`. Provenance is in
 [characters/eevee/_source](characters/eevee/_source/README.md).
 
