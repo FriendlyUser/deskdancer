@@ -169,6 +169,15 @@
       ],
       "loop": true,
       "name": "Heavy Rollout"
+    },
+    "dance_yawn_pop": {
+      "file": "dance_yawn_pop.webp",
+      "anchor": [
+        255.5,
+        475.0
+      ],
+      "loop": true,
+      "name": "Yawn Bubble Pop"
     }
   }
 }
