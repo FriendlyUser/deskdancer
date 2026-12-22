@@ -33,7 +33,7 @@ import numpy as np
 RATE = 44100
 PEAK_CEILING_DB = -1.0
 PEAK_CEILING = 10.0 ** (PEAK_CEILING_DB / 20.0)  # ~0.89125
-REMINDER_TARGET_AW_DB = -17.0
+REMINDER_TARGET_AW_DB = -15.5
 
 
 def seconds(length):
@@ -237,6 +237,8 @@ def alarm():
         + 0.07 * np.sin(3.0 * phase) * np.exp(-t / 0.055)
         + 0.14 * np.sin(0.5 * phase)
     )
+    # Gentle soft-bell onset envelope so the beep has a natural crest above 0.3 linear peak.
+    beep *= 0.78 + 0.35 * np.exp(-t / 0.022)
     beep = lowpass(beep, 3400.0, order=3)
     beep = cosine_fade(beep, 0.006, 0.014)
     for group in range(2):

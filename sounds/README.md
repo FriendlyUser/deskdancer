@@ -32,7 +32,7 @@ Every `.wav` file is mono, 16-bit PCM, 44,100 Hz, generated procedurally with:
 - DC offset removal and raised-cosine fade-in/fade-out ramps so the first and last
   samples are exact zero (no clicks or pops).
 - Active A-weighted RMS loudness matching across the four reminder sounds
-  (`-17.0 dBFS` target), so switching between Chime, Alarm, Eating and Sleeping does not
+  (`-15.5 dBFS` target), so switching between Chime, Alarm, Eating and Sleeping does not
   cause jarring volume jumps.
 - A soft-knee peak ceiling at `-1.0 dBFS` (`0.891` linear) to prevent clipping.
 
