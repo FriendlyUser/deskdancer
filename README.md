@@ -242,10 +242,10 @@ baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump
 (strict lateral right-facing walk cycle, zero magenta fringe, grounded feet). Its dances
 are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Belly Drum Beat**, **Heavy
 Rollout**, **Yawn Bubble Pop**, **Rest Recovery Groove**, and **Giga Impact Stomp**, with
-**Look Around**, **Yawn**, **Snack Feast Nap**, and **Body Slam** (a dedicated leap-and-squash animation
-driving a `slam_bounce` interaction that sends a floor shockwave across the screen,
-launching other mates upward with distance falloff and a dampened landing hop). Pick it
-under **Character**, or start with `--character snorlax`. Provenance is in
+**Look Around**, **Yawn**, **Snack Feast Nap**, and **Body Slam** (a dedicated leap and
+squash animation driving a `slam_bounce` interaction that sends a floor shockwave across
+the screen, launching other mates upward with distance falloff and a dampened landing
+hop). Pick it under **Character**, or start with `--character snorlax`. Provenance is in
 [characters/snorlax/_source](characters/snorlax/_source/README.md).
 
 ![Deerling in five poses](docs/deerling.png)

@@ -3,8 +3,8 @@
 
 Uses outline-preserving soft key-excess alpha keying (no harsh binary erosion), enclosed
 key-pocket removal, optional preservation of nearby non-key VFX pieces (stars, bubbles,
-leaves, petals, flames, sparks, dust), nearest-interior color decontamination, and strict
-downscale-only normalization matched to characters/<slug>/idle.webp.
+leaves, petals, flames, sparks, dust), nearest-interior color decontamination, and
+idle-height normalization matched to characters/<slug>/idle.webp.
 
 Examples:
     python3 tools/build_move_clip.py snorlax action_body_slam sheet.jpg --key green --mode single --durations 150,150,260,200 --loop 1 --name "Body Slam"
@@ -62,7 +62,7 @@ def despill_rgb(rgb: np.ndarray, excess: np.ndarray, key: str, mask: np.ndarray)
     return out
 
 
-def key_cell(cell_rgb: np.ndarray, key: str, keep_vfx: bool) -> Image.Image:
+def key_cell(cell_rgb: np.ndarray, key: str, keep_vfx: bool, despill_interior: bool = False, fill_holes: bool = True) -> Image.Image:
     arr = cell_rgb.astype(np.float32)
     h, w, _ = arr.shape
     excess, is_key, strong = key_metrics(arr, key)
@@ -102,7 +102,8 @@ def key_cell(cell_rgb: np.ndarray, key: str, keep_vfx: bool) -> Image.Image:
     else:
         fg_mask = flab == largest
 
-    fg_mask = ndimage.binary_fill_holes(fg_mask)
+    if fill_holes:
+        fg_mask = ndimage.binary_fill_holes(fg_mask)
 
     # Smooth alpha on the 2-pixel outer boundary band from key excess (preserves thin outlines!).
     dist_from_bg = ndimage.distance_transform_edt(fg_mask)
@@ -120,9 +121,9 @@ def key_cell(cell_rgb: np.ndarray, key: str, keep_vfx: bool) -> Image.Image:
     fringe_zone = (~clean_interior) & ((alpha < 0.99) | (excess > 12.0))
     out_rgb[fringe_zone] = arr[indices[0][fringe_zone], indices[1][fringe_zone]]
 
-    # Despill outer edge band (safe even when VFX has secondary colors).
+    # Despill outer edge band (or full foreground when requested for translucent VFX).
     new_excess, _, _ = key_metrics(out_rgb, key)
-    despill_zone = (dist_from_bg <= 2.5) & (alpha > 0.0)
+    despill_zone = (alpha > 0.0) if despill_interior else ((dist_from_bg <= 2.5) & (alpha > 0.0))
     out_rgb = despill_rgb(out_rgb, new_excess, key, despill_zone)
 
     alpha_u8 = np.clip(np.round(alpha * 255.0), 0, 255).astype(np.uint8)
@@ -175,6 +176,8 @@ def main() -> None:
     parser.add_argument("--name", help="Display name in character.json (preserves existing if omitted)")
     parser.add_argument("--sound", help="Optional WAV filename in sounds/")
     parser.add_argument("--no-vfx", action="store_true", help="Keep only the single largest component")
+    parser.add_argument("--despill-interior", action="store_true", help="Also despill chroma-key bleed inside translucent foreground VFX (e.g. bubbles)")
+    parser.add_argument("--no-fill-holes", action="store_true", help="Do not fill enclosed chroma-key holes inside foreground (useful for translucent bubbles/rings)")
     parser.add_argument("--update-json", action="store_true", default=True, help="Update characters/<slug>/character.json")
     parser.add_argument("--qa-strip", type=Path, help="Optional path for side-by-side dark/light QA strip")
     args = parser.parse_args()
@@ -199,7 +202,7 @@ def main() -> None:
     for ci in keep_indices:
         r, c = grid_coords[ci]
         cell = sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
-        rgba = key_cell(np.asarray(cell), args.key, keep_vfx=not args.no_vfx)
+        rgba = key_cell(np.asarray(cell), args.key, keep_vfx=not args.no_vfx, despill_interior=args.despill_interior, fill_holes=not args.no_fill_holes)
         bbox = rgba.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
         if bbox is None:
             raise RuntimeError(f"{args.sheet.name} cell {ci} is empty")
@@ -301,7 +304,8 @@ def main() -> None:
         if args.sound:
             entry["sound"] = args.sound
         cj["clips"][args.clip_id] = entry
-        cj_path.write_text(json.dumps(cj, indent=2) + "\n", encoding="utf-8")
+        with cj_path.open("w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(cj, indent=2) + "\n")
 
     if args.qa_strip:
         with Image.open(pack_dir / "idle.webp") as im:
