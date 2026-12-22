@@ -72,6 +72,51 @@
       "loop": true,
       "name": "Star Jump"
     },
+    "dance_belly_drum": {
+      "file": "dance_belly_drum.webp",
+      "anchor": [
+        255.2,
+        475.0
+      ],
+      "loop": true,
+      "name": "Belly Drum Beat"
+    },
+    "dance_rollout": {
+      "file": "dance_rollout.webp",
+      "anchor": [
+        255.5,
+        475.5
+      ],
+      "loop": true,
+      "name": "Heavy Rollout"
+    },
+    "dance_yawn_pop": {
+      "file": "dance_yawn_pop.webp",
+      "anchor": [
+        255.5,
+        475.0
+      ],
+      "loop": true,
+      "name": "Yawn Bubble Pop"
+    },
+    "dance_rest_groove": {
+      "file": "dance_rest_groove.webp",
+      "anchor": [
+        255.5,
+        475.0
+      ],
+      "loop": true,
+      "name": "Rest Recovery Groove"
+    },
+    "dance_giga_stomp": {
+      "file": "dance_giga_stomp.webp",
+      "anchor": [
+        255.5,
+        475.0
+      ],
+      "loop": true,
+      "name": "Giga Impact Stomp"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
@@ -91,17 +136,17 @@
       "name": "Yawn"
     },
     "action_body_slam": {
-      "file": "dance_star_jump.webp",
+      "file": "action_body_slam.webp",
       "anchor": [
-        256.0,
-        476.0
+        255.0,
+        470.0
       ],
       "name": "Body Slam",
       "loop": false,
       "sound": "body_slam.wav",
       "interaction": {
         "type": "slam_bounce",
-        "triggerFrame": 10,
+        "triggerFrame": 2,
         "target": "all_other_mates_same_monitor",
         "cooldownMs": 8000,
         "interruptStates": [
@@ -124,6 +169,15 @@
           "tintHex": "#D9C3A3"
         }
       }
+    },
+    "action_snack_feast": {
+      "file": "action_snack_feast.webp",
+      "anchor": [
+        255.5,
+        475.0
+      ],
+      "loop": false,
+      "name": "Snack Feast Nap"
     }
   }
 }
