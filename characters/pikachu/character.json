@@ -1,0 +1,124 @@
+{
+  "name": "Pikachu",
+  "height": 150,
+  "facing": "right",
+  "removeBackground": false,
+  "clips": {
+    "idle": {
+      "file": "idle.webp",
+      "anchor": [
+        259.5,
+        471.0
+      ],
+      "loop": true
+    },
+    "walk": {
+      "file": "walk.webp",
+      "anchor": [
+        258.0,
+        471.0
+      ],
+      "loop": true
+    },
+    "sit": {
+      "file": "sit.webp",
+      "anchor": [
+        271.8,
+        471.0
+      ],
+      "loop": true
+    },
+    "sleep": {
+      "file": "sleep.webp",
+      "anchor": [
+        248.0,
+        471.0
+      ],
+      "loop": true
+    },
+    "dance": {
+      "file": "dance.webp",
+      "anchor": [
+        260.5,
+        471.0
+      ],
+      "loop": true,
+      "name": "Dance"
+    },
+    "dance_happy_bounce": {
+      "file": "dance_happy_bounce.webp",
+      "anchor": [
+        271.5,
+        471.0
+      ],
+      "loop": true,
+      "name": "Happy Bounce"
+    },
+    "dance_spin": {
+      "file": "dance_spin.webp",
+      "anchor": [
+        257.0,
+        471.0
+      ],
+      "loop": true,
+      "name": "Spin"
+    },
+    "dance_star_jump": {
+      "file": "dance_star_jump.webp",
+      "anchor": [
+        265.0,
+        455.5
+      ],
+      "loop": true,
+      "name": "Star Jump"
+    },
+    "action_look_around": {
+      "file": "action_look_around.webp",
+      "anchor": [
+        258.5,
+        471.0
+      ],
+      "loop": false,
+      "name": "Look Around"
+    },
+    "action_yawn": {
+      "file": "action_yawn.webp",
+      "anchor": [
+        250.0,
+        471.0
+      ],
+      "loop": false,
+      "name": "Yawn"
+    },
+    "action_thunderbolt": {
+      "file": "dance_star_jump.webp",
+      "anchor": [
+        265.0,
+        455.5
+      ],
+      "name": "Thunderbolt",
+      "loop": false,
+      "sound": "thunderbolt.wav",
+      "interaction": {
+        "type": "electric_shock",
+        "triggerFrame": 6,
+        "target": "all_within_range_same_monitor",
+        "maxRangeDip": 500,
+        "cooldownMs": 45000,
+        "shock": {
+          "hitstopMs": 200,
+          "knockbackSpeedDipPerSec": 520,
+          "knockbackLiftDipPerSec": -260,
+          "dragPerSec": 6.5,
+          "stunMs": 1100,
+          "wallRestitution": 0.25
+        },
+        "vfx": {
+          "style": "thunderbolt",
+          "particleCount": 28,
+          "tintHex": "#FFE047"
+        }
+      }
+    }
+  }
+}

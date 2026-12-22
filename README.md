@@ -193,6 +193,40 @@ edge if they start near it.
 Pick it under **Character**, or start with `--character vulpix`. How it
 was made is in [characters/vulpix/_source](characters/vulpix/_source/README.md).
 
+![Bulbasaur in five poses](docs/bulbasaur.png)
+
+**Bulbasaur** (#001) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
+collection (animated `.webp` clips, zero magenta fringe, grounded foot baseline). Its
+dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump**, with **Look
+Around** and **Yawn** actions. Pick it under **Character**, or start with
+`--character bulbasaur`. Provenance is in
+[characters/bulbasaur/_source](characters/bulbasaur/_source/README.md).
+
+![Charmander in five poses](docs/charmander.png)
+
+**Charmander** (#004) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
+collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
+**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
+`--character charmander`. Provenance is in
+[characters/charmander/_source](characters/charmander/_source/README.md).
+
+![Squirtle in five poses](docs/squirtle.png)
+
+**Squirtle** (#007) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
+collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
+**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
+`--character squirtle`. Provenance is in
+[characters/squirtle/_source](characters/squirtle/_source/README.md).
+
+![Pikachu in five poses](docs/pikachu.png)
+
+**Pikachu** (#025) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
+collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
+**Look Around**, **Yawn**, and **Thunderbolt** (a data-driven `electric_shock`
+interaction that zaps nearby mates with lightning arcs, hitstop, a radial hop, and
+static stun). Pick it under **Character**, or start with `--character pikachu`.
+Provenance is in [characters/pikachu/_source](characters/pikachu/_source/README.md).
+
 ![Deerling in five poses](docs/deerling.png)
 
 **Deerling**, in its spring form, is a pink fawn with a flower on its head, animated
