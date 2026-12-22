@@ -23,6 +23,8 @@ public sealed class BreezeOverlayWindow : Window
     const double FadeInSeconds = 0.12, FadeOutSeconds = 0.45;
     /// <summary>How long a burst of frost where a mate hit a wall lasts, in seconds.</summary>
     const double WallBurstSeconds = 0.9;
+    /// <summary>How long an electric shock arc flashes, and how often its jagged shape re-rolls.</summary>
+    const double ShockArcSeconds = 0.26, ShockJitterSeconds = 0.05;
 
     readonly BreezeView _view;
     readonly Stopwatch _watch = Stopwatch.StartNew();
@@ -30,8 +32,10 @@ public sealed class BreezeOverlayWindow : Window
     readonly List<Flake> _flakes = [];
     readonly List<Ribbon> _ribbons = [];
     readonly List<WallBurst> _bursts = [];
+    readonly List<ShockArc> _shockArcs = [];
+    readonly List<Spark> _shockSparks = [];
 
-    bool _playing, _framePending;
+    bool _playing, _breezeActive, _framePending;
     double _elapsed, _lastTick, _duration, _width = 1, _height = 1, _scaling = 1;
     PixelPoint _origin;
     int _direction = 1;
@@ -63,9 +67,15 @@ public sealed class BreezeOverlayWindow : Window
     /// <summary>How many bursts of frost at a wall have been made in all.</summary>
     public int WallBurstCount { get; private set; }
 
-    /// <summary>What is moving now: the drifting flakes, the ribbons, and sparks still flying.</summary>
+    /// <summary>How many electric shock lightning arcs have been made in all.</summary>
+    public int ShockArcCount { get; private set; }
+
+    /// <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, and electric sparks.</summary>
     public int ActiveParticleCount =>
-        _flakes.Count + _ribbons.Count + _bursts.Sum(burst => burst.Sparks.Count(spark => spark.Life < spark.MaxLife));
+        _flakes.Count + _ribbons.Count
+        + _bursts.Sum(burst => burst.Sparks.Count(spark => spark.Life < spark.MaxLife))
+        + _shockArcs.Count(arc => _elapsed - arc.At < ShockArcSeconds)
+        + _shockSparks.Count(spark => spark.Life < spark.MaxLife);
 
     /// <summary>
     /// For the checks: true makes <see cref="Trigger"/> behave as it does where a window cannot
@@ -115,9 +125,110 @@ public sealed class BreezeOverlayWindow : Window
         _elapsed = 0;
         _lastTick = _watch.Elapsed.TotalSeconds;
         Spawn(vfx?.ParticleCount ?? 48);
+        _breezeActive = true;
         _playing = true;
         RequestFrame();
         return true;
+    }
+
+    /// <summary>
+    /// Draws jagged lightning arcs from <paramref name="casterDip"/> to each target in
+    /// <paramref name="targetsDip"/> (or short self-discharge arcs when empty), plus radial
+    /// electric spark bursts. Coordinates are desktop device-independent pixels. Returns
+    /// false without showing anything when click-through is unavailable.
+    /// </summary>
+    public bool TriggerShock(Screen? screen, PixelRect area, double scaling, Point casterDip,
+        IReadOnlyList<Point> targetsDip, BreezeVfxSpec? vfx)
+    {
+        if (ForceUnsupportedOverlay) return false;
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            if (screen == null) return false;
+            area = screen.WorkingArea;
+            if (area.Width <= 0 || area.Height <= 0) return false;
+        }
+        _scaling = scaling > 0 ? scaling : 1;
+        _origin = area.Position;
+        _width = area.Width / _scaling;
+        _height = area.Height / _scaling;
+        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#FFE047");
+
+        Width = _width;
+        Height = _height;
+        if (!IsVisible) Show();
+        Position = area.Position;
+        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
+        if (!ClickThroughApplied)
+        {
+            Stop();
+            return false;
+        }
+
+        if (!_playing)
+        {
+            _elapsed = 0;
+            _lastTick = _watch.Elapsed.TotalSeconds;
+        }
+
+        Point ToLocal(Point dip) => new(
+            Math.Clamp(dip.X - _origin.X / _scaling, 0, _width),
+            Math.Clamp(dip.Y - _origin.Y / _scaling, 0, _height));
+
+        var from = ToLocal(casterDip);
+        if (targetsDip.Count == 0)
+        {
+            // Solo cast: short self-discharge arcs radiating around the caster.
+            int soloArcs = 3;
+            for (int i = 0; i < soloArcs; i++)
+            {
+                double angle = _rng.NextDouble() * Math.PI * 2;
+                double reach = 75 + _rng.NextDouble() * 40;
+                var end = new Point(
+                    Math.Clamp(from.X + Math.Cos(angle) * reach, 0, _width),
+                    Math.Clamp(from.Y + Math.Sin(angle) * reach, 0, _height));
+                _shockArcs.Add(new ShockArc { From = from, To = end, At = _elapsed, Tint = tint, Seed = _rng.Next() });
+                ShockArcCount++;
+            }
+        }
+        else
+        {
+            foreach (var targetDip in targetsDip)
+            {
+                var to = ToLocal(targetDip);
+                _shockArcs.Add(new ShockArc { From = from, To = to, At = _elapsed, Tint = tint, Seed = _rng.Next() });
+                ShockArcCount++;
+            }
+        }
+
+        int totalSparks = Math.Clamp(vfx?.ParticleCount ?? 28, 0, 200);
+        int origins = 1 + targetsDip.Count;
+        int perOrigin = Math.Max(4, totalSparks / origins);
+        SpawnElectricSparks(from, perOrigin, tint);
+        foreach (var targetDip in targetsDip)
+            SpawnElectricSparks(ToLocal(targetDip), perOrigin, tint);
+
+        _playing = true;
+        RequestFrame();
+        return true;
+    }
+
+    void SpawnElectricSparks(Point at, int count, Color tint)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            double angle = _rng.NextDouble() * Math.PI * 2;
+            double speed = 110 + _rng.NextDouble() * 250;
+            _shockSparks.Add(new Spark
+            {
+                X = at.X,
+                Y = at.Y,
+                Vx = Math.Cos(angle) * speed,
+                Vy = Math.Sin(angle) * speed - 45,
+                MaxLife = 0.35 + _rng.NextDouble() * 0.25,
+                Size = 1.4 + _rng.NextDouble() * 1.8,
+                Tint = i % 3 == 0 ? Color.Parse("#FFFDE7") : tint,
+            });
+        }
     }
 
     /// <summary>
@@ -157,9 +268,12 @@ public sealed class BreezeOverlayWindow : Window
     public void Stop()
     {
         _playing = false;
+        _breezeActive = false;
         _flakes.Clear();
         _ribbons.Clear();
         _bursts.Clear();
+        _shockArcs.Clear();
+        _shockSparks.Clear();
         _view.InvalidateVisual();
         if (IsVisible) Hide();
     }
@@ -183,7 +297,11 @@ public sealed class BreezeOverlayWindow : Window
         _elapsed += dt;
         Update(dt);
         _view.InvalidateVisual();
-        if (_elapsed < EndAt || _bursts.Any(burst => _elapsed - burst.At < WallBurstSeconds)) RequestFrame();
+        bool keepBreeze = _breezeActive && _elapsed < EndAt;
+        bool keepBursts = _bursts.Any(burst => _elapsed - burst.At < WallBurstSeconds);
+        bool keepShock = _shockArcs.Any(arc => _elapsed - arc.At < ShockArcSeconds)
+            || _shockSparks.Any(spark => spark.Life < spark.MaxLife);
+        if (keepBreeze || keepBursts || keepShock) RequestFrame();
         else Stop();
     }
 
@@ -217,6 +335,23 @@ public sealed class BreezeOverlayWindow : Window
             }
         }
         _bursts.RemoveAll(burst => _elapsed - burst.At > WallBurstSeconds + 0.5);
+        foreach (var spark in _shockSparks)
+        {
+            if (spark.Life >= spark.MaxLife) continue;
+            spark.Life += dt;
+            spark.X += spark.Vx * dt;
+            spark.Y += spark.Vy * dt;
+            spark.Vx *= Math.Exp(-3.0 * dt);
+            spark.Vy = spark.Vy * Math.Exp(-3.0 * dt) + 220 * dt;
+        }
+        _shockArcs.RemoveAll(arc => _elapsed - arc.At > ShockArcSeconds + 0.1);
+        _shockSparks.RemoveAll(spark => spark.Life >= spark.MaxLife);
+        if (_breezeActive && _elapsed >= EndAt)
+        {
+            _breezeActive = false;
+            _flakes.Clear();
+            _ribbons.Clear();
+        }
     }
 
     void Spawn(int particleCount)
@@ -272,7 +407,7 @@ public sealed class BreezeOverlayWindow : Window
         double fade = Fade();
         double w = Math.Max(1, _width), h = Math.Max(1, _height);
 
-        if (fade > 0.001)
+        if (_breezeActive && fade > 0.001)
         {
             // A breath of frost over the whole screen.
             ctx.DrawRectangle(new SolidColorBrush(Fade(_tint, 0.05 * fade)), null, new Rect(0, 0, w, h));
@@ -336,6 +471,84 @@ public sealed class BreezeOverlayWindow : Window
                 ctx.DrawLine(pen, new Point(spark.X, spark.Y), new Point(spark.X - spark.Vx * 0.03, spark.Y - spark.Vy * 0.03));
             }
         }
+
+        var coreWhite = Color.Parse("#FFFDE7");
+        foreach (var arc in _shockArcs)
+        {
+            double age = _elapsed - arc.At;
+            if (age < 0 || age >= ShockArcSeconds) continue;
+            double alpha = 1.0 - Math.Clamp((age - ShockArcSeconds * 0.4) / (ShockArcSeconds * 0.6), 0, 1);
+            int step = (int)(age / ShockJitterSeconds);
+            var arcRng = new Random(arc.Seed ^ (step * 7919));
+            var main = BuildBolt(arc.From, arc.To, 4, 28, arcRng);
+            var glowPen = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.65)), 7.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var midPen = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.95)), 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var corePen = new Pen(new SolidColorBrush(Fade(coreWhite, alpha)), 1.4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            DrawPolyline(ctx, main, glowPen);
+            DrawPolyline(ctx, main, midPen);
+            DrawPolyline(ctx, main, corePen);
+
+            int branches = 1 + arcRng.Next(2);
+            for (int b = 0; b < branches && main.Count > 2; b++)
+            {
+                var start = main[1 + arcRng.Next(main.Count - 2)];
+                double ang = Math.Atan2(arc.To.Y - arc.From.Y, arc.To.X - arc.From.X) + (arcRng.NextDouble() - 0.5) * 1.4;
+                double len = 28 + arcRng.NextDouble() * 44;
+                var end = new Point(start.X + Math.Cos(ang) * len, start.Y + Math.Sin(ang) * len);
+                var sub = BuildBolt(start, end, 2, 12, arcRng);
+                var subGlow = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.45)), 3.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                var subCore = new Pen(new SolidColorBrush(Fade(coreWhite, alpha * 0.85)), 1.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                DrawPolyline(ctx, sub, subGlow);
+                DrawPolyline(ctx, sub, subCore);
+            }
+        }
+
+        foreach (var spark in _shockSparks)
+        {
+            if (spark.Life >= spark.MaxLife) continue;
+            double alpha = 1 - spark.Life / spark.MaxLife;
+            var pen = new Pen(new SolidColorBrush(Fade(spark.Tint, alpha)), spark.Size, lineCap: PenLineCap.Round);
+            ctx.DrawLine(pen, new Point(spark.X, spark.Y), new Point(spark.X - spark.Vx * 0.032, spark.Y - spark.Vy * 0.032));
+        }
+    }
+
+    static List<Point> BuildBolt(Point from, Point to, int subdivisions, double displacement, Random rng)
+    {
+        var pts = new List<Point> { from, to };
+        double disp = displacement;
+        for (int pass = 0; pass < subdivisions; pass++)
+        {
+            var next = new List<Point>(pts.Count * 2 - 1);
+            for (int i = 0; i < pts.Count - 1; i++)
+            {
+                var a = pts[i];
+                var b = pts[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                double nx = len > 1e-3 ? -dy / len : 0;
+                double ny = len > 1e-3 ? dx / len : 0;
+                double off = (rng.NextDouble() - 0.5) * 2.0 * disp;
+                next.Add(a);
+                next.Add(new Point((a.X + b.X) * 0.5 + nx * off, (a.Y + b.Y) * 0.5 + ny * off));
+            }
+            next.Add(pts[^1]);
+            pts = next;
+            disp *= 0.55;
+        }
+        return pts;
+    }
+
+    static void DrawPolyline(DrawingContext ctx, IReadOnlyList<Point> points, Pen pen)
+    {
+        if (points.Count < 2) return;
+        var geometry = new StreamGeometry();
+        using (var g = geometry.Open())
+        {
+            g.BeginFigure(points[0], false);
+            for (int i = 1; i < points.Count; i++) g.LineTo(points[i]);
+            g.EndFigure(false);
+        }
+        ctx.DrawGeometry(null, pen, geometry);
     }
 
     sealed class BreezeView(BreezeOverlayWindow owner) : Control
@@ -362,5 +575,14 @@ public sealed class BreezeOverlayWindow : Window
     sealed class Spark
     {
         public double X, Y, Vx, Vy, Life, MaxLife, Size;
+        public Color Tint = Colors.White;
+    }
+
+    sealed class ShockArc
+    {
+        public Point From, To;
+        public double At;
+        public Color Tint = Color.Parse("#FFE047");
+        public int Seed;
     }
 }

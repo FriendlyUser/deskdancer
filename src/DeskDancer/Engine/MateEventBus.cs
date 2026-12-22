@@ -137,7 +137,8 @@ public sealed class InProcessMateBus : IMateEventBus
     /// Who an effect reaches: for "nearest_mate", the closest other mate on the same screen
     /// that is not in the hand, if it is within range; for "all_other_mates_same_monitor",
     /// every one of them, nearest to the wall they will hit first, so they land in a row
-    /// rather than on top of each other.
+    /// rather than on top of each other; for "all_within_range_same_monitor", every other
+    /// mate within range, nearest first.
     /// </summary>
     public IReadOnlyList<string> ResolveTargets(MateEffectMessage message)
     {
@@ -160,6 +161,17 @@ public sealed class InProcessMateBus : IMateEventBus
         }
 
         double max = message.Interaction.MaxRangeDip;
+        if (message.Interaction.Target.Equals("all_within_range_same_monitor", StringComparison.OrdinalIgnoreCase))
+        {
+            return others
+                .Select(m => (Mate: m, Distance: Distance(from, Centre(m.BoundsDip))))
+                .Where(p => max <= 0 || p.Distance <= max)
+                .OrderBy(p => p.Distance)
+                .ThenBy(p => p.Mate.MateId, StringComparer.Ordinal)
+                .Select(p => p.Mate.MateId)
+                .ToList();
+        }
+
         var nearest = others
             .Select(m => (Mate: m, Distance: Distance(from, Centre(m.BoundsDip))))
             .Where(p => max <= 0 || p.Distance <= max)

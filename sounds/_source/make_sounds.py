@@ -18,8 +18,9 @@ Reminder sounds (listed in SoundLibrary.BuiltIn):
               on a cozy music box
 
 Effect sounds (loaded via SoundLibrary.EffectBytes, not in BuiltIn):
-  icy_breeze  airy swept wind gust with crystalline high sparkle tones (~1.40 s)
-  wall_bonk   soft cushioned playful thud with brief puff and gentle tinkle (~0.30 s)
+  icy_breeze   airy swept wind gust with crystalline high sparkle tones (~1.40 s)
+  wall_bonk    soft cushioned playful thud with brief puff and gentle tinkle (~0.30 s)
+  thunderbolt  static charge ticks into crisp electric snap and crackling tail (~1.00 s)
 
 To add a future effect sound (e.g. surf_swell, water_splash, thunderbolt), write a
 generator returning (track, target_active_aw_db) and register it in EFFECT_SOUNDS.
@@ -380,6 +381,50 @@ def wall_bonk():
     return track, -25.0
 
 
+def thunderbolt():
+    """Brief static charge ticks into a crisp electric snap and decaying crackle (~1.00 s)."""
+    rng = np.random.default_rng(7373)
+    length = 1.00
+    t = seconds(length)
+    track = np.zeros_like(t)
+
+    # 1. Static charge buildup (0.00 - 0.21 s): rising crisp micro-ticks and gentle hum.
+    for i, at in enumerate((0.02, 0.065, 0.105, 0.140, 0.172, 0.195)):
+        tick_len = 0.014
+        tt = seconds(tick_len)
+        tick = band(rng.standard_normal(len(tt)), 2200.0 + i * 320.0, 8800.0, order=2)
+        tick *= np.exp(-tt / 0.0032) * (0.20 + 0.06 * i)
+        place(track, tick, at)
+    hum_mask = (t <= 0.22).astype(np.float64)
+    hum_freq = 180.0 + 920.0 * (np.clip(t / 0.22, 0.0, 1.0) ** 1.6)
+    hum = np.sin(2.0 * np.pi * np.cumsum(hum_freq) / RATE) * (np.clip(t / 0.22, 0.0, 1.0) ** 1.8) * hum_mask * 0.16
+    track += hum
+
+    # 2. Discharge snap (0.21 s): sharp broadband crack + quick resonant electric arc.
+    dt_arc = np.maximum(0.0, t - 0.21)
+    active = (t >= 0.21).astype(np.float64)
+    crack = band(rng.standard_normal(len(t)), 900.0, 9500.0, order=2) * np.exp(-dt_arc / 0.045) * active
+    buzz_f = 135.0 + 60.0 * np.sin(2.0 * np.pi * 43.0 * dt_arc)
+    bp = 2.0 * np.pi * np.cumsum(buzz_f) / RATE
+    buzz = (0.55 * np.sin(bp) + 0.28 * np.sin(2.0 * bp) + 0.17 * np.sin(3.0 * bp))
+    buzz = band(buzz, 180.0, 2600.0, order=2) * np.exp(-dt_arc / 0.22) * active
+    punch = np.sin(2.0 * np.pi * np.cumsum(65.0 + 185.0 * np.exp(-dt_arc / 0.025)) / RATE) * np.exp(-dt_arc / 0.09) * active
+
+    # 3. Decaying static crackle tail (0.26 - 0.94 s).
+    for i in range(18):
+        at = 0.25 + rng.uniform(0.0, 0.62)
+        fade_k = np.exp(-(at - 0.25) / 0.26)
+        sz = rng.uniform(0.0025, 0.0085)
+        ct = seconds(sz * 4.5)
+        pop = band(rng.standard_normal(len(ct)), 1900.0, 9200.0, order=2) * np.exp(-ct / sz)
+        pop = pop / (np.max(np.abs(pop)) + 1e-9) * rng.uniform(0.14, 0.36) * fade_k
+        place(track, pop, at)
+
+    track += crack * 0.95 + buzz * 0.58 + punch * 0.65
+    track = cosine_fade(track, 0.002, 0.045)
+    return track, -16.5
+
+
 REMINDER_SOUNDS = (
     ("chime", chime),
     ("alarm", alarm),
@@ -390,6 +435,7 @@ REMINDER_SOUNDS = (
 EFFECT_SOUNDS = (
     ("icy_breeze", icy_breeze),
     ("wall_bonk", wall_bonk),
+    ("thunderbolt", thunderbolt),
 )
 
 

@@ -278,19 +278,23 @@ A dance or action can do something to the other mates. Put an `interaction` in i
     }
 
 `type` is `force_clip`, which makes the target play a clip (the first in
-`clipFallbackChain` that it has), or `wind_gust`, which blows it across the screen so it
+`clipFallbackChain` that it has), `wind_gust`, which blows it across the screen so it
 skids to a stop on its own, or squashes against the edge and bounces back if it reaches
-one. The trigger fires once,
+one, or `electric_shock`, which zaps nearby mates with hitstop jitter, a short outward
+hop, and static stun. The trigger fires once,
 `triggerFrame` frames in, or at `triggerSeconds` if that is given. `target` is
-`nearest_mate` or `all_other_mates_same_monitor`, and `maxRangeDip` is how far away it
-still reaches (650 by default; 0 or less is any distance). `interruptStates` are the
+`nearest_mate`, `all_other_mates_same_monitor`, or `all_within_range_same_monitor`, and
+`maxRangeDip` is how far away it
+still reaches (650 by default, or 500 for `electric_shock`; 0 or less is any distance). `interruptStates` are the
 states it may interrupt: idle, walk, sit, sleep, dance, act, fall and react (a nap counts
 as sleep). `cooldownMs` keeps the same clip from doing it again too soon. A `wind_gust`
 can also set `durationMs`, `direction` (`caster_facing`, `left` or `right`),
 `gustAccelDipPerSec2`, `maxWindSpeedDipPerSec`, `gustPushMs`, `skidDecelDipPerSec2`,
 `distanceFalloffDip`, `minDistanceScale`, a `wallImpact` (`restitution`,
 `bounceLiftDipPerSec`, `squashMs`, `stunMs`, `reactionFallbackChain`) and a `vfx`
-(`style`, `particleCount`, `tintHex`).
+(`style`, `particleCount`, `tintHex`). An `electric_shock` can set a `shock` block
+(`hitstopMs`, `knockbackSpeedDipPerSec`, `knockbackLiftDipPerSec`, `dragPerSec`,
+`stunMs`, `wallRestitution`, `reactionFallbackChain`) and a `vfx` block.
 
 ## If it does not show up
 

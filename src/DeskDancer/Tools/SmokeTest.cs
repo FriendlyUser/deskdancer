@@ -1114,6 +1114,100 @@ public static class SmokeTest
                     Fail($"a mate did not settle after Icy Breeze: {midMate.State}, {edgeMate.State}");
                 Note($"Icy Breeze slid the centered mate {midSlideDist:0} DIP to a mid-screen stop and bonked the edge mate off the right wall with '{castSound}' and '{wallSounds[0]}'");
                 Clear();
+
+                // 11. Electric shock: parsing/clamping, radial range targeting, opposite-side
+                //     knockback + hop + stun, no-movement fallback, drag cancel, and sound.
+                using (var shockJson = System.Text.Json.JsonDocument.Parse("""
+                    {
+                      "type": "electric_shock",
+                      "triggerFrame": 6,
+                      "target": "all_within_range_same_monitor",
+                      "maxRangeDip": 500,
+                      "cooldownMs": 45000,
+                      "shock": {
+                        "hitstopMs": 200,
+                        "knockbackSpeedDipPerSec": 520,
+                        "knockbackLiftDipPerSec": -260,
+                        "dragPerSec": 999,
+                        "stunMs": 1100,
+                        "wallRestitution": 9
+                      },
+                      "vfx": { "style": "thunderbolt", "particleCount": 28, "tintHex": "#FFE047" }
+                    }
+                    """))
+                {
+                    var parsed = ClipInteraction.Read(shockJson.RootElement);
+                    if (parsed is not { IsElectricShock: true, Target: "all_within_range_same_monitor", MaxRangeDip: 500, Shock: { } sp }
+                        || sp.DragPerSec != 100 || sp.WallRestitution != 2)
+                        Fail("electric_shock JSON did not parse or clamp as expected");
+                }
+                if (app.SoundLibrary.EffectBytes("thunderbolt.wav") is not { } tbBytes || WavSound.Read(tbBytes) == null)
+                    Fail("thunderbolt.wav should be embedded in the program as a readable WAV");
+                if (SoundLibrary.BuiltIn.Select(sound => sound.Id).ToList() is not ["chime", "alarm", "eating", "sleeping"])
+                    Fail("thunderbolt.wav must not be added to SoundLibrary.BuiltIn");
+
+                foreach (double scaling in new[] { 1.0, 1.5 })
+                {
+                    Clear();
+                    var zap = new ClipInteraction(ClipInteraction.ElectricShock,
+                        Target: "all_within_range_same_monitor", MaxRangeDip: 500,
+                        InterruptStates: [], Shock: new ShockSpec(HitstopMs: 200, KnockbackSpeedDipPerSec: 520,
+                            KnockbackLiftDipPerSec: -260, DragPerSec: 6.5, StunMs: 1100, WallRestitution: 0.25));
+                    var zapCaster = At(vulpix, 800, scaling);
+                    var leftHit = At(munchlax, 550, scaling);
+                    var rightHit = At(deerling, 1050, scaling);
+                    var tooFar = At(kori, 1450, scaling);
+                    var heldMate = At(kori, 700, scaling);
+                    heldMate.BeginDrag();
+                    var otherMon = At(kori, 820, scaling);
+                    otherMon.MonitorIndex = 1;
+                    Run(0.02);
+
+                    var zapMsg = new MateEffectMessage(zapCaster.MateId, "vulpix", "action_thunderbolt", zap, 0, 1,
+                        zapCaster.CurrentBoundsDip(), true, now);
+                    var zapTargets = bus.ResolveTargets(zapMsg);
+                    if (zapTargets.Count != 2 || !zapTargets.Contains(leftHit.MateId) || !zapTargets.Contains(rightHit.MateId))
+                        Fail($"electric_shock targeting at {scaling * 100:0}% returned {zapTargets.Count} target(s)");
+
+                    bus.Broadcast(zapMsg);
+                    Run(0.1);
+                    if (leftHit.State != MateState.React || rightHit.State != MateState.React)
+                        Fail("in-range mates did not enter React during shock hitstop");
+                    Run(2.2);
+                    double leftMove = Dip(leftHit.FootX, scaling) - 550;
+                    double rightMove = Dip(rightHit.FootX, scaling) - 1050;
+                    if (leftMove >= -40 || rightMove <= 40)
+                        Fail($"opposite-side shock targets did not pop outward: left={leftMove:0.#}, right={rightMove:0.#}");
+                    if (leftHit.State != MateState.Idle || rightHit.State != MateState.Idle)
+                        Fail($"shocked mates did not recover to Idle: {leftHit.State}, {rightHit.State}");
+                    if (tooFar.State == MateState.React || otherMon.State == MateState.React)
+                        Fail("out-of-range or other-monitor mate reacted to electric_shock");
+                    heldMate.EndDrag();
+                }
+
+                // In-place fallback when window movement is unsupported + drag cancel mid-shock.
+                Clear();
+                var fbCaster = At(vulpix, 800);
+                var fbTarget = At(munchlax, 1000);
+                fbTarget.SupportsWindowMovement = false;
+                double fbStart = fbTarget.FootX;
+                var fbZap = new ClipInteraction(ClipInteraction.ElectricShock, Target: "all_within_range_same_monitor", MaxRangeDip: 500, InterruptStates: []);
+                bus.Broadcast(new MateEffectMessage(fbCaster.MateId, "vulpix", "action_thunderbolt", fbZap, 0, 1,
+                    fbCaster.CurrentBoundsDip(), true, now));
+                Run(0.35);
+                if (fbTarget.State != MateState.React || Math.Abs(fbTarget.FootX - fbStart) > 4.5)
+                    Fail("shocked mate without window movement slid sideways");
+                Run(1.6);
+                if (fbTarget.State != MateState.Idle || Math.Abs(fbTarget.FootX - fbStart) > 0.01)
+                    Fail("shocked mate without window movement did not settle back in place");
+                bus.Broadcast(new MateEffectMessage(fbCaster.MateId, "vulpix", "action_thunderbolt", fbZap, 0, 1,
+                    fbCaster.CurrentBoundsDip(), true, now));
+                Run(0.1);
+                fbTarget.BeginDrag();
+                if (fbTarget.State != MateState.Drag) Fail("dragging a shocked mate did not cancel the shock");
+                fbTarget.EndDrag();
+                Note("electric_shock parses, targets within range, pops opposite sides radially, respects no-movement fallback and drag cancel, and loads thunderbolt.wav");
+                Clear();
             }),
             // The breeze over the desktop: one window, kept and used again, that is click-through,
             // never takes the focus, and only draws (and asks for frames) while a gust is playing.
@@ -1156,6 +1250,13 @@ public static class SmokeTest
                 overlay.ForceUnsupportedOverlay = true;
                 if (overlay.Trigger(null, First().ScreenArea, ScreenUnits.PerDip(First()), -1, null, 400) || overlay.IsPlaying || overlay.IsVisible)
                     Fail("with click-through impossible, it was started anyway");
+                var shockInteraction = new ClipInteraction(ClipInteraction.ElectricShock,
+                    Target: "all_within_range_same_monitor", MaxRangeDip: 500,
+                    InterruptStates: [], Vfx: new BreezeVfxSpec("thunderbolt", 28, "#FFE047"));
+                var shockMsg = new MateEffectMessage("test-mate", "vulpix", "action_thunderbolt", shockInteraction, 0, 1,
+                    First().Brain.CurrentBoundsDip(), true, 0);
+                if (app.TriggerShock(First(), shockMsg) || overlay.IsPlaying || overlay.IsVisible)
+                    Fail("with click-through impossible, shock overlay was started anyway");
                 overlay.ForceUnsupportedOverlay = false;
 
                 // And where it can, it starts again (the same window) and stops cleanly, hidden.
@@ -1164,6 +1265,12 @@ public static class SmokeTest
                     if (!overlay.Trigger(null, First().ScreenArea, ScreenUnits.PerDip(First()), -1, null, 300)) Fail("it did not start again");
                     overlay.Stop();
                     if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0) Fail("it did not stop cleanly");
+                    int arcsBefore = overlay.ShockArcCount;
+                    if (!app.TriggerShock(First(), shockMsg) || !overlay.IsPlaying || overlay.ShockArcCount <= arcsBefore)
+                        Fail("shock overlay did not draw arcs");
+                    overlay.Stop();
+                    if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0)
+                        Fail("shock overlay did not stop cleanly");
                 }
                 Note("the breeze overlay is made when a gust needs it, plays click-through without the focus, and stops hidden");
             }),
