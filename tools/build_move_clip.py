@@ -146,6 +146,122 @@ def idle_metrics(pack_dir: Path) -> tuple[float, float]:
     return float(np.median(heights)), float(np.median(bottoms)) + 1.0
 
 
+def _kmeans_rgb(pixels: np.ndarray, k: int = 5, iters: int = 20) -> tuple[np.ndarray, np.ndarray]:
+    """Deterministic RGB k-means initialized at evenly spaced luminance percentiles."""
+    luma = 0.299 * pixels[:, 0] + 0.587 * pixels[:, 1] + 0.114 * pixels[:, 2]
+    order = np.argsort(luma)
+    init_idx = order[(np.linspace(0.05, 0.95, k) * (len(order) - 1)).astype(int)]
+    centers = pixels[init_idx].astype(np.float32)
+    labels = np.zeros(len(pixels), dtype=np.int32)
+    for _ in range(iters):
+        dists = np.linalg.norm(pixels[:, None, :] - centers[None, :, :], axis=2)
+        new_labels = np.argmin(dists, axis=1).astype(np.int32)
+        if np.array_equal(new_labels, labels):
+            break
+        labels = new_labels
+        for c in range(k):
+            mask = labels == c
+            if np.any(mask):
+                centers[c] = pixels[mask].mean(axis=0)
+    return centers, labels
+
+
+def _piecewise_channel(x: np.ndarray, sq: np.ndarray, tq: np.ndarray) -> np.ndarray:
+    """Monotone piecewise-linear quantile transfer per channel with tiny-span fallback."""
+    out = np.empty_like(x, dtype=np.float32)
+    for ch in range(3):
+        s10, s50, s90 = float(sq[0, ch]), float(sq[1, ch]), float(sq[2, ch])
+        t10, t50, t90 = float(tq[0, ch]), float(tq[1, ch]), float(tq[2, ch])
+        if s90 - s10 < 6.0:
+            out[..., ch] = x[..., ch] + (t50 - s50)
+        else:
+            s10 = min(s10, s50 - 1.0)
+            s90 = max(s90, s50 + 1.0)
+            s10 = max(1.0, s10)
+            s90 = min(254.0, s90)
+            s50 = float(np.clip(s50, s10 + 1.0, s90 - 1.0))
+            xp = np.array([0.0, s10, s50, s90, 255.0], dtype=np.float32)
+            fp = np.array([0.0, t10, t50, t90, 255.0], dtype=np.float32)
+            out[..., ch] = np.interp(x[..., ch], xp, fp)
+    return out
+
+
+def match_idle_palette(frames: list[Image.Image], pack_dir: Path) -> list[Image.Image]:
+    """Transfers body tonal quantiles from idle.webp while leaving non-body VFX untouched."""
+    idle_path = pack_dir / "idle.webp"
+    idle_chunks = []
+    with Image.open(idle_path) as im:
+        for fr in ImageSequence.Iterator(im):
+            arr = np.asarray(fr.convert("RGBA"))
+            idle_chunks.append(arr[..., :3][arr[..., 3] > 200])
+    idle_px = np.concatenate(idle_chunks, axis=0).astype(np.float32)
+    if len(idle_px) == 0:
+        return frames
+    if len(idle_px) > 40000:
+        step = max(1, len(idle_px) // 40000)
+        idle_px = idle_px[::step][:40000]
+
+    centers, labels = _kmeans_rgb(idle_px, k=5, iters=20)
+    keep = []
+    tgt_q = []
+    for c in range(len(centers)):
+        mask = labels == c
+        if mask.sum() >= max(1, int(0.01 * len(idle_px))):
+            keep.append(centers[c])
+            tgt_q.append(np.percentile(idle_px[mask], [10, 50, 90], axis=0).astype(np.float32))
+    if not keep:
+        return frames
+    mu = np.stack(keep, axis=0)  # (C, 3)
+
+    clip_chunks = []
+    for fr in frames:
+        arr = np.asarray(fr)
+        clip_chunks.append(arr[..., :3][arr[..., 3] > 200])
+    clip_px = np.concatenate(clip_chunks, axis=0).astype(np.float32)
+    if len(clip_px) == 0:
+        return frames
+    clip_sample = clip_px[:: max(1, len(clip_px) // 60000)]
+    dists_s = np.linalg.norm(clip_sample[:, None, :] - mu[None, :, :], axis=2)
+    idx_s = np.argmin(dists_s, axis=1)
+    dmin_s = dists_s[np.arange(len(clip_sample)), idx_s]
+    is_body_s = dmin_s < 62.0
+
+    src_q = []
+    for c in range(len(mu)):
+        m = is_body_s & (idx_s == c)
+        if int(m.sum()) >= 200:
+            src_q.append(np.percentile(clip_sample[m], [10, 50, 90], axis=0).astype(np.float32))
+        else:
+            src_q.append(tgt_q[c].copy())
+
+    matched = []
+    for fr in frames:
+        arr = np.asarray(fr).copy()
+        rgb = arr[..., :3].astype(np.float32)
+        alpha = arr[..., 3]
+        fg = alpha > 0
+        if np.any(fg):
+            px = rgb[fg]
+            d = np.linalg.norm(px[:, None, :] - mu[None, :, :], axis=2)
+            dmin = d.min(axis=1)
+            w_body = np.clip((68.0 - dmin) / 22.0, 0.0, 1.0)[:, None]
+            # Soft Gaussian weights across discovered idle tonal clusters.
+            log_w = -0.5 * (d / 32.0) ** 2
+            log_w -= log_w.max(axis=1, keepdims=True)
+            wc = np.exp(log_w)
+            wc /= np.maximum(1e-8, wc.sum(axis=1, keepdims=True))
+            mapped = np.zeros_like(px, dtype=np.float32)
+            for c in range(len(mu)):
+                mc = _piecewise_channel(px, src_q[c], tgt_q[c])
+                mapped += wc[:, c : c + 1] * mc
+            blended = px * (1.0 - w_body) + mapped * w_body
+            rgb[fg] = np.clip(np.round(blended), 0.0, 255.0)
+        rgb[~fg] = 0.0
+        arr[..., :3] = rgb.astype(np.uint8)
+        matched.append(Image.fromarray(arr, "RGBA"))
+    return matched
+
+
 def save_qa_strip(idle_f0: Image.Image, frames: list[Image.Image], dest: Path) -> None:
     cell = 190
     all_fr = [idle_f0] + frames
@@ -178,6 +294,7 @@ def main() -> None:
     parser.add_argument("--no-vfx", action="store_true", help="Keep only the single largest component")
     parser.add_argument("--despill-interior", action="store_true", help="Also despill chroma-key bleed inside translucent foreground VFX (e.g. bubbles)")
     parser.add_argument("--no-fill-holes", action="store_true", help="Do not fill enclosed chroma-key holes inside foreground (useful for translucent bubbles/rings)")
+    parser.add_argument("--match-idle-palette", action="store_true", help="Transfer foreground body palette and shading quantiles from characters/<slug>/idle.webp while leaving non-body VFX untouched")
     parser.add_argument("--update-json", action="store_true", default=True, help="Update characters/<slug>/character.json")
     parser.add_argument("--qa-strip", type=Path, help="Optional path for side-by-side dark/light QA strip")
     args = parser.parse_args()
@@ -219,7 +336,7 @@ def main() -> None:
         # Ensure tallest span / lowest-to-highest delta fits inside canvas margins.
         max_w = max(b[2] - b[0] for b in bboxes)
         min_top = min(b[1] for b in bboxes)
-        ref_bot = float(np.median([bboxes[0][3], bboxes[-1][3]]))
+        ref_bot = float(max(bboxes[0][3], bboxes[-1][3]))
         span_y = ref_bot - min_top
         max_scale_fit = min(MAX_CONTENT_SPAN / max(1.0, max_w), (ground_y - 10.0) / max(1.0, span_y))
         scale = min(scale, max_scale_fit)
@@ -262,6 +379,9 @@ def main() -> None:
             canvas.alpha_composite(rs, (dx, dy))
             out_frames.append(canvas)
 
+    if args.match_idle_palette:
+        out_frames = match_idle_palette(out_frames, pack_dir)
+
     fringe = 0
     centers_x = []
     bottoms = []
@@ -288,7 +408,8 @@ def main() -> None:
         method=6,
     )
     anmf = dst.read_bytes().count(b"ANMF")
-    anchor = [round(float(np.median(centers_x)), 1), round(float(np.median(bottoms)) + 1.0, 1)]
+    anchor_y = (max(bottoms[0], bottoms[-1]) if args.mode == "single" and len(bottoms) >= 2 else float(np.median(bottoms))) + 1.0
+    anchor = [round(float(np.median(centers_x)), 1), round(anchor_y, 1)]
     print(f"OK {args.slug}/{args.clip_id}.webp: {dst.stat().st_size // 1024} KB, ANMF={anmf}, k={scale:.3f}, fringe={fringe}, anchor={anchor}, key={args.key}")
 
     if args.update_json:

@@ -212,6 +212,32 @@ build_renorm.py. Deerling: build_deeridle.py, build_rebuild20.py).
   drawings in the file: leave them small and let character.json scale do the
   work, or redraw bigger.
 
+## Pokémon pack animation consistency & review notes
+
+When generating or rebuilding moves for the Pokémon packs (`snorlax`, `eevee`,
+`bulbasaur`, `pikachu`, `squirtle`, `charmander`), use these rules to prevent
+clip-to-clip shading and proportion jumps:
+
+- **Matte style lock:** Do **not** include `"cel/smooth shading"` or
+  `"upper-right directional lighting"` cues in image prompts—they trigger
+  glossy highlights, warm yellow-cream casts, and washed-out outlines that clash
+  with the base `idle.webp`. Instead, lock explicitly to each Pokémon's
+  `idle.webp` **flat matte finish, cool-neutral diffuse shading, exact body
+  proportions, and crisp dark outlines**.
+- **Palette matching & grounding:** Always convert new sheets with
+  `tools/build_move_clip.py --match-idle-palette` (transfers body tonal
+  quantiles from `idle.webp` while leaving non-body VFX untouched). For
+  single-transform leaping clips (`--mode single`), ground the standing start
+  and recovery frames at `idle`'s baseline.
+- **Cadence:** Prefer 8-frame sequences (two 2×2 sheets) over single 4-frame
+  sheets for signature moves and high-impact actions so transitions match
+  `idle` and `walk` smoothness.
+- **Animation review note:** Review every Pokémon pack (`snorlax`, `eevee`,
+  `bulbasaur`, `pikachu`, `squirtle`, `charmander`) side by side against
+  `idle.webp` on dark and light QA strips **and** during in-app transitions
+  for shading parity, silhouette consistency, baseline grounding, and frame
+  smoothness. Queue any mismatched or stiff clip for a matte 8-frame redraw.
+
 ## Shipped packs
 
 Generated-image sheet packs (the ones this pipeline applies to):
