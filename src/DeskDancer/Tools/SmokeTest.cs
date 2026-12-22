@@ -1007,8 +1007,8 @@ public static class SmokeTest
                 var loopWind = new ClipInteraction(ClipInteraction.WindGust, Target: "nearest_mate", InterruptStates: [], CooldownMs: 10000);
                 MateEffectMessage GustFrom(MateBrain from, double at, bool manual) =>
                     new(from.MateId, "vulpix", "dance_wind_test", loopWind, 0, 1, from.CurrentBoundsDip(), manual, at);
-                // (The bus's clock has been going since the first gust: carry on from where it is.)
-                double at = now;
+                // (The bus's clock has been going since the first gust: advance past the shared screen-wide push cooldown.)
+                double at = now + bus.ScreenWidePushCooldownSeconds;
                 if (!bus.Broadcast(GustFrom(twin1, at + 1, false))) Fail("the first autonomous gust was held back");
                 if (bus.Broadcast(GustFrom(twin2, at + 2, false))) Fail("a second autonomous gust came during the global cooldown");
                 if (!bus.Broadcast(GustFrom(twin2, at + 2.5, true))) Fail("a gust the user asked for was held back by the cooldown");
