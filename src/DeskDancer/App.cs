@@ -167,12 +167,14 @@ public sealed class App : Application
         void BreezeRequested(MateEffectMessage message) => TriggerBreeze(window, message);
         void ShockRequested(MateEffectMessage message) => TriggerShock(window, message);
         void SurfRequested(MateEffectMessage message) => TriggerSurf(window, message);
+        void SlamRequested(MateEffectMessage message) => TriggerSlam(window, message);
         void SurfCancelled() => _breezeOverlay?.CancelSurf();
         void WallBonked(double x, double y, int side) => _breezeOverlay?.AddWallImpact(x, y, side);
         window.Brain.SoundRequested += SoundRequested;
         window.Brain.BreezeTriggered += BreezeRequested;
         window.Brain.ShockTriggered += ShockRequested;
         window.Brain.SurfTriggered += SurfRequested;
+        window.Brain.SlamTriggered += SlamRequested;
         window.Brain.SurfCancelled += SurfCancelled;
         window.Brain.WallBonked += WallBonked;
         window.Closed += (_, _) =>
@@ -181,6 +183,7 @@ public sealed class App : Application
             window.Brain.BreezeTriggered -= BreezeRequested;
             window.Brain.ShockTriggered -= ShockRequested;
             window.Brain.SurfTriggered -= SurfRequested;
+            window.Brain.SlamTriggered -= SlamRequested;
             window.Brain.SurfCancelled -= SurfCancelled;
             window.Brain.WallBonked -= WallBonked;
         };
@@ -381,6 +384,23 @@ public sealed class App : Application
         return _breezeOverlay.TriggerSurf(screen, caster.ScreenArea, ScreenUnits.PerDip(caster),
             casterFoot, message.SourceBoundsDip.Width, message.SourceBoundsDip.Height,
             direction, message.Interaction.Wave, message.Interaction.DurationMs, message.Interaction.Vfx);
+    }
+
+    /// <summary>
+    /// Draws an expanding floor shockwave and dust puffs for a body slam interaction over
+    /// <paramref name="caster"/>'s screen. Nothing is drawn while visual effects are switched
+    /// off: the bounce physics run all the same. Returns true if the overlay was shown.
+    /// </summary>
+    public bool TriggerSlam(MateWindow caster, MateEffectMessage message)
+    {
+        if (!Settings.Effects) return false;
+        _breezeOverlay ??= new BreezeOverlayWindow();
+        var casterFoot = new Point(
+            message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0,
+            message.SourceBoundsDip.Y + message.SourceBoundsDip.Height);
+        var screen = caster.Screens.ScreenFromWindow(caster) ?? caster.Screens.Primary;
+        return _breezeOverlay.TriggerSlam(screen, caster.ScreenArea, ScreenUnits.PerDip(caster),
+            casterFoot, message.Interaction.Vfx);
     }
 
     /// <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>

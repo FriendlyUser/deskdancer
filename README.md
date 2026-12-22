@@ -236,6 +236,16 @@ baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump
 `--character eevee`. Provenance is in
 [characters/eevee/_source](characters/eevee/_source/README.md).
 
+![Snorlax in five poses](docs/snorlax.png)
+
+**Snorlax** (#143) is a Gen-1 sprite pack imported from the shared `gen1` collection
+(strict lateral right-facing walk cycle, zero magenta fringe, grounded feet). Its dances
+are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump**, with **Look Around**,
+**Yawn**, and **Body Slam** (a data-driven `slam_bounce` interaction that sends a floor
+shockwave across the screen, launching other mates upward with distance falloff and a
+dampened landing hop). Pick it under **Character**, or start with `--character snorlax`.
+Provenance is in [characters/snorlax/_source](characters/snorlax/_source/README.md).
+
 ![Deerling in five poses](docs/deerling.png)
 
 **Deerling**, in its spring form, is a pink fawn with a flower on its head, animated

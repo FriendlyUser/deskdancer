@@ -1298,6 +1298,112 @@ public static class SmokeTest
                 dragSurf.EndDrag();
                 Note("surf_wave parses, plays water SFX, hits progressively, respects 45 s shared push cooldown, no-movement fallback, and drag cancel");
                 Clear();
+
+                // 13. Snorlax Body Slam (slam_bounce): JSON parsing (nested and inline),
+                //     effect sound, pack clip check, distance falloff, waking sleeping/sitting
+                //     mates, velocity-capped double slams, dragged/other-monitor immunity,
+                //     no-movement fallback, and drag cancel.
+                using (var slamJson = System.Text.Json.JsonDocument.Parse("""
+                    {
+                      "type": "slam_bounce",
+                      "impactFrame": 7,
+                      "target": "all_other_mates",
+                      "impulseY": -420,
+                      "impulseX": 140,
+                      "distanceFalloff": true,
+                      "minFalloff": 0.45,
+                      "restitution": 0.99,
+                      "interruptStates": ["idle", "walk", "sit", "nap", "dance"]
+                    }
+                    """))
+                {
+                    var parsedSlam = ClipInteraction.Read(slamJson.RootElement);
+                    if (parsedSlam is not { IsSlamBounce: true, TriggerFrame: 7, Target: "all_other_mates_same_monitor", CooldownMs: 8000, Slam: { } sp }
+                        || Math.Abs(sp.ImpulseYDipPerSec + 420) > 1e-6 || Math.Abs(sp.Restitution - 0.85) > 1e-6)
+                        Fail("slam_bounce inline JSON did not parse or clamp as expected");
+                }
+                if (app.SoundLibrary.EffectBytes("body_slam.wav") is not { } slamBytes || WavSound.Read(slamBytes) == null)
+                    Fail("body_slam.wav should be embedded as a readable WAV");
+                if (SoundLibrary.BuiltIn.Select(sound => sound.Id).ToList() is not ["chime", "alarm", "eating", "sleeping"])
+                    Fail("body_slam.wav must not be added to SoundLibrary.BuiltIn");
+
+                var snorlax = app.Library.Load("snorlax");
+                var bodySlamClip = snorlax.ActionClips.FirstOrDefault(c => c.Id == "action_body_slam");
+                if (bodySlamClip.Id == null || bodySlamClip.Interaction is not { IsSlamBounce: true, TriggerFrame: 10 }
+                    || bodySlamClip.Sound != "body_slam.wav")
+                    Fail("Snorlax action_body_slam metadata is missing or incorrect");
+                Ready(snorlax, "action_body_slam");
+
+                foreach (double scaling in new[] { 1.0, 1.5 })
+                {
+                    Clear();
+                    var slamCaster = At(snorlax, 400, scaling);
+                    var nearSleeper = At(munchlax, 550, scaling);
+                    nearSleeper.Sleep();
+                    var farSitter = At(deerling, 1300, scaling);
+                    farSitter.Sit();
+                    var dragged = At(kori, 600, scaling);
+                    dragged.BeginDrag();
+                    var otherMon = At(kori, 500, scaling);
+                    otherMon.MonitorIndex = 1;
+                    string? slamSound = null;
+                    int slamWaves = 0;
+                    slamCaster.SoundRequested += s => slamSound ??= s;
+                    slamCaster.SlamTriggered += _ => slamWaves++;
+                    Run(0.02);
+
+                    if (!slamCaster.DoAction("action_body_slam")) Fail("Snorlax Body Slam did not start");
+                    Run(0.2);
+                    if (nearSleeper.State != MateState.Sleep) Fail("Body Slam fired before impact frame");
+                    double nearMinY = nearSleeper.FootY / scaling, farMinY = farSitter.FootY / scaling;
+                    Run(2.4, () =>
+                    {
+                        nearMinY = Math.Min(nearMinY, nearSleeper.FootY / scaling);
+                        farMinY = Math.Min(farMinY, farSitter.FootY / scaling);
+                    });
+                    double nearLift = floor - nearMinY, farLift = floor - farMinY;
+                    if (slamSound != "body_slam.wav" || slamWaves == 0)
+                        Fail($"Body Slam did not emit sound/VFX: sound='{slamSound}', waves={slamWaves}");
+                    if (nearLift < 25 || farLift < 5 || nearLift <= farLift)
+                        Fail($"Body Slam distance falloff failed at {scaling * 100:0}%: nearLift={nearLift:0.#}, farLift={farLift:0.#}");
+                    if (nearSleeper.State != MateState.Idle || farSitter.State != MateState.Idle)
+                        Fail($"Slammed mates did not wake and settle to Idle: {nearSleeper.State}/{farSitter.State}");
+                    if (dragged.State != MateState.Drag || otherMon.State == MateState.React)
+                        Fail("Dragged or other-monitor mate reacted to Body Slam");
+                    dragged.EndDrag();
+                }
+
+                // Back-to-back double slam stays capped, no-movement fallback bounces in place, drag cancels.
+                Clear();
+                var dblCaster = At(snorlax, 500);
+                var dblTarget = At(munchlax, 700);
+                var slamSpec = bodySlamClip.Interaction!;
+                bus.Broadcast(new MateEffectMessage(dblCaster.MateId, "snorlax", "action_body_slam", slamSpec, 0, 1, dblCaster.CurrentBoundsDip(), true, now));
+                Run(0.05);
+                bus.Broadcast(new MateEffectMessage(dblCaster.MateId, "snorlax", "action_body_slam", slamSpec, 0, 1, dblCaster.CurrentBoundsDip(), true, now + 0.05));
+                double dblMinY = dblTarget.FootY;
+                Run(2.0, () => dblMinY = Math.Min(dblMinY, dblTarget.FootY));
+                if (dblMinY < 150 || dblTarget.State != MateState.Idle)
+                    Fail($"Back-to-back slam did not stay capped and settle: minY={dblMinY:0.#}, state={dblTarget.State}");
+
+                Clear();
+                var stillSlamCaster = At(snorlax, 500);
+                var stillSlam = At(munchlax, 700);
+                stillSlam.SupportsWindowMovement = false;
+                double stillX = stillSlam.FootX, stillY = stillSlam.FootY, maxVisualLift = 0;
+                bus.Broadcast(new MateEffectMessage(stillSlamCaster.MateId, "snorlax", "action_body_slam", slamSpec, 0, 1, stillSlamCaster.CurrentBoundsDip(), true, now + 2));
+                Run(1.6, () => maxVisualLift = Math.Max(maxVisualLift, stillSlam.Body.Y));
+                if (Math.Abs(stillSlam.FootX - stillX) > 0.01 || Math.Abs(stillSlam.FootY - stillY) > 0.01 || maxVisualLift < 0.05)
+                    Fail($"No-movement slam fallback failed: lift={maxVisualLift:0.00}, dx={stillSlam.FootX - stillX:0.#}");
+                if (stillSlam.State != MateState.Idle) Fail($"No-movement slam mate did not settle: {stillSlam.State}");
+
+                bus.Broadcast(new MateEffectMessage(stillSlamCaster.MateId, "snorlax", "action_body_slam", slamSpec, 0, 1, stillSlamCaster.CurrentBoundsDip(), true, now + 4));
+                Run(0.08);
+                stillSlam.BeginDrag();
+                if (stillSlam.State != MateState.Drag) Fail("dragging a bouncing mate did not cancel slam_bounce");
+                stillSlam.EndDrag();
+                Note("slam_bounce parses, loads body_slam.wav, fires on frame 10 with distance falloff, wakes sleepers, caps double slams, respects no-movement fallback and drag cancel");
+                Clear();
             }),
             // The breeze over the desktop: one window, kept and used again, that is click-through,
             // never takes the focus, and only draws (and asks for frames) while a gust is playing.
@@ -1354,6 +1460,13 @@ public static class SmokeTest
                     First().Brain.CurrentBoundsDip(), true, 0);
                 if (app.TriggerSurf(First(), surfOverlayMsg) || overlay.IsPlaying || overlay.IsVisible)
                     Fail("with click-through impossible, surf overlay was started anyway");
+                var slamInteraction = new ClipInteraction(ClipInteraction.SlamBounce,
+                    Target: "all_other_mates_same_monitor", InterruptStates: [], Slam: new SlamSpec(),
+                    Vfx: new BreezeVfxSpec("slam_shockwave", 24, "#D9C3A3"));
+                var slamOverlayMsg = new MateEffectMessage("test-mate", "snorlax", "action_body_slam", slamInteraction, 0, 1,
+                    First().Brain.CurrentBoundsDip(), true, 0);
+                if (app.TriggerSlam(First(), slamOverlayMsg) || overlay.IsPlaying || overlay.IsVisible)
+                    Fail("with click-through impossible, slam overlay was started anyway");
                 overlay.ForceUnsupportedOverlay = false;
 
                 // And where it can, it starts again (the same window) and stops cleanly, hidden.
@@ -1374,6 +1487,12 @@ public static class SmokeTest
                     overlay.Stop();
                     if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0)
                         Fail("surf overlay did not stop cleanly");
+                    int slamsBefore = overlay.SlamWaveCount;
+                    if (!app.TriggerSlam(First(), slamOverlayMsg) || !overlay.IsPlaying || overlay.SlamWaveCount <= slamsBefore)
+                        Fail("slam overlay did not start");
+                    overlay.Stop();
+                    if (overlay.IsPlaying || overlay.IsVisible || overlay.ActiveParticleCount != 0)
+                        Fail("slam overlay did not stop cleanly");
                 }
                 Note("the breeze overlay is made when a gust needs it, plays click-through without the focus, and stops hidden");
             }),

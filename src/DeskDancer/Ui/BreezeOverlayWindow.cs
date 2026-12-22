@@ -26,6 +26,8 @@ public sealed class BreezeOverlayWindow : Window
     const double WallBurstSeconds = 0.9;
     /// <summary>How long an electric shock arc flashes, and how often its jagged shape re-rolls.</summary>
     const double ShockArcSeconds = 0.26, ShockJitterSeconds = 0.05;
+    /// <summary>How long a body slam floor shockwave expands and its dust settles.</summary>
+    const double SlamWaveSeconds = 0.65;
 
     readonly BreezeView _view;
     readonly Stopwatch _watch = Stopwatch.StartNew();
@@ -35,6 +37,7 @@ public sealed class BreezeOverlayWindow : Window
     readonly List<WallBurst> _bursts = [];
     readonly List<ShockArc> _shockArcs = [];
     readonly List<Spark> _shockSparks = [];
+    readonly List<SlamWaveVisual> _slamWaves = [];
     SurfWaveVisual? _surfWave;
 
     bool _playing, _breezeActive, _framePending;
@@ -75,13 +78,17 @@ public sealed class BreezeOverlayWindow : Window
     /// <summary>How many traveling surf waves have been drawn in all.</summary>
     public int SurfWaveCount { get; private set; }
 
-    /// <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, electric sparks, and surf spray.</summary>
+    /// <summary>How many body slam floor shockwaves have been drawn in all.</summary>
+    public int SlamWaveCount { get; private set; }
+
+    /// <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, electric sparks, surf spray, and slam waves.</summary>
     public int ActiveParticleCount =>
         _flakes.Count + _ribbons.Count
         + _bursts.Sum(burst => burst.Sparks.Count(spark => spark.Life < spark.MaxLife))
         + _shockArcs.Count(arc => _elapsed - arc.At < ShockArcSeconds)
         + _shockSparks.Count(spark => spark.Life < spark.MaxLife)
-        + (_surfWave is { } w ? 1 + w.Drops.Count(d => d.Life < d.MaxLife) : 0);
+        + (_surfWave is { } w ? 1 + w.Drops.Count(d => d.Life < d.MaxLife) : 0)
+        + _slamWaves.Sum(sw => 1 + sw.Dust.Count(d => d.Life < d.MaxLife));
 
     /// <summary>
     /// For the checks: true makes <see cref="Trigger"/> behave as it does where a window cannot
@@ -284,6 +291,68 @@ public sealed class BreezeOverlayWindow : Window
             w.CancelAt = _elapsed;
     }
 
+    /// <summary>
+    /// Draws an expanding floor shockwave ring and dust puffs centered at <paramref name="casterFootDip"/>
+    /// when a mate lands a body slam. Returns false without showing anything when click-through is unavailable.
+    /// </summary>
+    public bool TriggerSlam(Screen? screen, PixelRect area, double scaling, Point casterFootDip, BreezeVfxSpec? vfx)
+    {
+        if (ForceUnsupportedOverlay) return false;
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            if (screen == null) return false;
+            area = screen.WorkingArea;
+            if (area.Width <= 0 || area.Height <= 0) return false;
+        }
+        _scaling = scaling > 0 ? scaling : 1;
+        _origin = area.Position;
+        _width = area.Width / _scaling;
+        _height = area.Height / _scaling;
+
+        Width = _width;
+        Height = _height;
+        if (!IsVisible) Show();
+        Position = area.Position;
+        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
+        if (!ClickThroughApplied)
+        {
+            Stop();
+            return false;
+        }
+
+        if (!_playing)
+        {
+            _elapsed = 0;
+            _lastTick = _watch.Elapsed.TotalSeconds;
+        }
+
+        double x = Math.Clamp(casterFootDip.X - _origin.X / _scaling, 0, _width);
+        double y = Math.Clamp(casterFootDip.Y - _origin.Y / _scaling, 12, _height);
+        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#D9C3A3");
+        var wave = new SlamWaveVisual { X = x, Y = y, At = _elapsed, Tint = tint };
+        int dustCount = Math.Clamp(vfx?.ParticleCount ?? 24, 0, 120);
+        for (int i = 0; i < dustCount; i++)
+        {
+            int side = i % 2 == 0 ? 1 : -1;
+            double speed = 80 + _rng.NextDouble() * 240;
+            wave.Dust.Add(new Spark
+            {
+                X = x + side * (10 + _rng.NextDouble() * 24),
+                Y = y - 2 - _rng.NextDouble() * 8,
+                Vx = side * speed,
+                Vy = -(65 + _rng.NextDouble() * 145),
+                MaxLife = 0.35 + _rng.NextDouble() * 0.30,
+                Size = 2.6 + _rng.NextDouble() * 3.8,
+                Tint = i % 3 == 0 ? Color.Parse("#FFF4DE") : tint,
+            });
+        }
+        _slamWaves.Add(wave);
+        SlamWaveCount++;
+        _playing = true;
+        RequestFrame();
+        return true;
+    }
+
     void SpawnElectricSparks(Point at, int count, Color tint)
     {
         for (int i = 0; i < count; i++)
@@ -346,6 +415,7 @@ public sealed class BreezeOverlayWindow : Window
         _bursts.Clear();
         _shockArcs.Clear();
         _shockSparks.Clear();
+        _slamWaves.Clear();
         _surfWave = null;
         _view.InvalidateVisual();
         if (IsVisible) Hide();
@@ -375,7 +445,8 @@ public sealed class BreezeOverlayWindow : Window
         bool keepShock = _shockArcs.Any(arc => _elapsed - arc.At < ShockArcSeconds)
             || _shockSparks.Any(spark => spark.Life < spark.MaxLife);
         bool keepSurf = _surfWave != null;
-        if (keepBreeze || keepBursts || keepShock || keepSurf) RequestFrame();
+        bool keepSlam = _slamWaves.Any(sw => _elapsed - sw.At < SlamWaveSeconds || sw.Dust.Any(d => d.Life < d.MaxLife));
+        if (keepBreeze || keepBursts || keepShock || keepSurf || keepSlam) RequestFrame();
         else Stop();
     }
 
@@ -455,6 +526,20 @@ public sealed class BreezeOverlayWindow : Window
             sw.Drops.RemoveAll(d => d.Life >= d.MaxLife);
             if (age >= end && sw.Drops.Count == 0) _surfWave = null;
         }
+        foreach (var slam in _slamWaves)
+        {
+            foreach (var d in slam.Dust)
+            {
+                if (d.Life >= d.MaxLife) continue;
+                d.Life += dt;
+                d.X += d.Vx * dt;
+                d.Y += d.Vy * dt;
+                d.Vx *= Math.Exp(-2.2 * dt);
+                d.Vy += 320 * dt;
+            }
+            slam.Dust.RemoveAll(d => d.Life >= d.MaxLife);
+        }
+        _slamWaves.RemoveAll(slam => _elapsed - slam.At >= SlamWaveSeconds && slam.Dust.Count == 0);
     }
 
     void Spawn(int particleCount)
@@ -699,6 +784,38 @@ public sealed class BreezeOverlayWindow : Window
                     new Point(drop.X, drop.Y), drop.Size, drop.Size);
             }
         }
+
+        foreach (var slam in _slamWaves)
+        {
+            double age = _elapsed - slam.At;
+            if (age >= 0 && age < SlamWaveSeconds)
+            {
+                double t = Math.Clamp(age / SlamWaveSeconds, 0, 1);
+                double ease = 1.0 - Math.Pow(1.0 - t, 3);
+                double alpha = (1.0 - t);
+                double rx = 36 + 380 * ease;
+                double ry = 8 + 26 * ease;
+                if (alpha > 0.01)
+                {
+                    // Ground impact flash fading quickly.
+                    double flash = Math.Clamp(1.0 - age / 0.16, 0, 1);
+                    if (flash > 0.01)
+                        ctx.DrawEllipse(new SolidColorBrush(Fade(Color.Parse("#FFF4DE"), 0.55 * flash)), null,
+                            new Point(slam.X, slam.Y), 46 + 52 * (1 - flash), 10 + 10 * (1 - flash));
+                    ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Fade(slam.Tint, alpha * 0.85)), 4.2 * (1 - 0.5 * t)),
+                        new Point(slam.X, slam.Y), rx, ry);
+                    ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#FFF4DE"), alpha * 0.7)), 1.8),
+                        new Point(slam.X, slam.Y), rx * 0.72, ry * 0.72);
+                }
+            }
+            foreach (var d in slam.Dust)
+            {
+                if (d.Life >= d.MaxLife) continue;
+                double a = 1 - d.Life / d.MaxLife;
+                ctx.DrawEllipse(new SolidColorBrush(Fade(d.Tint, a * 0.65)), null,
+                    new Point(d.X, d.Y), d.Size, d.Size * 0.82);
+            }
+        }
     }
 
     static List<Point> BuildBolt(Point from, Point to, int subdivisions, double displacement, Random rng)
@@ -781,5 +898,12 @@ public sealed class BreezeOverlayWindow : Window
         public int Dir;
         public Color Tint = Color.Parse("#2E9CCA");
         public readonly List<Spark> Drops = [];
+    }
+
+    sealed class SlamWaveVisual
+    {
+        public double X, Y, At;
+        public Color Tint = Color.Parse("#D9C3A3");
+        public readonly List<Spark> Dust = [];
     }
 }

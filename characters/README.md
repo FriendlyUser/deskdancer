@@ -281,15 +281,18 @@ A dance or action can do something to the other mates. Put an `interaction` in i
 `clipFallbackChain` that it has), `wind_gust`, which blows it across the screen so it
 skids to a stop on its own, or squashes against the edge and bounces back if it reaches
 one, `electric_shock`, which zaps nearby mates with hitstop jitter, a short outward
-hop, and static stun, or `surf_wave`, which sends a translucent traveling ocean wave
+hop, and static stun, `surf_wave`, which sends a translucent traveling ocean wave
 that lifts mates ahead of the caster, carries them briefly, lets them slip off
-mid-screen, and skids them to a stop. The trigger fires once,
-`triggerFrame` frames in, or at `triggerSeconds` if that is given. `target` is
-`nearest_mate`, `all_other_mates_same_monitor`, or `all_within_range_same_monitor`, and
+mid-screen, and skids them to a stop, or `slam_bounce`, which sends a floor
+shockwave that launches other mates upward (scaled by horizontal distance) with
+outward scatter and a single dampened landing hop. The trigger fires once,
+`triggerFrame` frames in (or `impactFrame`), or at `triggerSeconds` if that is given. `target` is
+`nearest_mate`, `all_other_mates_same_monitor` (alias `all_other_mates`), or `all_within_range_same_monitor`, and
 `maxRangeDip` is how far away it
 still reaches (650 by default, or 500 for `electric_shock`; 0 or less is any distance). `interruptStates` are the
 states it may interrupt: idle, walk, sit, sleep, dance, act, fall and react (a nap counts
-as sleep). `cooldownMs` keeps the same clip from doing it again too soon. A `wind_gust`
+as sleep). `cooldownMs` keeps the same clip from doing it again too soon (8000 by default
+for `slam_bounce`). A `wind_gust`
 can also set `durationMs`, `direction` (`caster_facing`, `left` or `right`),
 `gustAccelDipPerSec2`, `maxWindSpeedDipPerSec`, `gustPushMs`, `skidDecelDipPerSec2`,
 `distanceFalloffDip`, `minDistanceScale`, a `wallImpact` (`restitution`,
@@ -298,7 +301,11 @@ can also set `durationMs`, `direction` (`caster_facing`, `left` or `right`),
 (`hitstopMs`, `knockbackSpeedDipPerSec`, `knockbackLiftDipPerSec`, `dragPerSec`,
 `stunMs`, `wallRestitution`, `reactionFallbackChain`) and a `vfx` block. A `surf_wave`
 can set a `wave` block (`speedDipPerSec`, `widthScale`, `heightScale`, `carryFactor`,
-`maxRideSeconds`, `skidDecelDipPerSec2`, `wallRestitution`) and a `vfx` block.
+`maxRideSeconds`, `skidDecelDipPerSec2`, `wallRestitution`) and a `vfx` block. A
+`slam_bounce` can set a `slam` block (or inline fields: `impulseY`, `impulseX`,
+`distanceFalloff`, `minFalloff`, `restitution`, `gravityDipPerSec2`,
+`maxUpwardSpeedDipPerSec`, `minBounceSpeedDipPerSec`, `reactionFallbackChain`) and a
+`vfx` block.
 
 ## If it does not show up
 

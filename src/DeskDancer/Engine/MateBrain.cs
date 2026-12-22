@@ -122,6 +122,11 @@ public sealed class MateBrain
     double _surfVxDip, _surfVyDip, _surfYOffsetDip;
     int _surfDir = 1;
     bool _castingSurf;
+    ClipInteraction? _slam;
+    SlamSpec _slamSpec = new();
+    double _slamPhaseTime, _slamVxDip, _slamVyDip, _slamYOffsetDip;
+    bool _slamBounced;
+    int _slamDir = 1;
     string? _reactClip;
     double _reactTime, _reactDuration;
 
@@ -199,6 +204,9 @@ public sealed class MateBrain
 
     /// <summary>Raised when a casting mate cancels its surf early (drag or character switch).</summary>
     public event Action? SurfCancelled;
+
+    /// <summary>Raised when a body slam fires, so the desktop can draw a floor shockwave.</summary>
+    public event Action<MateEffectMessage>? SlamTriggered;
 
     /// <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
     public event Action<double, double, int>? WallBonked;
@@ -1197,6 +1205,9 @@ public sealed class MateBrain
             _castingSurf = true;
             SurfTriggered?.Invoke(message);
         }
+        if (interaction.IsSlamBounce
+            && (manual || sent || bus.GetOtherMates(MateId).Any(m => m.MonitorIndex == MonitorIndex)))
+            SlamTriggered?.Invoke(message);
     }
 
     void CancelCastingSurf()
@@ -1222,11 +1233,17 @@ public sealed class MateBrain
         if (_wind != null && message.Interaction.IsWindGust) return;
         if (_shock != null && message.Interaction.IsElectricShock) return;
         if (_surf != null && message.Interaction.IsSurfWave) return;
+        if (_slam != null && message.Interaction.IsSlamBounce)
+        {
+            StartSlamBounce(message);
+            return;
+        }
         if (!MayInterrupt(message.Interaction)) return;
 
         if (message.Interaction.IsWindGust) StartWindGust(message);
         else if (message.Interaction.IsElectricShock) StartElectricShock(message);
         else if (message.Interaction.IsSurfWave) StartSurfWave(message);
+        else if (message.Interaction.IsSlamBounce) StartSlamBounce(message);
         else StartForcedClip(message);
     }
 
@@ -1236,9 +1253,9 @@ public sealed class MateBrain
         var states = interaction.Interrupts;
         if (states == null)
         {
-            // No list of its own: a gust, shock, or wave may interrupt anything but the hand
+            // No list of its own: a gust, shock, wave, or slam may interrupt anything but the hand
             // (and one already running), which is seen to above; a forced clip the usual states.
-            if (interaction.IsWindGust || interaction.IsElectricShock || interaction.IsSurfWave) return true;
+            if (interaction.IsWindGust || interaction.IsElectricShock || interaction.IsSurfWave || interaction.IsSlamBounce) return true;
             states = ClipInteraction.DefaultInterruptStates;
         }
         if (states.Count == 0) return true;
@@ -1471,6 +1488,56 @@ public sealed class MateBrain
         SetState(MateState.React, _reactDuration, 0.08);
     }
 
+    /// <summary>Starts or stacks a floor shockwave bounce triggered by another mate's body slam.</summary>
+    void StartSlamBounce(MateEffectMessage message)
+    {
+        _wind = null;
+        _windHitWall = false;
+        _shock = null;
+        _surf = null;
+        var spec = message.Interaction.Slam ?? new SlamSpec();
+        double s = Scaling > 0 ? Scaling : 1;
+        double viewportWidth = Math.Max(400.0, (Right - Left) / s);
+        double originX = message.SourceBoundsDip.X + message.SourceBoundsDip.Width / 2.0;
+        double mateX = FootX / s;
+        double falloff = spec.DistanceFalloff
+            ? Math.Max(spec.MinFalloff, 1.0 - Math.Abs(mateX - originX) / viewportWidth)
+            : 1.0;
+        double impY = spec.ImpulseYDipPerSec * falloff;
+        int dir = mateX > originX + 0.5 ? 1 : mateX < originX - 0.5 ? -1 : 1;
+        double impX = SupportsWindowMovement ? dir * spec.ImpulseXDipPerSec * falloff : 0;
+
+        if (_slam != null)
+        {
+            _slamVyDip = Math.Max(_slamVyDip + impY, -spec.MaxUpwardSpeedDipPerSec);
+            _slamVxDip = SupportsWindowMovement
+                ? Math.Clamp(_slamVxDip + impX * 0.5, -spec.ImpulseXDipPerSec * 1.5, spec.ImpulseXDipPerSec * 1.5)
+                : 0;
+            _slamBounced = false;
+            _slamSpec = spec;
+            _slam = message.Interaction;
+            _slamDir = dir;
+            _reactDuration = Math.Max(_reactDuration, _reactTime + 3.5);
+            Emit(Fx.Stomp);
+            return;
+        }
+
+        _slam = message.Interaction;
+        _slamSpec = spec;
+        _slamDir = dir;
+        _slamBounced = false;
+        _slamPhaseTime = 0;
+        _slamYOffsetDip = 0;
+        _slamVyDip = Math.Max(impY, -spec.MaxUpwardSpeedDipPerSec);
+        _slamVxDip = impX;
+        _reactClip = _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
+        _character.Prepare(_reactClip);
+        _reactTime = 0;
+        _reactDuration = 3.5;
+        Emit(Fx.Stomp);
+        SetState(MateState.React, _reactDuration, 0.08);
+    }
+
     /// <summary>Ends whatever another mate set off, as the user taking the mate does.</summary>
     void CancelReaction()
     {
@@ -1491,6 +1558,12 @@ public sealed class MateBrain
         _surfVxDip = 0;
         _surfVyDip = 0;
         _surfYOffsetDip = 0;
+        _slam = null;
+        _slamPhaseTime = 0;
+        _slamVxDip = 0;
+        _slamVyDip = 0;
+        _slamYOffsetDip = 0;
+        _slamBounced = false;
         _reactClip = null;
         _reactTime = 0;
         _windPhaseTime = 0;
@@ -1514,6 +1587,7 @@ public sealed class MateBrain
         if (_wind != null) return WindFrame(dt, out clip);
         if (_shock != null) return ShockFrame(dt, out clip);
         if (_surf != null) return SurfFrame(dt, out clip);
+        if (_slam != null) return SlamFrame(dt, out clip);
         clip = _reactClip ?? "idle";
         _reactTime += dt;
 
@@ -2003,6 +2077,123 @@ public sealed class MateBrain
                 }
                 break;
             }
+        }
+        return f;
+    }
+
+    /// <summary>
+    /// Floor shockwave bounce reaction: upward launch scaled by distance falloff, outward
+    /// scatter, gravity, and a single dampened mini-bounce before returning to Idle. When
+    /// window movement is unavailable, bounces in place visually via <see cref="BodyPose.Y"/>.
+    /// </summary>
+    MoveFrame SlamFrame(double dt, out string clip)
+    {
+        clip = _reactClip ?? "idle";
+        double s = Scaling > 0 ? Scaling : 1;
+        double loDip = (Left + EdgeMargin * H) / s, hiDip = (Right - EdgeMargin * H) / s;
+        double topDip = (Top + H) / s, floorDip = Floor / s;
+        _slamPhaseTime += dt;
+        var f = MoveFrame.Neutral;
+
+        _slamVyDip += _slamSpec.GravityDipPerSec2 * dt;
+        _slamVxDip *= Math.Exp(-1.2 * dt);
+
+        if (SupportsWindowMovement)
+        {
+            double xDip = FootX / s + _slamVxDip * dt;
+            if (xDip <= loDip || xDip >= hiDip)
+            {
+                xDip = Math.Clamp(xDip, loDip, hiDip);
+                _slamVxDip = -_slamVxDip * _slamSpec.Restitution;
+            }
+            _baseX = xDip * s;
+
+            double yDip = FootY / s + _slamVyDip * dt;
+            if (yDip < topDip)
+            {
+                yDip = topDip;
+                if (_slamVyDip < 0) _slamVyDip = 0;
+            }
+            if (yDip >= floorDip && _slamVyDip > 0)
+            {
+                yDip = floorDip;
+                _baseY = Floor;
+                if (!_slamBounced && _slamSpec.Restitution > 0 && Math.Abs(_slamVyDip) > _slamSpec.MinBounceSpeedDipPerSec)
+                {
+                    _slamBounced = true;
+                    _slamVyDip = -_slamVyDip * _slamSpec.Restitution;
+                    _slamVxDip *= 0.45;
+                    _impact = 0.45;
+                    _landT = 0;
+                    Emit(Fx.Stomp);
+                }
+                else
+                {
+                    double settledX = _baseX;
+                    _slam = null;
+                    _reactClip = null;
+                    _slamVxDip = _slamVyDip = 0;
+                    _impact = 0.35;
+                    _landT = 0;
+                    Emit(Fx.Stomp);
+                    f.Body.Squash(0.12);
+                    SetState(MateState.Idle, RandomIdle(), 0.25);
+                    _baseX = settledX;
+                    return f;
+                }
+            }
+            else
+            {
+                _baseY = yDip * s;
+            }
+        }
+        else
+        {
+            _slamYOffsetDip = Math.Max(0, _slamYOffsetDip - _slamVyDip * dt);
+            if (_slamYOffsetDip <= 0 && _slamVyDip > 0)
+            {
+                if (!_slamBounced && _slamSpec.Restitution > 0 && Math.Abs(_slamVyDip) > _slamSpec.MinBounceSpeedDipPerSec)
+                {
+                    _slamBounced = true;
+                    _slamVyDip = -_slamVyDip * _slamSpec.Restitution;
+                    _impact = 0.45;
+                    _landT = 0;
+                    Emit(Fx.Stomp);
+                }
+                else
+                {
+                    _slam = null;
+                    _reactClip = null;
+                    _slamVyDip = 0;
+                    _slamYOffsetDip = 0;
+                    _impact = 0.35;
+                    _landT = 0;
+                    Emit(Fx.Stomp);
+                    f.Body.Squash(0.12);
+                    SetState(MateState.Idle, RandomIdle(), 0.25);
+                    return f;
+                }
+            }
+            f.Body.Y = Math.Min(0.75, _slamYOffsetDip * s / H);
+        }
+
+        double speedFrac = Math.Clamp(Math.Abs(_slamVyDip) / Math.Max(1.0, _slamSpec.MaxUpwardSpeedDipPerSec), 0, 1);
+        f.Body.ScaleX = _slamVyDip < 0 ? 1 - 0.06 * speedFrac : 1 + 0.05 * speedFrac;
+        f.Body.ScaleY = _slamVyDip < 0 ? 1 + 0.07 * speedFrac : 1 - 0.05 * speedFrac;
+        f.Body.Lean = _slamDir * 10;
+        f.Limbs.Face = Face.Wide;
+        f.Limbs.ArmL = 145 + 15 * Math.Sin(_slamPhaseTime * 18);
+        f.Limbs.ArmR = 145 - 15 * Math.Sin(_slamPhaseTime * 18);
+
+        if (_slamPhaseTime > 3.2)
+        {
+            double settledX = _baseX;
+            _baseY = Floor;
+            _slam = null;
+            _reactClip = null;
+            _slamVxDip = _slamVyDip = _slamYOffsetDip = 0;
+            SetState(MateState.Idle, RandomIdle(), 0.25);
+            _baseX = settledX;
         }
         return f;
     }
