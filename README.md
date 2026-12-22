@@ -227,6 +227,15 @@ interaction that zaps nearby mates with lightning arcs, hitstop, a radial hop, a
 static stun). Pick it under **Character**, or start with `--character pikachu`.
 Provenance is in [characters/pikachu/_source](characters/pikachu/_source/README.md).
 
+![Eevee in five poses](docs/eevee.png)
+
+**Eevee** (#133) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
+collection (strict lateral right-facing walk cycle, zero magenta fringe, grounded paw
+baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump**, with
+**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
+`--character eevee`. Provenance is in
+[characters/eevee/_source](characters/eevee/_source/README.md).
+
 ![Deerling in five poses](docs/deerling.png)
 
 **Deerling**, in its spring form, is a pink fawn with a flower on its head, animated
