@@ -72,6 +72,52 @@
       ],
       "name": "Take a Bow"
     },
+    "action_surf": {
+      "file": "action_surf.webp",
+      "anchor": [
+        146.0,
+        373.0
+      ],
+      "name": "Surf",
+      "loop": false,
+      "sound": "surf_swell.wav",
+      "travel": [
+        [
+          0.45,
+          0.0
+        ],
+        [
+          2.8,
+          3.2
+        ],
+        [
+          3.45,
+          3.5
+        ]
+      ],
+      "interaction": {
+        "type": "surf_wave",
+        "triggerFrame": 9,
+        "durationMs": 2000,
+        "target": "all_other_mates_same_monitor",
+        "direction": "caster_facing",
+        "cooldownMs": 120000,
+        "wave": {
+          "speedDipPerSec": 450,
+          "widthScale": 2.8,
+          "heightScale": 1.5,
+          "carryFactor": 0.72,
+          "maxRideSeconds": 0.55,
+          "skidDecelDipPerSec2": 750,
+          "wallRestitution": 0.25
+        },
+        "vfx": {
+          "style": "surf_wave",
+          "particleCount": 40,
+          "tintHex": "#2E9CCA"
+        }
+      }
+    },
     "drag": {
       "file": "drag.webp",
       "anchor": [

@@ -62,7 +62,9 @@ puffs out its chest. It waddles on webbed feet that stay where they are put on t
 sits with its feet out in front, and naps with a bubble at its beak. It has three dances of
 its own: **Bubbles**, when it blows a stream of bubbles and hops as they burst;
 **Pirouette**, twice round on one foot; and **Belly Slide**, down on its front with a
-splash and off across the floor through the water. It also has an action, **Take a Bow**. Pick it under **Character**, or
+splash and off across the floor through the water. It also has two actions: **Take a Bow**
+and **Surf**, riding a translucent ocean wave across the desktop that lifts and washes
+other mates along the way. Pick it under **Character**, or
 start with `--character piplup`. How it is drawn, and how to change it, is in
 [characters/piplup/_source](characters/piplup/_source/README.md). 
 
@@ -662,7 +664,7 @@ image characters are bounced, leaned, spun and flipped as a whole.
 
 Some characters can do things that are not dances: Domo and Plush Domo can have a bubble
 tea (about 8½ seconds), fart (about 7) and be chased by an apple (about 23), Piplup can
-take a bow (4), Frankie can lose his head (4), and Munchlax can nod off (7½) and eat a bowl
+take a bow (4) and surf across the screen on a wave (about 4), Frankie can lose his head (4), and Munchlax can nod off (7½) and eat a bowl
 of berries that pops out of thin air (21½). An action is
 played once through at its own speed, with no music notes and no dance floor under the
 mate, and then the mate goes back to standing about. Pick one from
