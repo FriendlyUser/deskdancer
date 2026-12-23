@@ -197,9 +197,11 @@ was made is in [characters/vulpix/_source](characters/vulpix/_source/README.md).
 
 **Bulbasaur** (#001) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
 collection (animated `.webp` clips, zero magenta fringe, grounded foot baseline). Its
-dances are **Dance**, **Happy Bounce**, **Spin**, and **Star Jump**, with **Look
-Around** and **Yawn** actions. Pick it under **Character**, or start with
-`--character bulbasaur`. Provenance is in
+dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Vine Whip Groove** (a
+data-driven `force_clip` move that gets nearby mates dancing), **Razor Leaf Spin**,
+**Solar Beam Glow**, **Seed Bomb Juggle**, and **Petal Breeze Shimmy**, with **Look
+Around**, **Yawn**, **Sunbeam Bask**, and **Berry Vine Reach** actions. Pick it under
+**Character**, or start with `--character bulbasaur`. Provenance is in
 [characters/bulbasaur/_source](characters/bulbasaur/_source/README.md).
 
 ![Charmander in five poses](docs/charmander.png)
@@ -234,8 +236,8 @@ collection (strict lateral right-facing walk cycle, zero magenta fringe, grounde
 baseline). Its dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Swift
 Star Swirl** (a data-driven `force_clip` move that gets nearby mates dancing), **Quick
 Attack Zoom**, **Tail Whip Twirl**, **Helping Hand Cheer**, and **Sand Attack Shuffle**,
-with **Look Around** and **Yawn** actions. Pick it under **Character**, or start with
-`--character eevee`. Provenance is in
+with **Look Around**, **Yawn**, **Fluff Shake**, and **Shiny Ribbon Chase** actions. Pick
+it under **Character**, or start with `--character eevee`. Provenance is in
 [characters/eevee/_source](characters/eevee/_source/README.md).
 
 ![Snorlax in five poses](docs/snorlax.png)

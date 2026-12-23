@@ -33,8 +33,9 @@ def key_metrics(rgb: np.ndarray, key: str) -> tuple[np.ndarray, np.ndarray, np.n
         strong = (g > 95.0) & (excess > 42.0)
     elif key == "magenta":
         excess = np.minimum(r, b) - g
-        is_key = (r > 120.0) & (b > 120.0) & (excess > 40.0)
-        strong = (r > 100.0) & (b > 100.0) & (excess > 45.0)
+        balanced = np.abs(r - b) < 75.0
+        is_key = (r > 120.0) & (b > 120.0) & (excess > 40.0) & balanced
+        strong = (r > 165.0) & (b > 165.0) & (g < 90.0) & (excess > 95.0) & balanced
     elif key == "blue":
         excess = b - np.maximum(r, g)
         is_key = (b > 120.0) & (excess > 42.0)
@@ -118,7 +119,7 @@ def key_cell(cell_rgb: np.ndarray, key: str, keep_vfx: bool, despill_interior: b
     _, indices = ndimage.distance_transform_edt(~clean_interior, return_indices=True)
 
     out_rgb = arr.copy()
-    fringe_zone = (~clean_interior) & ((alpha < 0.99) | (excess > 12.0))
+    fringe_zone = (~clean_interior) & (dist_from_bg <= 3.0) & ((alpha < 0.99) | (excess > 12.0))
     out_rgb[fringe_zone] = arr[indices[0][fringe_zone], indices[1][fringe_zone]]
 
     # Despill outer edge band (or full foreground when requested for translucent VFX).

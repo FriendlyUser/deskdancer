@@ -153,6 +153,24 @@
       ],
       "loop": false,
       "name": "Yawn"
+    },
+    "action_fluff_shake": {
+      "file": "action_fluff_shake.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": false,
+      "name": "Fluff Shake"
+    },
+    "action_ribbon_chase": {
+      "file": "action_ribbon_chase.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": false,
+      "name": "Shiny Ribbon Chase"
     }
   }
 }
