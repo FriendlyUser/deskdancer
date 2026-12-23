@@ -72,6 +72,71 @@
       "loop": true,
       "name": "Star Jump"
     },
+    "dance_water_gun": {
+      "file": "dance_water_gun.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Water Gun Groove",
+      "sound": "water_splash.wav",
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 2,
+        "target": "all_within_range_same_monitor",
+        "maxRangeDip": 500,
+        "clipFallbackChain": [
+          "dance_happy_bounce",
+          "dance_star_jump",
+          "dance"
+        ],
+        "interruptStates": [
+          "idle",
+          "walk",
+          "sit",
+          "nap"
+        ],
+        "cooldownMs": 12000,
+        "durationMs": 1600
+      }
+    },
+    "dance_bubble_pop": {
+      "file": "dance_bubble_pop.webp",
+      "anchor": [
+        255.8,
+        470.5
+      ],
+      "loop": true,
+      "name": "Bubble Pop"
+    },
+    "dance_rapid_spin": {
+      "file": "dance_rapid_spin.webp",
+      "anchor": [
+        255.0,
+        471.0
+      ],
+      "loop": true,
+      "name": "Rapid Spin"
+    },
+    "dance_aqua_tail": {
+      "file": "dance_aqua_tail.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Aqua Tail Swish"
+    },
+    "dance_hydro_pump": {
+      "file": "dance_hydro_pump.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Hydro Pump Jet"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
@@ -89,6 +154,24 @@
       ],
       "loop": false,
       "name": "Yawn"
+    },
+    "action_shell_peek": {
+      "file": "action_shell_peek.webp",
+      "anchor": [
+        255.2,
+        471.0
+      ],
+      "loop": false,
+      "name": "Shell Peek"
+    },
+    "action_sunglasses_strut": {
+      "file": "action_sunglasses_strut.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": false,
+      "name": "Sunglasses Strut"
     }
   }
 }

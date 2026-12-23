@@ -207,27 +207,35 @@ Around**, **Yawn**, **Sunbeam Bask**, and **Berry Vine Reach** actions. Pick it 
 ![Charmander in five poses](docs/charmander.png)
 
 **Charmander** (#004) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
-collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
-**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
+collection. Its dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**,
+**Flamethrower Riff** (a data-driven `force_clip` move that gets nearby mates dancing),
+**Flame Charge Dash**, **Tail-Flame Flare**, and **Fire Spin Swirl**, with **Look
+Around** and **Yawn** actions. Pick it under **Character**, or start with
 `--character charmander`. Provenance is in
 [characters/charmander/_source](characters/charmander/_source/README.md).
 
 ![Squirtle in five poses](docs/squirtle.png)
 
 **Squirtle** (#007) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
-collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
-**Look Around** and **Yawn** actions. Pick it under **Character**, or start with
-`--character squirtle`. Provenance is in
+collection. Its dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Water
+Gun Groove** (a data-driven `force_clip` move that gets nearby mates dancing), **Bubble
+Pop**, **Rapid Spin**, **Aqua Tail Swish**, and **Hydro Pump Jet**, with **Look Around**,
+**Yawn**, **Shell Peek**, and **Sunglasses Strut** actions. Pick it under **Character**,
+or start with `--character squirtle`. Provenance is in
 [characters/squirtle/_source](characters/squirtle/_source/README.md).
 
 ![Pikachu in five poses](docs/pikachu.png)
 
 **Pikachu** (#025) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
-collection with **Dance**, **Happy Bounce**, **Spin**, and **Star Jump** dances, plus
-**Look Around**, **Yawn**, and **Thunderbolt** (a data-driven `electric_shock`
-interaction that zaps nearby mates with lightning arcs, hitstop, a radial hop, and
-static stun). Pick it under **Character**, or start with `--character pikachu`.
-Provenance is in [characters/pikachu/_source](characters/pikachu/_source/README.md).
+collection (strict lateral right-facing walk cycle, zero fringe, grounded feet). Its
+dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**, **Thunderbolt Drop**,
+**Quick Attack Zig-Zag**, **Iron Tail Spin**, **Electro Ball Juggle**, and **Volt Tackle
+Groove**, with **Look Around**, **Yawn**, **Thunderbolt** (a dedicated matte leap and
+discharge animation driving a data-driven `electric_shock` interaction that zaps nearby
+mates with lightning arcs, hitstop, a radial hop, and static stun), **Static Sneeze**, and
+**Ketchup Bottle** actions. Pick it under **Character**, or start with
+`--character pikachu`. Provenance is in
+[characters/pikachu/_source](characters/pikachu/_source/README.md).
 
 ![Eevee in five poses](docs/eevee.png)
 

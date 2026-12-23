@@ -72,6 +72,51 @@
       "loop": true,
       "name": "Star Jump"
     },
+    "dance_thunderbolt": {
+      "file": "dance_thunderbolt.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Thunderbolt Drop"
+    },
+    "dance_quick_attack": {
+      "file": "dance_quick_attack.webp",
+      "anchor": [
+        255.8,
+        470.5
+      ],
+      "loop": true,
+      "name": "Quick Attack Zig-Zag"
+    },
+    "dance_tail_whip": {
+      "file": "dance_tail_whip.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Iron Tail Spin"
+    },
+    "dance_electro_ball": {
+      "file": "dance_electro_ball.webp",
+      "anchor": [
+        255.2,
+        471.0
+      ],
+      "loop": true,
+      "name": "Electro Ball Juggle"
+    },
+    "dance_volt_tackle": {
+      "file": "dance_volt_tackle.webp",
+      "anchor": [
+        255.2,
+        470.0
+      ],
+      "loop": true,
+      "name": "Volt Tackle Groove"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
@@ -91,17 +136,17 @@
       "name": "Yawn"
     },
     "action_thunderbolt": {
-      "file": "dance_star_jump.webp",
+      "file": "action_thunderbolt.webp",
       "anchor": [
-        265.0,
-        455.5
+        256.2,
+        470.0
       ],
       "name": "Thunderbolt",
       "loop": false,
       "sound": "thunderbolt.wav",
       "interaction": {
         "type": "electric_shock",
-        "triggerFrame": 6,
+        "triggerFrame": 2,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 500,
         "cooldownMs": 45000,
@@ -119,6 +164,24 @@
           "tintHex": "#FFE047"
         }
       }
+    },
+    "action_static_sneeze": {
+      "file": "action_static_sneeze.webp",
+      "anchor": [
+        255.2,
+        471.0
+      ],
+      "loop": false,
+      "name": "Static Sneeze"
+    },
+    "action_ketchup_bottle": {
+      "file": "action_ketchup_bottle.webp",
+      "anchor": [
+        255.2,
+        470.5
+      ],
+      "loop": false,
+      "name": "Ketchup Bottle"
     }
   }
 }

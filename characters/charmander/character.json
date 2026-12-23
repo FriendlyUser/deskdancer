@@ -72,6 +72,61 @@
       "loop": true,
       "name": "Star Jump"
     },
+    "dance_flamethrower": {
+      "file": "dance_flamethrower.webp",
+      "anchor": [
+        255.8,
+        470.0
+      ],
+      "loop": true,
+      "name": "Flamethrower Riff",
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 2,
+        "target": "all_within_range_same_monitor",
+        "maxRangeDip": 500,
+        "clipFallbackChain": [
+          "dance_happy_bounce",
+          "dance_star_jump",
+          "dance"
+        ],
+        "interruptStates": [
+          "idle",
+          "walk",
+          "sit",
+          "nap"
+        ],
+        "cooldownMs": 12000,
+        "durationMs": 1600
+      }
+    },
+    "dance_flame_charge": {
+      "file": "dance_flame_charge.webp",
+      "anchor": [
+        255.5,
+        470.5
+      ],
+      "loop": true,
+      "name": "Flame Charge Dash"
+    },
+    "dance_tail_flare": {
+      "file": "dance_tail_flare.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Tail-Flame Flare"
+    },
+    "dance_fire_spin": {
+      "file": "dance_fire_spin.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Fire Spin Swirl"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
