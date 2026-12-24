@@ -82,7 +82,7 @@
       "name": "Swift Star Swirl",
       "interaction": {
         "type": "force_clip",
-        "triggerFrame": 2,
+        "triggerFrame": 8,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 520,
         "clipFallbackChain": [
@@ -103,8 +103,8 @@
     "dance_quick_attack": {
       "file": "dance_quick_attack.webp",
       "anchor": [
-        255.0,
-        470.5
+        255.2,
+        470.0
       ],
       "loop": true,
       "name": "Quick Attack Zoom"
@@ -112,7 +112,7 @@
     "dance_tail_whip": {
       "file": "dance_tail_whip.webp",
       "anchor": [
-        255.0,
+        255.5,
         470.0
       ],
       "loop": true,
@@ -130,7 +130,7 @@
     "dance_sand_attack": {
       "file": "dance_sand_attack.webp",
       "anchor": [
-        255.8,
+        255.5,
         470.0
       ],
       "loop": true,
@@ -158,7 +158,7 @@
       "file": "action_fluff_shake.webp",
       "anchor": [
         255.5,
-        470.0
+        471.0
       ],
       "loop": false,
       "name": "Fluff Shake"

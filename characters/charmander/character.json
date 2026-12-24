@@ -75,14 +75,14 @@
     "dance_flamethrower": {
       "file": "dance_flamethrower.webp",
       "anchor": [
-        255.8,
+        255.2,
         470.0
       ],
       "loop": true,
       "name": "Flamethrower Riff",
       "interaction": {
         "type": "force_clip",
-        "triggerFrame": 2,
+        "triggerFrame": 4,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 500,
         "clipFallbackChain": [
@@ -104,7 +104,7 @@
       "file": "dance_flame_charge.webp",
       "anchor": [
         255.5,
-        470.5
+        470.0
       ],
       "loop": true,
       "name": "Flame Charge Dash"
@@ -112,7 +112,7 @@
     "dance_tail_flare": {
       "file": "dance_tail_flare.webp",
       "anchor": [
-        255.5,
+        255.0,
         470.0
       ],
       "loop": true,
@@ -130,8 +130,8 @@
     "dance_dragon_breath": {
       "file": "dance_dragon_breath.webp",
       "anchor": [
-        255.5,
-        469.5
+        255.0,
+        470.0
       ],
       "loop": true,
       "name": "Dragon Breath Jam"
@@ -157,7 +157,7 @@
     "action_smoke_cough": {
       "file": "action_smoke_cough.webp",
       "anchor": [
-        255.2,
+        255.5,
         470.0
       ],
       "loop": false,
@@ -166,7 +166,7 @@
     "action_campfire_marshmallow": {
       "file": "action_campfire_marshmallow.webp",
       "anchor": [
-        255.2,
+        256.0,
         470.0
       ],
       "loop": false,
