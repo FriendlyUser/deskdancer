@@ -167,6 +167,12 @@ public sealed class Settings
     /// </summary>
     public List<string> DisabledMoves { get; set; } = [];
 
+    /// <summary>
+    /// User-saved one-click presets (which mates to spawn and which moves are enabled).
+    /// Shipped presets live in <c>presets/*.json</c> and are merged via <see cref="PresetLibrary.All"/>.
+    /// </summary>
+    public List<MatePreset> Presets { get; set; } = [];
+
     public bool MoveEnabled(string key) => !DisabledMoves.Contains(key, StringComparer.OrdinalIgnoreCase);
 
     public void SetMoveEnabled(string key, bool on)
@@ -261,6 +267,13 @@ public sealed class Settings
                 {
                     loaded.Mates ??= [];
                     loaded.DisabledMoves ??= [];
+                    loaded.Presets ??= [];
+                    foreach (var preset in loaded.Presets)
+                    {
+                        preset.BuiltIn = false;
+                        PresetLibrary.Normalize(preset);
+                    }
+                    loaded.Presets.RemoveAll(p => string.IsNullOrWhiteSpace(p.Name) || p.Mates.Count == 0);
                     // Something must be left to dance: a file that switches off every
                     // built-in move switches none of them off.
                     if (Moves.All.All(m => !loaded.MoveEnabled(m.Id)))

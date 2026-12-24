@@ -59,6 +59,22 @@ public sealed class SettingsWindow : Window
     readonly SelectableTextBlock _folder = PathText();
     readonly Button _usualFolder, _checkNow, _restart;
     readonly TextBlock _autoNote, _saved, _status, _version, _updateNote;
+    readonly WrapPanel _presetButtonsPanel = new() { Orientation = Orientation.Horizontal, ItemSpacing = 0, LineSpacing = 8 };
+    readonly TextBox _presetName = new()
+    {
+        PlaceholderText = "New preset name...",
+        Background = Field,
+        Foreground = Ink,
+        BorderBrush = AccentDark,
+        CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(10, 6),
+        MinWidth = 170,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    readonly ComboBox _customPresetChoice = Choice();
+    readonly DockPanel _customPresetsRow;
+    readonly List<Button> _presetButtons = [];
+    List<MatePreset> _customPresets = [];
     List<CharacterInfo> _characters = [];
     List<string> _characterNames = [];
     MateWindow? _mate;
@@ -149,6 +165,26 @@ public sealed class SettingsWindow : Window
                                     "With reminder sounds on, a sound plays with the note. \"Choose the sounds...\" opens the Reminders window where they are: " +
                                     "which sound, how loud, and your own sound files and their folder."));
         reminders.Children.Add(Buttons(Press("Reminders and calendar...", () => _app.OpenReminders()), Press("Choose the sounds...", () => _app.OpenReminderSounds())));
+
+        // Presets.
+        var presets = Card(right, "Presets", out _);
+        presets.Children.Add(_presetButtonsPanel);
+        presets.Children.Add(Note("Load a preset in one click to spawn its mates and apply its enabled moves."));
+        var savePreset = Press("Save current", SaveCurrentPreset);
+        var saveRow = new DockPanel { MinHeight = 34 };
+        DockPanel.SetDock(savePreset, Dock.Right);
+        saveRow.Children.Add(savePreset);
+        _presetName.Margin = new Thickness(0, 0, 8, 0);
+        saveRow.Children.Add(_presetName);
+        presets.Children.Add(saveRow);
+        var deletePreset = Press("Delete", DeleteSelectedPreset);
+        _customPresetsRow = new DockPanel { MinHeight = 34, IsVisible = false };
+        DockPanel.SetDock(deletePreset, Dock.Right);
+        _customPresetsRow.Children.Add(deletePreset);
+        _customPresetChoice.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _customPresetChoice.Margin = new Thickness(0, 0, 8, 0);
+        _customPresetsRow.Children.Add(_customPresetChoice);
+        presets.Children.Add(_customPresetsRow);
 
         // Your characters.
         var characters = Card(right, "Your characters", out _);
@@ -264,6 +300,7 @@ public sealed class SettingsWindow : Window
                 ApplyCharacterList();
                 _size.SelectedIndex = Nearest(MateSettings.Sizes, mate.Settings.Scale);
             }
+            RebuildPresets();
         }
         finally
         {
@@ -271,6 +308,70 @@ public sealed class SettingsWindow : Window
         }
         ShowSaving();
         ShowUpdates();
+    }
+
+    /// <summary>The one-click preset buttons currently shown on the Presets card.</summary>
+    public IReadOnlyList<Button> PresetButtons => _presetButtons;
+
+    /// <summary>Loads a preset by id or name and reports the result on the status bar.</summary>
+    public PresetApplyResult ApplyPreset(string idOrName)
+    {
+        var result = _app.ApplyPreset(idOrName);
+        Say(result.Message, problem: !result.Success);
+        return result;
+    }
+
+    void RebuildPresets()
+    {
+        _presetButtonsPanel.Children.Clear();
+        _presetButtons.Clear();
+        var all = _app.Presets;
+        foreach (var preset in all)
+        {
+            var captured = preset;
+            var button = Press(captured.Name, () =>
+            {
+                var result = _app.ApplyPreset(captured);
+                Say(result.Message, problem: !result.Success);
+            });
+            string tip = !string.IsNullOrWhiteSpace(captured.Description)
+                ? captured.Description!
+                : $"{captured.Mates.Count} mate(s), {PresetLibrary.DescribeMoves(captured)}";
+            ToolTip.SetTip(button, tip);
+            _presetButtons.Add(button);
+            _presetButtonsPanel.Children.Add(button);
+        }
+
+        _customPresets = all.Where(p => !p.BuiltIn).ToList();
+        _customPresetsRow.IsVisible = _customPresets.Count > 0;
+        if (_customPresets.Count > 0)
+        {
+            _customPresetChoice.ItemsSource = _customPresets.Select(p => p.Name).ToList();
+            if (_customPresetChoice.SelectedIndex < 0 || _customPresetChoice.SelectedIndex >= _customPresets.Count)
+                _customPresetChoice.SelectedIndex = 0;
+        }
+    }
+
+    void SaveCurrentPreset()
+    {
+        string name = _presetName.Text?.Trim() ?? "";
+        if (name.Length == 0)
+        {
+            Say("Enter a name for the preset first.");
+            return;
+        }
+        var saved = _app.SaveCurrentAsPreset(name);
+        if (saved == null) return;
+        _presetName.Text = "";
+        Say($"Saved preset \"{saved.Name}\" ({saved.Mates.Count} mate(s), {PresetLibrary.DescribeMoves(saved)}).", problem: false);
+    }
+
+    void DeleteSelectedPreset()
+    {
+        if (_customPresetChoice.SelectedIndex is < 0 || _customPresetChoice.SelectedIndex >= _customPresets.Count) return;
+        var chosen = _customPresets[_customPresetChoice.SelectedIndex];
+        if (_app.DeletePreset(chosen.Id))
+            Say($"Deleted preset \"{chosen.Name}\".", problem: false);
     }
 
     /// <summary>The name of a character as the list shows it, with its asset pack if it has one.</summary>
