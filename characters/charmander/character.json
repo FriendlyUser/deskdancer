@@ -31,8 +31,8 @@
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        255.5,
-        470.0
+        259.5,
+        471.0
       ],
       "loop": true
     },

@@ -23,8 +23,8 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        255.5,
-        491.0
+        256,
+        495
       ],
       "loop": true
     },
