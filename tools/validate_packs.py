@@ -107,6 +107,15 @@ def validate_pack(pack_dir: Path, sounds_dir: Path, report_palette: bool, check_
 
     idle_p50: np.ndarray | None = None
     palette_rows: list[str] = []
+    if report_palette and isinstance(clips.get("idle"), dict):
+        idle_rel = clips["idle"].get("file")
+        if isinstance(idle_rel, str) and idle_rel and (pack_dir / idle_rel).is_file():
+            try:
+                idle_frames, _ = load_frames(pack_dir / idle_rel)
+                if idle_frames:
+                    _, idle_p50, _ = body_palette_summary(idle_frames)
+            except Exception:
+                pass
 
     for clip_id, meta in clips.items():
         if not isinstance(meta, dict):

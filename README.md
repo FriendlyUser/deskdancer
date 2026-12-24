@@ -366,12 +366,14 @@ The right-click menu has everything else:
   Tree, have it do one. See [Actions](#actions) below.
 - **Sit down / Take a nap**, and switches for wandering, dancing on its own, doing its
   actions on its own, falling when dropped, and the notes-and-sparkles effects.
-- **Character / Size / Add another mate**: switch character, resize from 50% to 300%,
-  or put several mates on screen at once. **Browse & search characters...** opens a
-  window with every character in it, with a search box and a filter by asset pack.
-  **Install asset pack (.zip)...** and **Install asset pack (folder)...** add a pack
-  someone else made. With more than one mate, they bump into each other and meet up to
-  dance: see [More than one mate](#more-than-one-mate) below.
+- **Character / Size / Add another mate / Presets**: switch character, resize from 50%
+  to 300%, put several mates on screen at once, or load a one-click preset (such as
+  **Munchlax** alone or **All Pokemon** with all moves enabled). **Browse & search
+  characters...** opens a window with every character in it, with a search box and a
+  filter by asset pack. **Install asset pack (.zip)...** and **Install asset pack
+  (folder)...** add a pack someone else made. With more than one mate, they bump into
+  each other, interact and meet up to dance: see [More than one mate](#more-than-one-mate)
+  and [Presets](#presets) below.
 - **Reminders**, **Reminder sounds** and **Reminders and calendar...**: have a mate remind
   you of things, with a sound or without. See
   [Reminders and a calendar](#reminders-and-a-calendar) below.
@@ -385,9 +387,10 @@ change, on one page. Every change takes effect straight away.
 | Card | What is on it |
 | --- | --- |
 | **This mate** | The character and the size of the mate whose menu you opened it from, with a box to filter the characters and **Browse & search...** for the whole list. |
-| **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, and the tempo. |
+| **What the mates do** | Wander around, dance on its own, do actions on its own, bump into each other, meet up and dance together, allow mate interactions, fall when dropped, notes and sparkles, and the tempo. |
 | **On the desktop** | Always on top, click through empty space, and **Debug labels**, which draws a label over each mate naming the animation it is showing. |
 | **Reminders and calendar** | The **Reminders** switch, the **Reminder sounds** switch, a button that opens the [reminders window](#reminders-and-a-calendar), and **Choose the sounds...**, which opens it at its **Sounds** card. |
+| **Presets** | One-click buttons to load a preset (spawning its mates and setting its enabled moves), **Save current** to save your active setup as a custom preset, and **Delete** to remove a custom preset. See [Presets](#presets). |
 | **Your characters** | The folder characters of your own are kept in, with **Open folder**, **Copy path**, **Change...** to keep them somewhere else, **Use the usual folder** to go back, **Reload characters**, and **Install .zip...** / **Install folder...** for asset packs. |
 | **Saving** | **Save changes as I make them** (on to begin with; switched off, changes last until you quit unless you press **Save now**), **Reset to defaults** (the tempo, the switches and the moves; your mates and characters are kept), and where the settings file is, with **Open folder**. |
 | **Updates** | Which version this is, **Update automatically** (on to begin with), **Check now**, **Restart to update** once a newer version has been downloaded, and **Downloads page**. See [Updates](#updates). |
@@ -395,6 +398,23 @@ change, on one page. Every change takes effect straight away.
 A folder chosen with **Change...** is looked in first. The usual folder is still looked in
 after it, and so are the characters that come with DeskDancer, so nothing you already had
 goes missing.
+
+### Presets
+
+A preset loads a whole desktop setup in one click: which mates are on screen (with their
+sizes) and which moves and actions are switched on. Two ship with the app:
+
+- **Munchlax**: puts Munchlax alone on screen with all moves enabled.
+- **All Pokemon**: puts all ten Pokémon plus Plush Domo on screen at once, with every move
+  and action enabled.
+
+Load any preset from **Settings → Presets** or from a mate's right-click menu under
+**Presets**. To make one of your own, arrange your mates and move switches the way you
+want, type a name on the **Presets** card in Settings, and press **Save current**. Saving
+with the same name updates that preset, and custom presets can be removed there with
+**Delete** (built-in presets stay put). Custom presets are kept under `"Presets"` in
+`settings.json`, where you can also set `"movesMode"` to `"all"`, `"disabled"`,
+`"enabled"` (with an `"enabledMoves"` list), or `"keep"`.
 
 ### Asset packs
 
@@ -932,12 +952,16 @@ Guides for working on the code and on character packs are in [AGENTS.md](AGENTS.
 
 ```
 src/DeskDancer/
+  Settings.cs   Saved settings, including custom presets (shared with Android)
+  Presets.cs    MatePreset model and loader for shipped presets/*.json (shared with Android)
   Engine/       Behaviour and choreography. No UI code in here.
     DanceMoves.cs   Each move is a function from "beats elapsed" to a pose
-    MateBrain.cs    Idle / walk / sit / sleep / dance / drag / fall state machine
+    MateBrain.cs    Idle / walk / sit / sleep / dance / act / drag / fall state machine
+    MateEventBus.cs Mate-to-mate interaction bus (wind, shock, surf wave, body slam)
     Conductor.cs    Beat clock and the shared session behind the dance party
-  Characters/   Remix (drawn in code) and the loader for image packs
-  Ui/           The transparent window, its menu and the renderer, the Settings window, the
+  Characters/   Remix (drawn in code), image-pack loader, clip interactions, asset pack installer
+  Ui/           The transparent window, its menu and the renderer, the Settings window
+                (with Presets), the character browser, the click-through VFX overlay, the
                 reminders window and the note a mate holds up
   Platform/     Click-through for Windows, X11 and macOS; the units each system measures
                 the screen in; getting freed memory back on Linux
@@ -948,20 +972,24 @@ src/DeskDancer/
     ReminderKeeper.cs  Watches the clock, has a mate hold up the note, fetches web calendars
     ReminderColours.cs The colours a reminder can have: eight, or any "#rrggbb"
     ReminderWords.cs   Times, days and problems in words
-  Sounds/       The reminders' sounds. No UI code in here either.
+  Sounds/       The reminders' and clips' sounds. No UI code in here either.
     WavSound.cs        Reads .wav files, and writes them quieter and no longer than 30 seconds
     SoundLibrary.cs    The sounds that come with the program, and the user's own
     SoundPlayer.cs     Hands a sound to the system's player
   Tools/        Smoke test, contact sheets and the example pack exporter
 src/DeskDancer.Android/
-                The Android app: the same engine, characters, renderer and reminder book,
-                compiled in from src/DeskDancer and drawn in an overlay window kept up by a
-                service. PhoneReminders.cs does for the phone what ReminderKeeper does on
-                the desktop, with Android's alarms and notifications
+                The Android app: the same engine, characters, presets, renderer and reminder
+                book, compiled in from src/DeskDancer and drawn in an overlay window kept up
+                by a service. PhoneReminders.cs does for the phone what ReminderKeeper does
+                on the desktop, with Android's alarms and notifications
 characters/     Character packs that ship with the app
-sounds/         The four sounds a reminder can play, which are built into the program, and
-                the script that made them
-packaging/      What macOS needs in order to treat the build as an app, and the program's icon
+presets/        Shipped one-click preset JSON files, built into the desktop and Android apps
+sounds/         Reminder and clip effect sounds, built into the program, and the script
+                that made them
+tools/          Python sprite-sheet conversion (build_move_clip.py) and validation
+                (validate_packs.py)
+packaging/      What macOS needs in order to treat the build as an app, deployment pack
+                MSBuild targets, and the program's icon
 .github/        The workflows below, and the scripts they use to pack a build and try an update
 ```
 

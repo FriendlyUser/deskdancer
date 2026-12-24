@@ -231,16 +231,16 @@ clip-to-clip shading and proportion jumps:
   single-transform leaping clips (`--mode single`), ground the standing start
   and recovery frames at `idle`'s baseline (use `--airborne-frames` for jump
   arcs).
-- **Cadence:** Prefer 8-frame sequences (two 2×2 sheets) over single 4-frame
-  sheets for signature moves and high-impact actions so transitions match
-  `idle` and `walk` smoothness.
-- **Animation review note:** Review every Pokémon pack (`snorlax`, `eevee`,
-  `bulbasaur`, `pikachu`, `squirtle`, `charmander`) side by side against
-  `idle.webp` on dark and light QA strips **and** during in-app transitions
-  for shading parity, silhouette consistency, baseline grounding, and frame
-  smoothness. Run `python3 tools/validate_packs.py --packs snorlax,eevee,bulbasaur,pikachu,squirtle,charmander --report-palette`
-  to check clip integrity and median RGB drift. Queue any mismatched or stiff
-  clip for a matte 8-frame redraw.
+- **Cadence & consistency gate:** Prefer 12-frame (`3` 2×2 sheets) or 16-frame
+  (`4` 2×2 sheets) sequences for signature moves and core loops, and always
+  follow [prompts/image-generation-consistency.md](prompts/image-generation-consistency.md)
+  (attach real `idle.webp` frame 0 plus previous sheet / `F7`+`F8` when chaining
+  or splicing, pass `--no-fill-holes --match-idle-palette` and `--despill-interior`
+  when needed so `fringe=0`, and run a high-res before-vs-after strip plus live
+  playback check before opening a PR).
+- **Validation:** Run `python3 tools/validate_packs.py` (must report 0 errors
+  and 0 warnings) and `python3 tools/validate_packs.py --packs snorlax,eevee,bulbasaur,pikachu,squirtle,charmander --report-palette`
+  to check clip integrity and median RGB drift.
 
 ## Shipped packs
 

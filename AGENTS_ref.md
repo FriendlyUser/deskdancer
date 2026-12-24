@@ -11,12 +11,15 @@ The rules that matter most:
   push to `main`, and never run the release workflow unless the owner asks.
 - Keep version bumps (`<Version>` in `src/DeskDancer/DeskDancer.csproj`) in a pull request of
   their own.
+- Keep character and preset logic strictly data-driven (no hardcoded character slugs in C#).
+  Shipped presets live in `presets/*.json` and clip interactions live in
+  `characters/<id>/character.json`.
 - `src/DeskDancer.Android` compiles files from `src/DeskDancer` (`Engine/`, `Characters/`,
-  `Settings.cs`, the reminder book in `Reminders/` but not `ReminderKeeper.cs`,
-  `Sounds/SoundLibrary.cs`, `Sounds/WavSound.cs` and a few more) by path. Code there must
-  build for Android too.
-- There are no unit tests. The checks are the `--smoke-test` mode, the self-update test and the
-  Android emulator test, which run in CI (`.github/workflows`).
+  `Settings.cs`, `Presets.cs`, the reminder book in `Reminders/` but not `ReminderKeeper.cs`,
+  `Sounds/SoundLibrary.cs`, `Sounds/WavSound.cs`, `Ui/MateView.cs`, `Ui/MateRenderer.cs`) by
+  path and embeds `presets/*.json`. Code there must build for Android too.
+- There are no unit tests. The checks are the `--smoke-test` mode, `tools/validate_packs.py`,
+  the self-update test and the Android emulator test, which run in CI (`.github/workflows`).
 - Keep `README.md` in step with any change in behaviour. Write in plain English with British
   spelling and short sentences.
 - Ask the owner before changing credits, licences or notices about a character's art, and say

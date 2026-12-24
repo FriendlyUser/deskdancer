@@ -6,9 +6,9 @@ namespace DeskDancer.Engine;
 /// <summary>
 /// Where one mate is and what it is doing, as the others see it: its place on the desktop
 /// in device-independent pixels, which screen it is on, which way it faces, and whether it
-/// is in the hand or busy.
+/// is in the hand or busy. Value type so per-frame snapshot updates do not allocate on the heap.
 /// </summary>
-public sealed record MateSnapshot(
+public readonly record struct MateSnapshot(
     string MateId,
     string CharacterSlug,
     Rect BoundsDip,
@@ -86,7 +86,22 @@ public sealed class InProcessMateBus : IMateEventBus
 
     public void Register(MateSnapshot self) => _mates[self.MateId] = self;
 
-    public void Unregister(string mateId) => _mates.TryRemove(mateId, out _);
+    public void Unregister(string mateId)
+    {
+        _mates.TryRemove(mateId, out _);
+        string prefix = mateId + "|";
+        lock (_gate)
+        {
+            List<string>? stale = null;
+            foreach (string key in _lastByClip.Keys)
+            {
+                if (key.StartsWith(prefix, StringComparison.Ordinal))
+                    (stale ??= []).Add(key);
+            }
+            if (stale != null)
+                foreach (string key in stale) _lastByClip.Remove(key);
+        }
+    }
 
     public void UpdateSnapshot(MateSnapshot self) => _mates[self.MateId] = self;
 
@@ -138,12 +153,12 @@ public sealed class InProcessMateBus : IMateEventBus
     }
 
     /// <summary>Which way a gust blows: the interaction's own way, or the way the caster faces.</summary>
-    static int DirectionOf(MateEffectMessage message) => message.Interaction.Direction.ToLowerInvariant() switch
+    static int DirectionOf(MateEffectMessage message)
     {
-        "left" => -1,
-        "right" => 1,
-        _ => message.FacingSign >= 0 ? 1 : -1,
-    };
+        if (message.Interaction.Direction.Equals("left", StringComparison.OrdinalIgnoreCase)) return -1;
+        if (message.Interaction.Direction.Equals("right", StringComparison.OrdinalIgnoreCase)) return 1;
+        return message.FacingSign >= 0 ? 1 : -1;
+    }
 
     /// <summary>
     /// Who an effect reaches: for "nearest_mate", the closest other mate on the same screen
@@ -184,12 +199,19 @@ public sealed class InProcessMateBus : IMateEventBus
                 .ToList();
         }
 
-        var nearest = others
-            .Select(m => (Mate: m, Distance: Distance(from, Centre(m.BoundsDip))))
-            .Where(p => max <= 0 || p.Distance <= max)
-            .OrderBy(p => p.Distance)
-            .ThenBy(p => p.Mate.MateId, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return nearest.Mate != null ? [nearest.Mate.MateId] : [];
+        MateSnapshot? nearest = null;
+        double bestDist = double.PositiveInfinity;
+        foreach (var candidate in others)
+        {
+            double dist = Distance(from, Centre(candidate.BoundsDip));
+            if (max > 0 && dist > max) continue;
+            if (nearest is not { } best || dist < bestDist
+                || (dist == bestDist && string.CompareOrdinal(candidate.MateId, best.MateId) < 0))
+            {
+                nearest = candidate;
+                bestDist = dist;
+            }
+        }
+        return nearest is { } match ? [match.MateId] : [];
     }
 }

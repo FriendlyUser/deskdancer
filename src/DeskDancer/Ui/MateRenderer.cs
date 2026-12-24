@@ -11,9 +11,20 @@ public static class MateRenderer
 {
     static readonly StreamGeometry StarShape = BuildStar();
     static readonly StreamGeometry HeartShape = BuildHeart();
+    static readonly ImmutableSolidColorBrush[] BlackBrushes = BuildBlackBrushes();
+
+    static ImmutableSolidColorBrush[] BuildBlackBrushes()
+    {
+        var table = new ImmutableSolidColorBrush[256];
+        for (int a = 0; a < 256; a++)
+            table[a] = new ImmutableSolidColorBrush(Color.FromArgb((byte)a, 0, 0, 0));
+        return table;
+    }
 
     static IBrush Brush(uint argb, double alpha)
     {
+        if (argb == 0xFF000000)
+            return BlackBrushes[(byte)(Ease.Clamp01(alpha) * 255)];
         var c = Color.FromUInt32(argb);
         return new ImmutableSolidColorBrush(Color.FromArgb((byte)(Ease.Clamp01(alpha) * c.A), c.R, c.G, c.B));
     }

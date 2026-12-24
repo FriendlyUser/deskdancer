@@ -17,7 +17,7 @@ public struct Particle
     /// <summary>Phase offset for the sideways drift of floating particles.</summary>
     public double Wobble;
 
-    public readonly double Age => 1 - Life / MaxLife;
+    public readonly double Age => MaxLife <= 0 ? 1 : Math.Clamp(1 - Life / MaxLife, 0, 1);
 }
 
 public sealed class ParticleSystem

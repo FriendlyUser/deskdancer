@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 
 namespace DeskDancer.Sounds;
@@ -45,6 +46,10 @@ public sealed class SoundLibrary
     public static readonly (string Id, string Name)[] BuiltIn =
         [("chime", "Chime"), ("alarm", "Alarm"), ("eating", "Eating"), ("sleeping", "Sleeping")];
 
+    static readonly ConcurrentDictionary<string, byte[]> EmbeddedCache = new(StringComparer.Ordinal);
+    static StringComparison PathComparison =>
+        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     /// <summary>Where the user's own sounds are kept unless they chose a folder. (The smoke test points it somewhere of its own.)</summary>
     public string UsualFolder = Path.Combine(Settings.ConfigDir, "sounds");
 
@@ -85,7 +90,7 @@ public sealed class SoundLibrary
         {
             string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Trim()));
             string usual = Path.TrimEndingDirectorySeparator(Path.GetFullPath(UsualFolder));
-            return full.Equals(usual, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) ? "" : full;
+            return full.Equals(usual, PathComparison) ? "" : full;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
         {
@@ -179,7 +184,7 @@ public sealed class SoundLibrary
                 string folder = chosen ? Chosen : UsualFolder;
                 Directory.CreateDirectory(folder);
                 string target = Path.Combine(folder, name);
-                bool itself = string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.Ordinal);
+                bool itself = string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), PathComparison);
                 if (!itself && chosen && File.Exists(target))
                 {
                     // The same sound again is no trouble. Another one of that name is not written over.
@@ -270,19 +275,24 @@ public sealed class SoundLibrary
         return fallback == None || Has(fallback) ? fallback : Default;
     }
 
+    static byte[]? ReadEmbeddedWav(string stem)
+    {
+        if (EmbeddedCache.TryGetValue(stem, out byte[]? cached)) return cached;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"DeskDancer.Sounds.{stem}.wav");
+        if (stream == null) return null;
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        byte[] bytes = copy.ToArray();
+        EmbeddedCache[stem] = bytes;
+        return bytes;
+    }
+
     /// <summary>The bytes of the .wav file of a sound there is (one of <see cref="Resolve"/>'s answers), or null.</summary>
     public byte[]? Bytes(string sound)
     {
         try
         {
-            if (IsBuiltIn(sound))
-            {
-                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"DeskDancer.Sounds.{sound}.wav");
-                if (stream == null) return null;
-                using var copy = new MemoryStream();
-                stream.CopyTo(copy);
-                return copy.ToArray();
-            }
+            if (IsBuiltIn(sound)) return ReadEmbeddedWav(sound);
             if (!Has(sound)) return null;
             var file = new FileInfo(Path.Combine(Folder, sound[FilePrefix.Length..]));
             return file.Length <= MostFileBytes ? File.ReadAllBytes(file.FullName) : null;
@@ -310,11 +320,7 @@ public sealed class SoundLibrary
         if (stem.Length == 0 || stem.Length > MostName || !stem.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) return null;
         try
         {
-            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"DeskDancer.Sounds.{stem}.wav");
-            if (stream == null) return null;
-            using var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            return copy.ToArray();
+            return ReadEmbeddedWav(stem);
         }
         catch (Exception ex)
         {
