@@ -127,6 +127,15 @@
       "loop": true,
       "name": "Fire Spin Swirl"
     },
+    "dance_dragon_breath": {
+      "file": "dance_dragon_breath.webp",
+      "anchor": [
+        255.5,
+        469.5
+      ],
+      "loop": true,
+      "name": "Dragon Breath Jam"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
@@ -144,6 +153,24 @@
       ],
       "loop": false,
       "name": "Yawn"
+    },
+    "action_smoke_cough": {
+      "file": "action_smoke_cough.webp",
+      "anchor": [
+        255.2,
+        470.0
+      ],
+      "loop": false,
+      "name": "Smoke Cough"
+    },
+    "action_campfire_marshmallow": {
+      "file": "action_campfire_marshmallow.webp",
+      "anchor": [
+        255.2,
+        470.0
+      ],
+      "loop": false,
+      "name": "Campfire Marshmallow"
     }
   }
 }

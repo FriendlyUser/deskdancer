@@ -209,10 +209,10 @@ Around**, **Yawn**, **Sunbeam Bask**, and **Berry Vine Reach** actions. Pick it 
 **Charmander** (#004) is a Gen-1 sprite pack imported from the shared `gen1` v2.0
 collection. Its dances are **Dance**, **Happy Bounce**, **Spin**, **Star Jump**,
 **Flamethrower Riff** (a data-driven `force_clip` move that gets nearby mates dancing),
-**Flame Charge Dash**, **Tail-Flame Flare**, and **Fire Spin Swirl**, with **Look
-Around** and **Yawn** actions. Pick it under **Character**, or start with
-`--character charmander`. Provenance is in
-[characters/charmander/_source](characters/charmander/_source/README.md).
+**Flame Charge Dash**, **Tail-Flame Flare**, **Fire Spin Swirl**, and **Dragon Breath
+Jam**, with **Look Around**, **Yawn**, **Smoke Cough**, and **Campfire Marshmallow**
+actions. Pick it under **Character**, or start with `--character charmander`. Provenance
+is in [characters/charmander/_source](characters/charmander/_source/README.md).
 
 ![Squirtle in five poses](docs/squirtle.png)
 
