@@ -210,6 +210,98 @@ public sealed class App : Application
         window.Close();
     }
 
+    /// <summary>Every available preset: shipped built-in presets followed by user-saved ones.</summary>
+    public IReadOnlyList<MatePreset> Presets => PresetLibrary.All(Settings);
+
+    /// <summary>Loads a preset by its id or display name.</summary>
+    public PresetApplyResult ApplyPreset(string idOrName) =>
+        PresetLibrary.Find(Settings, idOrName) is { } preset
+            ? ApplyPreset(preset)
+            : new PresetApplyResult(false, 0, 0, $"Preset '{idOrName}' was not found.");
+
+    /// <summary>
+    /// Replaces the current mates with those defined by <paramref name="preset"/> and applies
+    /// its move switches, spreading multiple mates evenly across the screen. Characters not
+    /// installed in this build are skipped rather than spawning fallback robots.
+    /// </summary>
+    public PresetApplyResult ApplyPreset(MatePreset preset)
+    {
+        var resolved = new List<MateSettings>();
+        int skipped = 0;
+        foreach (var entry in preset.Mates)
+        {
+            if (Library.ResolveId(entry.Character) is { } canonical)
+                resolved.Add(new MateSettings { Character = canonical, Scale = Math.Clamp(entry.Scale, 0.25, 4) });
+            else
+                skipped++;
+        }
+        if (resolved.Count == 0)
+            return new PresetApplyResult(false, 0, skipped, $"None of the characters in preset '{preset.Name}' are installed.");
+
+        // Start decoding every target pack in parallel before creating windows.
+        foreach (var mate in resolved) Library.Preload(mate.Character, "fall");
+
+        var oldMates = Mates.ToList();
+        Mates.Clear();
+        foreach (var old in oldMates)
+        {
+            Crowd.Remove(old.Brain);
+            old.Brain.DetachBus();
+            old.Close();
+        }
+
+        Settings.Mates = resolved;
+        int index = 0, count = resolved.Count;
+        foreach (var mate in resolved)
+            Spawn(mate, count > 1 ? (index++ + 1.0) / (count + 1) : null);
+
+        PresetLibrary.ApplyMoves(Settings, preset, Mates.Select(m => m.Character));
+        Settings.Save();
+        ApplySettings();
+        if (Mates.Count > 0) SettingsWindow?.ShowFor(Mates[0]);
+        else SettingsWindow?.Refresh();
+        CharacterBrowserWindow?.Refresh();
+
+        string matesText = resolved.Count == 1 ? "1 mate" : $"{resolved.Count} mates";
+        string skipText = skipped > 0 ? $", {skipped} not installed" : "";
+        string message = $"Loaded preset \"{preset.Name}\" ({matesText}, {PresetLibrary.DescribeMoves(preset)}{skipText}).";
+        return new PresetApplyResult(true, resolved.Count, skipped, message);
+    }
+
+    /// <summary>
+    /// Saves the active mates and move switches as a custom preset. Updating an existing custom
+    /// preset with the same name replaces it in place. Returns null if <paramref name="name"/> is blank.
+    /// </summary>
+    public MatePreset? SaveCurrentAsPreset(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        string trimmed = name.Trim();
+        var captured = PresetLibrary.CaptureFrom(Settings, trimmed);
+        int existing = Settings.Presets.FindIndex(p => p.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+        if (existing >= 0)
+        {
+            captured.Id = Settings.Presets[existing].Id;
+            Settings.Presets[existing] = captured;
+        }
+        else
+        {
+            Settings.Presets.Add(captured);
+        }
+        Settings.Save();
+        SettingsWindow?.Refresh();
+        return captured.Clone();
+    }
+
+    /// <summary>Deletes a user-saved custom preset by id. Shipped built-in presets cannot be deleted.</summary>
+    public bool DeletePreset(string id)
+    {
+        int removed = Settings.Presets.RemoveAll(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return false;
+        Settings.Save();
+        SettingsWindow?.Refresh();
+        return true;
+    }
+
     /// <summary>
     /// Lets the mates interact with each other, or not: both what they set off and how they
     /// react to it. Switched off, nothing they do reaches another mate.

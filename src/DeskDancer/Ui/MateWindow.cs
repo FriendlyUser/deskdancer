@@ -711,6 +711,17 @@ public sealed class MateWindow : Window
         var addItems = new List<Control> { Item("Browse & add mate...", () => _app.OpenCharacterBrowser()) };
         addItems.AddRange(CharacterChoices(c => Item(c.Name, () => _app.AddMate(c.Id))));
         menu.Items.Add(Sub("Add another mate", addItems));
+
+        var presetItems = new List<Control>();
+        foreach (var preset in _app.Presets)
+        {
+            var captured = preset;
+            presetItems.Add(Item(captured.Name, () => _app.ApplyPreset(captured)));
+        }
+        if (presetItems.Count > 0) presetItems.Add(new Separator());
+        presetItems.Add(Item("Save / manage presets...", () => _app.OpenSettings(this)));
+        menu.Items.Add(Sub("Presets", presetItems));
+
         if (_app.Mates.Count > 1) menu.Items.Add(Item("Remove this mate", () => _app.RemoveMate(this)));
         menu.Items.Add(Check("Always on top", settings.AlwaysOnTop, _app.SetAlwaysOnTop));
         if (ClickThrough.Supported)

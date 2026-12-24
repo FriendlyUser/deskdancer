@@ -176,6 +176,17 @@ public sealed class CharacterLibrary
     }
 
     /// <summary>
+    /// Resolves a character id (including short names for characters placed in an asset pack)
+    /// to the installed character's canonical id, or null if no installed character matches.
+    /// </summary>
+    public string? ResolveId(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (id.Equals(CharacterIds.BuiltIn, StringComparison.OrdinalIgnoreCase)) return CharacterIds.BuiltIn;
+        return Find(id)?.Id;
+    }
+
+    /// <summary>
     /// The character with this id, or one whose folder has this name at the end of its id
     /// (an old setting that names a character which has since been put in an asset pack).
     /// </summary>

@@ -185,6 +185,8 @@ public static class SmokeTest
         // Where the first mate's floor and its window were before the floor was raised.
         double lowFloor = 0;
         int lowWindow = 0;
+        // Frames already drawn by the initial mate before the presets step replaces it.
+        int priorMateFrames = 0;
 
         MateWindow First() => app.Mates[0];
         Screen? MainScreen() => First().Screens.Primary ?? First().Screens.All.FirstOrDefault();
@@ -1554,7 +1556,7 @@ public static class SmokeTest
                 foreach (var (name, box) in window.Switches)
                     if (box.IsChecked != Setting(name)) Fail($"the {name} switch shows {box.IsChecked} but the setting is {Setting(name)}");
                 var lists = window.GetLogicalDescendants().OfType<ComboBox>().ToList();
-                if (lists.Count != 3) Fail($"expected lists for the character, the size and the tempo, found {lists.Count}");
+                if (lists.Count != 4) Fail($"expected lists for the character, the size, the tempo and custom presets, found {lists.Count}");
                 var (character, size, tempo) = (lists[0], lists[1], lists[2]);
                 string ShownCharacter() => character.SelectedIndex >= 0 ? app.Library.Available[character.SelectedIndex].Id : "nothing";
                 // A build can leave the mate's character out (a deployment pack of some packs only).
@@ -2944,6 +2946,77 @@ public static class SmokeTest
             }, WaitingFor: () => app.CharacterBrowserWindow is { IsVisible: true, Bounds.Width: > 0 } ? null : "the Character browser did not open"),
             new(0.983, "character browser closed", () => { },
                 WaitingFor: () => app.CharacterBrowserWindow == null ? null : "the Character browser did not close"),
+            new(0.986, "presets", () =>
+            {
+                // Shipped presets load from embedded JSON without hardcoded character lists in C#.
+                var builtIn = PresetLibrary.BuiltIn;
+                var munchlax = PresetLibrary.Find(app.Settings, "munchlax")
+                    ?? throw new InvalidOperationException("built-in preset 'munchlax' was not loaded");
+                var allPokemon = PresetLibrary.Find(app.Settings, "all-pokemon")
+                    ?? throw new InvalidOperationException("built-in preset 'all-pokemon' was not loaded");
+                if (!munchlax.BuiltIn || !allPokemon.BuiltIn)
+                    throw new InvalidOperationException("shipped presets must be marked BuiltIn");
+
+                // Save frames already drawn before ApplyPreset replaces the original mate window.
+                priorMateFrames += First().FrameCount;
+
+                // Disable a built-in move and verify applying 'all-pokemon' spawns every installed
+                // Pokemon from the preset and re-enables all moves.
+                app.Settings.SetMoveEnabled(Moves.All[0].Id, false);
+                int expectedPokemon = allPokemon.Mates.Count(m => app.Library.ResolveId(m.Character) != null);
+                if (expectedPokemon > 0)
+                {
+                    var resAll = app.ApplyPreset(allPokemon);
+                    if (!resAll.Success || app.Mates.Count != expectedPokemon)
+                        throw new InvalidOperationException($"all-pokemon preset expected {expectedPokemon} mate(s), got {app.Mates.Count} ({resAll.Message})");
+                    if (app.Settings.DisabledMoves.Count != 0)
+                        throw new InvalidOperationException("all-pokemon preset did not enable all moves");
+                }
+
+                // Applying 'munchlax' replaces the crowd with Munchlax alone (if installed).
+                if (app.Library.ResolveId(munchlax.Mates[0].Character) != null)
+                {
+                    var resOne = app.ApplyPreset(munchlax);
+                    if (!resOne.Success || app.Mates.Count != 1 || !Same(First().Character.Id, munchlax.Mates[0].Character))
+                        throw new InvalidOperationException($"munchlax preset did not spawn munchlax alone ({resOne.Message})");
+                    if (app.Settings.DisabledMoves.Count != 0)
+                        throw new InvalidOperationException("munchlax preset did not enable all moves");
+                }
+
+                // Verify 'enabled' move policy restricts moves while keeping at least one built-in move on.
+                string keepMove = Moves.All[0].Id;
+                var filteredPreset = new MatePreset
+                {
+                    Id = "smoke-filtered",
+                    Name = "Smoke Filtered",
+                    Mates = [new MateSettings { Character = First().Character.Id, Scale = 1.0 }],
+                    MovesMode = MatePreset.MovesEnabled,
+                    EnabledMoves = [keepMove],
+                };
+                var resFiltered = app.ApplyPreset(filteredPreset);
+                if (!resFiltered.Success || !app.Settings.MoveEnabled(keepMove) || app.Settings.MoveEnabled(Moves.All[1].Id))
+                    throw new InvalidOperationException("enabled-moves preset did not restrict moves as configured");
+
+                // Save current setup as a custom preset, switch away, re-apply it, and delete it.
+                var saved = app.SaveCurrentAsPreset("Smoke Custom")
+                    ?? throw new InvalidOperationException("could not save custom preset");
+                app.Settings.DisabledMoves.Clear();
+                var resCustom = app.ApplyPreset(saved.Id);
+                if (!resCustom.Success || app.Settings.MoveEnabled(Moves.All[1].Id))
+                    throw new InvalidOperationException("re-applying custom preset did not restore its disabled moves");
+                if (!app.DeletePreset(saved.Id) || PresetLibrary.Find(app.Settings, saved.Id) != null)
+                    throw new InvalidOperationException("custom preset was not deleted cleanly");
+                if (app.DeletePreset(munchlax.Id))
+                    throw new InvalidOperationException("built-in preset should not be deletable");
+
+                // Verify SettingsWindow shows one-click buttons for every preset.
+                var sw = app.OpenSettings(First());
+                if (sw.PresetButtons.Count < builtIn.Count)
+                    throw new InvalidOperationException($"Settings window shows {sw.PresetButtons.Count} preset button(s), expected at least {builtIn.Count}");
+                sw.Close();
+                app.Settings.DisabledMoves.Clear();
+                Note($"presets verified: {builtIn.Count} built-in ({string.Join(", ", builtIn.Select(p => p.Name))}), all-pokemon spawned {expectedPokemon}, munchlax solo + custom save/apply/delete passed");
+            }),
         };
 
         // On macOS the window takes the mouse only while the pointer is on the character, so
@@ -3028,7 +3101,7 @@ public static class SmokeTest
                 if (clock >= total)
                 {
                     timer.Stop();
-                    int frames = First().FrameCount;
+                    int frames = priorMateFrames + First().FrameCount;
                     double seconds = watch.Elapsed.TotalSeconds - began;
                     if (frames < total * 5) Finish(false, $"only {frames} frames were drawn in {seconds:0}s");
                     else Finish(true, $"{steps.Count} steps, {frames} frames in {seconds:0.0}s ({frames / seconds:0} fps)");

@@ -1,0 +1,10 @@
+{
+  "id": "munchlax",
+  "name": "Munchlax",
+  "description": "Munchlax alone with all moves enabled.",
+  "order": 1,
+  "mates": [
+    { "character": "munchlax", "scale": 1.0 }
+  ],
+  "movesMode": "all"
+}
