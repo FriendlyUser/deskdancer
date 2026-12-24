@@ -12,16 +12,16 @@
       ],
       "loop": true
     },
-    "sit": {
-      "file": "sit.webp",
+    "walk": {
+      "file": "walk.webp",
       "anchor": [
         256,
         492
       ],
       "loop": true
     },
-    "walk": {
-      "file": "walk.webp",
+    "sit": {
+      "file": "sit.webp",
       "anchor": [
         256,
         492
@@ -72,19 +72,10 @@
     "dance_bounce": {
       "file": "dance_bounce.webp",
       "anchor": [
-        256,
-        492
+        255.5,
+        490.5
       ],
       "loop": true
-    },
-    "action_sig_take_down": {
-      "file": "action_sig_take_down.webp",
-      "anchor": [
-        256,
-        492
-      ],
-      "name": "Take Down",
-      "loop": false
     },
     "dance_zoomies": {
       "file": "dance_zoomies.webp",
@@ -101,14 +92,6 @@
         492
       ],
       "loop": true
-    },
-    "action_nod_off": {
-      "file": "action_nod_off.webp",
-      "anchor": [
-        256,
-        492
-      ],
-      "loop": false
     },
     "dance_petal_shake": {
       "file": "dance_petal_shake.webp",
@@ -127,6 +110,32 @@
       ],
       "loop": true,
       "name": "Frolic"
+    },
+    "dance_foreleg_stamp": {
+      "file": "dance_foreleg_stamp.webp",
+      "anchor": [
+        256,
+        492
+      ],
+      "loop": true,
+      "name": "Foreleg Stamp"
+    },
+    "action_sig_take_down": {
+      "file": "action_sig_take_down.webp",
+      "anchor": [
+        256,
+        492
+      ],
+      "name": "Take Down",
+      "loop": false
+    },
+    "action_nod_off": {
+      "file": "action_nod_off.webp",
+      "anchor": [
+        256,
+        492
+      ],
+      "loop": false
     },
     "action_sneeze": {
       "file": "action_sneeze.webp",
@@ -154,15 +163,6 @@
       ],
       "loop": false,
       "name": "Butterfly Watch"
-    },
-    "dance_foreleg_stamp": {
-      "file": "dance_foreleg_stamp.webp",
-      "anchor": [
-        256,
-        492
-      ],
-      "loop": true,
-      "name": "Foreleg Stamp"
     },
     "action_play_kick": {
       "file": "action_play_kick.webp",

@@ -83,7 +83,7 @@
       "sound": "water_splash.wav",
       "interaction": {
         "type": "force_clip",
-        "triggerFrame": 2,
+        "triggerFrame": 4,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 500,
         "clipFallbackChain": [
@@ -104,8 +104,8 @@
     "dance_bubble_pop": {
       "file": "dance_bubble_pop.webp",
       "anchor": [
-        255.8,
-        470.5
+        256.0,
+        470.0
       ],
       "loop": true,
       "name": "Bubble Pop"
@@ -113,8 +113,8 @@
     "dance_rapid_spin": {
       "file": "dance_rapid_spin.webp",
       "anchor": [
-        255.0,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true,
       "name": "Rapid Spin"
@@ -158,8 +158,8 @@
     "action_shell_peek": {
       "file": "action_shell_peek.webp",
       "anchor": [
-        255.2,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": false,
       "name": "Shell Peek"
@@ -167,7 +167,7 @@
     "action_sunglasses_strut": {
       "file": "action_sunglasses_strut.webp",
       "anchor": [
-        255.5,
+        255.2,
         470.0
       ],
       "loop": false,

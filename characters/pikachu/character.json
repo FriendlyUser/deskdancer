@@ -15,7 +15,7 @@
     "walk": {
       "file": "walk.webp",
       "anchor": [
-        255.8,
+        255.5,
         470.0
       ],
       "loop": true
@@ -75,8 +75,8 @@
     "dance_thunderbolt": {
       "file": "dance_thunderbolt.webp",
       "anchor": [
-        255.5,
-        470.0
+        255.8,
+        471.0
       ],
       "loop": true,
       "name": "Thunderbolt Drop"
@@ -84,7 +84,7 @@
     "dance_quick_attack": {
       "file": "dance_quick_attack.webp",
       "anchor": [
-        255.8,
+        255.5,
         470.5
       ],
       "loop": true,
@@ -94,7 +94,7 @@
       "file": "dance_tail_whip.webp",
       "anchor": [
         255.5,
-        470.0
+        470.5
       ],
       "loop": true,
       "name": "Iron Tail Spin"
@@ -102,7 +102,7 @@
     "dance_electro_ball": {
       "file": "dance_electro_ball.webp",
       "anchor": [
-        255.2,
+        255.5,
         471.0
       ],
       "loop": true,
@@ -111,7 +111,7 @@
     "dance_volt_tackle": {
       "file": "dance_volt_tackle.webp",
       "anchor": [
-        255.2,
+        255.5,
         470.0
       ],
       "loop": true,
@@ -138,15 +138,15 @@
     "action_thunderbolt": {
       "file": "action_thunderbolt.webp",
       "anchor": [
-        256.2,
-        470.0
+        255.5,
+        471.0
       ],
       "name": "Thunderbolt",
       "loop": false,
       "sound": "thunderbolt.wav",
       "interaction": {
         "type": "electric_shock",
-        "triggerFrame": 2,
+        "triggerFrame": 5,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 500,
         "cooldownMs": 45000,
@@ -168,7 +168,7 @@
     "action_static_sneeze": {
       "file": "action_static_sneeze.webp",
       "anchor": [
-        255.2,
+        255.8,
         471.0
       ],
       "loop": false,
@@ -177,8 +177,8 @@
     "action_ketchup_bottle": {
       "file": "action_ketchup_bottle.webp",
       "anchor": [
-        255.2,
-        470.5
+        255.5,
+        471.0
       ],
       "loop": false,
       "name": "Ketchup Bottle"

@@ -130,3 +130,13 @@ with sustained blast flutter, 1420ms total, one-shot `loop=1`, lossless WebP
 on the 512x512 canvas with anchor `[256, 495]` and `scale: 1.056`, hue-safe
 green despill on the body plus green-screen colour unmixing and soft right-edge
 feathering on the translucent frost wisps; script `build_icy_breeze.py`).
+
+## 2026-12-23: 12-frame Icy Breeze & Mousing Dive polish
+
+Upgraded `action_icy_breeze.webp` (`10f → 12f`, `115 ms/frame`, `fringe=0`,
+`triggerFrame: 5` preserved, old `scale: 1.056` removed) and
+`action_mousing_dive.webp` (`9f → 12f`, `120 ms/frame`, `fringe=4`) from chained
+2×2 magenta `#FF00FF` sprite sheets (`sheetA`–`sheetC`) generated with Gemini
+Web and converted via `tools/build_move_clip.py --key magenta --no-fill-holes
+--match-idle-palette` (`medianRGB` dist `3.0` and `7.5`). Pack runtime size:
+19.9 MB (18 clips).

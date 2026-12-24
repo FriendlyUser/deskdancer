@@ -75,14 +75,14 @@
     "dance_vine_whip": {
       "file": "dance_vine_whip.webp",
       "anchor": [
-        255.8,
-        470.0
+        255.5,
+        471.0
       ],
       "loop": true,
       "name": "Vine Whip Groove",
       "interaction": {
         "type": "force_clip",
-        "triggerFrame": 2,
+        "triggerFrame": 4,
         "target": "all_within_range_same_monitor",
         "maxRangeDip": 480,
         "clipFallbackChain": [
@@ -112,7 +112,7 @@
     "dance_solar_beam": {
       "file": "dance_solar_beam.webp",
       "anchor": [
-        255.5,
+        256.0,
         471.0
       ],
       "loop": true,
@@ -131,7 +131,7 @@
       "file": "dance_petal_breeze.webp",
       "anchor": [
         255.5,
-        470.0
+        471.0
       ],
       "loop": true,
       "name": "Petal Breeze Shimmy"
@@ -157,7 +157,7 @@
     "action_sunbeam_bask": {
       "file": "action_sunbeam_bask.webp",
       "anchor": [
-        255.2,
+        255.5,
         470.0
       ],
       "loop": false,
@@ -166,7 +166,7 @@
     "action_berry_vine": {
       "file": "action_berry_vine.webp",
       "anchor": [
-        255.8,
+        255.5,
         470.0
       ],
       "loop": false,
