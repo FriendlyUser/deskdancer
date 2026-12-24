@@ -6,9 +6,9 @@ namespace DeskDancer.Engine;
 /// <summary>
 /// Where one mate is and what it is doing, as the others see it: its place on the desktop
 /// in device-independent pixels, which screen it is on, which way it faces, and whether it
-/// is in the hand or busy.
+/// is in the hand or busy. Value type so per-frame snapshot updates do not allocate on the heap.
 /// </summary>
-public sealed record MateSnapshot(
+public readonly record struct MateSnapshot(
     string MateId,
     string CharacterSlug,
     Rect BoundsDip,
@@ -86,7 +86,22 @@ public sealed class InProcessMateBus : IMateEventBus
 
     public void Register(MateSnapshot self) => _mates[self.MateId] = self;
 
-    public void Unregister(string mateId) => _mates.TryRemove(mateId, out _);
+    public void Unregister(string mateId)
+    {
+        _mates.TryRemove(mateId, out _);
+        string prefix = mateId + "|";
+        lock (_gate)
+        {
+            List<string>? stale = null;
+            foreach (string key in _lastByClip.Keys)
+            {
+                if (key.StartsWith(prefix, StringComparison.Ordinal))
+                    (stale ??= []).Add(key);
+            }
+            if (stale != null)
+                foreach (string key in stale) _lastByClip.Remove(key);
+        }
+    }
 
     public void UpdateSnapshot(MateSnapshot self) => _mates[self.MateId] = self;
 
@@ -190,13 +205,13 @@ public sealed class InProcessMateBus : IMateEventBus
         {
             double dist = Distance(from, Centre(candidate.BoundsDip));
             if (max > 0 && dist > max) continue;
-            if (nearest == null || dist < bestDist
-                || (dist == bestDist && string.CompareOrdinal(candidate.MateId, nearest.MateId) < 0))
+            if (nearest is not { } best || dist < bestDist
+                || (dist == bestDist && string.CompareOrdinal(candidate.MateId, best.MateId) < 0))
             {
                 nearest = candidate;
                 bestDist = dist;
             }
         }
-        return nearest != null ? [nearest.MateId] : [];
+        return nearest is { } match ? [match.MateId] : [];
     }
 }

@@ -1640,12 +1640,14 @@ public static class SmokeTest
                 settings.SetMoveEnabled(Moves.Backflip.Id, false);
                 window.ResetToDefaults();
                 if (Math.Abs(settings.Bpm - 120) > 0.001 || Math.Abs(app.Clock.Bpm - 120) > 0.001 || !settings.Wander || !settings.AutoDance
-                    || !settings.AutoSave || settings.DisabledMoves.Count != 0)
+                    || !settings.Collide || !settings.Mingle || !settings.AutoSave || settings.DisabledMoves.Count != 0)
                     Fail("Reset to defaults did not put everything back");
                 if (app.Mates.Count != 2 || Math.Abs(First().Settings.Scale - scale) > 0.001) Fail("Reset to defaults changed the mates");
                 // The rest of this test wants the mates to stay where they are put.
                 settings.Wander = false;
                 settings.AutoDance = false;
+                settings.Collide = false;
+                settings.Mingle = false;
                 window.Refresh();
                 // After all that looking for characters again, the page still shows the mate's.
                 if (!Same(ShownCharacter(), WantedCharacter())) Fail($"it ends up showing the mate as {ShownCharacter()}, not '{WantedCharacter()}'");

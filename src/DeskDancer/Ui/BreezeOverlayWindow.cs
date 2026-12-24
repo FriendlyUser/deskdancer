@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Platform;
 using DeskDancer.Characters;
 using DeskDancer.Engine;
@@ -28,6 +29,22 @@ public sealed class BreezeOverlayWindow : Window
     const double ShockArcSeconds = 0.26, ShockJitterSeconds = 0.05;
     /// <summary>How long a body slam floor shockwave expands and its dust settles.</summary>
     const double SlamWaveSeconds = 0.65;
+
+    static readonly Color DefaultBreezeTint = Color.Parse("#C8F0FF");
+    static readonly Color DefaultShockTint = Color.Parse("#FFE047");
+    static readonly Color DefaultSurfTint = Color.Parse("#2E9CCA");
+    static readonly Color DefaultSlamTint = Color.Parse("#D9C3A3");
+    static readonly Color CoreBoltWhite = Color.Parse("#FFFDE7");
+    static readonly Color WaveDropCyan = Color.Parse("#A8EDFF");
+    static readonly Color WaveCrestCyan = Color.Parse("#56CCF2");
+    static readonly Color WaveDeepBlue = Color.Parse("#1B6CA8");
+    static readonly Color WaveShadowBlue = Color.Parse("#0B2A45");
+    static readonly Color SlamFlashCream = Color.Parse("#FFF4DE");
+
+    static ImmutableSolidColorBrush Paint(Color colour, double alpha) =>
+        new(Fade(colour, alpha));
+
+    static double SparkAlpha(Spark s) => s.MaxLife <= 0 ? 0 : Math.Clamp(1 - s.Life / s.MaxLife, 0, 1);
 
     readonly BreezeView _view;
     readonly Stopwatch _watch = Stopwatch.StartNew();
@@ -139,8 +156,8 @@ public sealed class BreezeOverlayWindow : Window
         Math.Clamp(dip.X - _origin.X / _scaling, 0, _width),
         Math.Clamp(dip.Y - _origin.Y / _scaling, minY, _height));
 
-    static Color ParseTint(BreezeVfxSpec? vfx, string fallbackHex) =>
-        Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse(fallbackHex);
+    static Color ParseTint(BreezeVfxSpec? vfx, Color fallback) =>
+        Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : fallback;
 
     /// <summary>
     /// Starts a breeze over <paramref name="area"/> (the work area of the caster's screen, in
@@ -153,7 +170,7 @@ public sealed class BreezeOverlayWindow : Window
     {
         if (!PrepareOverlay(screen, area, scaling, resetClock: true)) return false;
         _direction = direction >= 0 ? 1 : -1;
-        _tint = ParseTint(vfx, "#C8F0FF");
+        _tint = ParseTint(vfx, DefaultBreezeTint);
         _duration = Math.Max(0, durationMs) / 1000.0;
 
         _flakes.Clear();
@@ -176,7 +193,7 @@ public sealed class BreezeOverlayWindow : Window
         IReadOnlyList<Point> targetsDip, BreezeVfxSpec? vfx)
     {
         if (!PrepareOverlay(screen, area, scaling)) return false;
-        var tint = ParseTint(vfx, "#FFE047");
+        var tint = ParseTint(vfx, DefaultShockTint);
 
         var from = ToLocal(casterDip);
         if (targetsDip.Count == 0)
@@ -228,7 +245,7 @@ public sealed class BreezeOverlayWindow : Window
         var spec = wave ?? new WaveSpec();
         double originLocalX = casterDip.X - _origin.X / _scaling;
         double floorLocalY = Math.Clamp(casterDip.Y - _origin.Y / _scaling, 40, _height);
-        var tint = ParseTint(vfx, "#2E9CCA");
+        var tint = ParseTint(vfx, DefaultSurfTint);
         _surfWave = new SurfWaveVisual
         {
             OriginX = originLocalX,
@@ -265,7 +282,7 @@ public sealed class BreezeOverlayWindow : Window
 
         var local = ToLocal(casterFootDip, minY: 12);
         double x = local.X, y = local.Y;
-        var tint = ParseTint(vfx, "#D9C3A3");
+        var tint = ParseTint(vfx, DefaultSlamTint);
         var wave = new SlamWaveVisual { X = x, Y = y, At = _elapsed, Tint = tint };
         int dustCount = Math.Clamp(vfx?.ParticleCount ?? 24, 0, 120);
         for (int i = 0; i < dustCount; i++)
@@ -449,7 +466,7 @@ public sealed class BreezeOverlayWindow : Window
                     Vy = -(70 + _rng.NextDouble() * 150),
                     MaxLife = 0.35 + _rng.NextDouble() * 0.25,
                     Size = 2.0 + _rng.NextDouble() * 2.5,
-                    Tint = Color.Parse("#A8EDFF"),
+                    Tint = WaveDropCyan,
                 });
             }
             foreach (var d in sw.Drops)
@@ -535,7 +552,7 @@ public sealed class BreezeOverlayWindow : Window
         if (_breezeActive && fade > 0.001)
         {
             // A breath of frost over the whole screen.
-            ctx.DrawRectangle(new SolidColorBrush(Fade(_tint, 0.05 * fade)), null, new Rect(0, 0, w, h));
+            ctx.DrawRectangle(Paint(_tint, 0.05 * fade), null, new Rect(0, 0, w, h));
 
             foreach (var ribbon in _ribbons)
             {
@@ -554,9 +571,9 @@ public sealed class BreezeOverlayWindow : Window
                         new Point(start + _direction * 2 * ribbon.Length / 3, y + 14), new Point(end, y), true);
                     g.EndFigure(false);
                 }
-                var soft = new Pen(new SolidColorBrush(Fade(_tint, fade * ribbon.Alpha)), ribbon.Thickness, lineCap: PenLineCap.Round);
+                var soft = new Pen(Paint(_tint, fade * ribbon.Alpha), ribbon.Thickness, lineCap: PenLineCap.Round);
                 ctx.DrawGeometry(null, soft, geometry);
-                var core = new Pen(new SolidColorBrush(Fade(Colors.White, fade * ribbon.Alpha * 0.7)), Math.Max(0.7, ribbon.Thickness * 0.4), lineCap: PenLineCap.Round);
+                var core = new Pen(Paint(Colors.White, fade * ribbon.Alpha * 0.7), Math.Max(0.7, ribbon.Thickness * 0.4), lineCap: PenLineCap.Round);
                 ctx.DrawGeometry(null, core, geometry);
             }
 
@@ -564,8 +581,8 @@ public sealed class BreezeOverlayWindow : Window
             {
                 double alpha = fade * flake.Alpha, r = flake.Size;
                 double bob = 1.5 * Math.Sin(flake.Bob);
-                ctx.DrawEllipse(new SolidColorBrush(Fade(_tint, alpha * 0.25)), null, new Point(flake.X, flake.Y + bob), r * 1.5, r * 1.5);
-                var pen = new Pen(new SolidColorBrush(Fade(Colors.White, alpha)), 1, lineCap: PenLineCap.Round);
+                ctx.DrawEllipse(Paint(_tint, alpha * 0.25), null, new Point(flake.X, flake.Y + bob), r * 1.5, r * 1.5);
+                var pen = new Pen(Paint(Colors.White, alpha), 1, lineCap: PenLineCap.Round);
                 for (int k = 0; k < 3; k++)
                 {
                     double a = flake.Rot + k * Math.PI / 3;
@@ -585,19 +602,17 @@ public sealed class BreezeOverlayWindow : Window
             if (ringAlpha > 0.01)
             {
                 double radius = 8 + 90 * Math.Sqrt(grow);
-                ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Fade(_tint, ringAlpha * 0.8)), 1.6),
+                ctx.DrawEllipse(null, new Pen(Paint(_tint, ringAlpha * 0.8), 1.6),
                     new Point(burst.X, burst.Y), radius, radius);
             }
             foreach (var spark in burst.Sparks)
             {
                 if (spark.Life >= spark.MaxLife) continue;
-                double alpha = 1 - spark.Life / spark.MaxLife;
-                var pen = new Pen(new SolidColorBrush(Fade(Colors.White, alpha)), spark.Size, lineCap: PenLineCap.Round);
+                var pen = new Pen(Paint(Colors.White, SparkAlpha(spark)), spark.Size, lineCap: PenLineCap.Round);
                 ctx.DrawLine(pen, new Point(spark.X, spark.Y), new Point(spark.X - spark.Vx * 0.03, spark.Y - spark.Vy * 0.03));
             }
         }
 
-        var coreWhite = Color.Parse("#FFFDE7");
         foreach (var arc in _shockArcs)
         {
             double age = _elapsed - arc.At;
@@ -606,9 +621,9 @@ public sealed class BreezeOverlayWindow : Window
             int step = (int)(age / ShockJitterSeconds);
             var arcRng = new Random(arc.Seed ^ (step * 7919));
             var main = BuildBolt(arc.From, arc.To, 4, 28, arcRng);
-            var glowPen = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.65)), 7.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-            var midPen = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.95)), 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-            var corePen = new Pen(new SolidColorBrush(Fade(coreWhite, alpha)), 1.4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var glowPen = new Pen(Paint(arc.Tint, alpha * 0.65), 7.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var midPen = new Pen(Paint(arc.Tint, alpha * 0.95), 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var corePen = new Pen(Paint(CoreBoltWhite, alpha), 1.4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             DrawPolyline(ctx, main, glowPen);
             DrawPolyline(ctx, main, midPen);
             DrawPolyline(ctx, main, corePen);
@@ -621,8 +636,8 @@ public sealed class BreezeOverlayWindow : Window
                 double len = 28 + arcRng.NextDouble() * 44;
                 var end = new Point(start.X + Math.Cos(ang) * len, start.Y + Math.Sin(ang) * len);
                 var sub = BuildBolt(start, end, 2, 12, arcRng);
-                var subGlow = new Pen(new SolidColorBrush(Fade(arc.Tint, alpha * 0.45)), 3.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-                var subCore = new Pen(new SolidColorBrush(Fade(coreWhite, alpha * 0.85)), 1.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                var subGlow = new Pen(Paint(arc.Tint, alpha * 0.45), 3.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                var subCore = new Pen(Paint(CoreBoltWhite, alpha * 0.85), 1.0, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
                 DrawPolyline(ctx, sub, subGlow);
                 DrawPolyline(ctx, sub, subCore);
             }
@@ -631,8 +646,7 @@ public sealed class BreezeOverlayWindow : Window
         foreach (var spark in _shockSparks)
         {
             if (spark.Life >= spark.MaxLife) continue;
-            double alpha = 1 - spark.Life / spark.MaxLife;
-            var pen = new Pen(new SolidColorBrush(Fade(spark.Tint, alpha)), spark.Size, lineCap: PenLineCap.Round);
+            var pen = new Pen(Paint(spark.Tint, SparkAlpha(spark)), spark.Size, lineCap: PenLineCap.Round);
             ctx.DrawLine(pen, new Point(spark.X, spark.Y), new Point(spark.X - spark.Vx * 0.032, spark.Y - spark.Vy * 0.032));
         }
 
@@ -651,7 +665,7 @@ public sealed class BreezeOverlayWindow : Window
                 double d = sw.Dir;
 
                 // Soft floor shadow under the wave body.
-                ctx.DrawEllipse(new SolidColorBrush(Fade(Color.Parse("#0B2A45"), 0.20 * env)), null,
+                ctx.DrawEllipse(Paint(WaveShadowBlue, 0.20 * env), null,
                     new Point(wx - d * ww * 0.05, fy), ww * 0.52, 8);
 
                 var bodyGeo = new StreamGeometry();
@@ -674,7 +688,7 @@ public sealed class BreezeOverlayWindow : Window
                     EndPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
                     GradientStops =
                     [
-                        new GradientStop(Fade(Color.Parse("#1B6CA8"), 0.55 * env), 0),
+                        new GradientStop(Fade(WaveDeepBlue, 0.55 * env), 0),
                         new GradientStop(Fade(sw.Tint, 0.58 * env), 1),
                     ],
                 };
@@ -691,11 +705,11 @@ public sealed class BreezeOverlayWindow : Window
                         new Point(wx + d * ww * 0.40, fy - wh * 0.66), true);
                     g.EndFigure(false);
                 }
-                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#56CCF2"), 0.85 * env)), 10, lineCap: PenLineCap.Round), crestGeo);
-                ctx.DrawGeometry(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#A8EDFF"), 0.92 * env)), 4.5, lineCap: PenLineCap.Round), crestGeo);
+                ctx.DrawGeometry(null, new Pen(Paint(WaveCrestCyan, 0.85 * env), 10, lineCap: PenLineCap.Round), crestGeo);
+                ctx.DrawGeometry(null, new Pen(Paint(WaveDropCyan, 0.92 * env), 4.5, lineCap: PenLineCap.Round), crestGeo);
 
                 // Crest foam puffs & trailing wake ripples.
-                var foamBrush = new SolidColorBrush(Fade(Colors.White, 0.78 * env));
+                var foamBrush = Paint(Colors.White, 0.78 * env);
                 for (int i = 0; i < 6; i++)
                 {
                     double u = i / 5.0;
@@ -704,7 +718,7 @@ public sealed class BreezeOverlayWindow : Window
                     double r = 5 + 4 * Math.Sin(u * Math.PI);
                     ctx.DrawEllipse(foamBrush, null, new Point(px, py), r, r * 0.75);
                 }
-                var ripplePen = new Pen(new SolidColorBrush(Fade(Color.Parse("#A8EDFF"), 0.55 * env)), 2.2, lineCap: PenLineCap.Round);
+                var ripplePen = new Pen(Paint(WaveDropCyan, 0.55 * env), 2.2, lineCap: PenLineCap.Round);
                 for (int i = 0; i < 3; i++)
                 {
                     double rx = wx - d * ww * (0.28 + 0.12 * i);
@@ -716,8 +730,7 @@ public sealed class BreezeOverlayWindow : Window
             foreach (var drop in sw.Drops)
             {
                 if (drop.Life >= drop.MaxLife) continue;
-                double a = 1 - drop.Life / drop.MaxLife;
-                ctx.DrawEllipse(new SolidColorBrush(Fade(drop.Tint, a * 0.85)), null,
+                ctx.DrawEllipse(Paint(drop.Tint, SparkAlpha(drop) * 0.85), null,
                     new Point(drop.X, drop.Y), drop.Size, drop.Size);
             }
         }
@@ -737,19 +750,18 @@ public sealed class BreezeOverlayWindow : Window
                     // Ground impact flash fading quickly.
                     double flash = Math.Clamp(1.0 - age / 0.16, 0, 1);
                     if (flash > 0.01)
-                        ctx.DrawEllipse(new SolidColorBrush(Fade(Color.Parse("#FFF4DE"), 0.55 * flash)), null,
+                        ctx.DrawEllipse(Paint(SlamFlashCream, 0.55 * flash), null,
                             new Point(slam.X, slam.Y), 46 + 52 * (1 - flash), 10 + 10 * (1 - flash));
-                    ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Fade(slam.Tint, alpha * 0.85)), 4.2 * (1 - 0.5 * t)),
+                    ctx.DrawEllipse(null, new Pen(Paint(slam.Tint, alpha * 0.85), 4.2 * (1 - 0.5 * t)),
                         new Point(slam.X, slam.Y), rx, ry);
-                    ctx.DrawEllipse(null, new Pen(new SolidColorBrush(Fade(Color.Parse("#FFF4DE"), alpha * 0.7)), 1.8),
+                    ctx.DrawEllipse(null, new Pen(Paint(SlamFlashCream, alpha * 0.7), 1.8),
                         new Point(slam.X, slam.Y), rx * 0.72, ry * 0.72);
                 }
             }
             foreach (var d in slam.Dust)
             {
                 if (d.Life >= d.MaxLife) continue;
-                double a = 1 - d.Life / d.MaxLife;
-                ctx.DrawEllipse(new SolidColorBrush(Fade(d.Tint, a * 0.65)), null,
+                ctx.DrawEllipse(Paint(d.Tint, SparkAlpha(d) * 0.65), null,
                     new Point(d.X, d.Y), d.Size, d.Size * 0.82);
             }
         }

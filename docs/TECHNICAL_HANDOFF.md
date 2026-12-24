@@ -777,10 +777,6 @@ trigger; that tag `build` run was cancelled on one Mac job.
   calendar file without its rules (which the standard asks a file to bring) may not be found;
   it is then counted and shown as unknown. The note does not wait for a full-screen program.
 - No `TODO`, `FIXME` or `HACK` markers were found in the C#, Python, shell or workflow files.
-- Possible bug found while reading: `Settings.ResetToDefaults()` does not reset `Collide` or
-  `Mingle`, although both are switches on the Settings window and the README says Reset to
-  defaults puts "the switches" back. `Floor`/`FloorHeight` are left alone on purpose (README
-  says so). Whether leaving `Collide`/`Mingle` alone is intended is **unverified**.
 
 ## 7. Working on this repo as an AI assistant
 
@@ -854,7 +850,6 @@ trigger; that tag `build` run was cancelled on one Mac job.
 - Velopack channel selection at run time: packs use `--channel <rid>`, and the code does not
   set an explicit channel in `UpdateManager`. The self-update test passes in CI, so it works,
   but I did not confirm the mechanism.
-- Whether the `ResetToDefaults` omission of `Collide`/`Mingle` is deliberate.
 - Whether the owner wants AI-art disclosure on future characters (only Biscuit has one).
 - No local build or test was run while writing this; facts about CI results come from the
   GitHub Actions API for the 1 December 2026 runs.

@@ -187,8 +187,12 @@ public sealed class MateBrain
         }
     }
 
-    /// <summary>Leaves the bus, as when the mate is taken off the desktop.</summary>
-    public void DetachBus() => Bus = null;
+    /// <summary>Leaves the bus, cancelling any active surf wave first so no orphan wave remains on screen.</summary>
+    public void DetachBus()
+    {
+        CancelCastingSurf();
+        Bus = null;
+    }
 
     /// <summary>A sound a clip or a wall impact asks for. Nothing plays it unless the program listens.</summary>
     public event Action<string>? SoundRequested;
@@ -211,17 +215,17 @@ public sealed class MateBrain
     /// <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
     public event Action<double, double, int>? WallBonked;
 
-    /// <summary>How the other mates see this one now.</summary>
-    public MateSnapshot Snapshot()
+    /// <summary>Where this mate is, in device-independent pixels.</summary>
+    public Rect CurrentBoundsDip()
     {
         double s = Scaling > 0 ? Scaling : 1;
-        var bounds = new Rect((FootX - HalfWidth) / s, (FootY - H) / s, 2 * HalfWidth / s, H / s);
-        return new MateSnapshot(MateId, _character.Id, bounds, MonitorIndex, Facing, State == MateState.Drag,
-            State is MateState.Dance or MateState.Act or MateState.React or MateState.Fall);
+        return new Rect((FootX - HalfWidth) / s, (FootY - H) / s, 2 * HalfWidth / s, H / s);
     }
 
-    /// <summary>Where this mate is, in device-independent pixels.</summary>
-    public Rect CurrentBoundsDip() => Snapshot().BoundsDip;
+    /// <summary>How the other mates see this one now.</summary>
+    public MateSnapshot Snapshot() => new(
+        MateId, _character.Id, CurrentBoundsDip(), MonitorIndex, Facing, State == MateState.Drag,
+        State is MateState.Dance or MateState.Act or MateState.React or MateState.Fall);
 
     // ---- World, in screen pixels. The window refreshes these before every update. ----
 

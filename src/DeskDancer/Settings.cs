@@ -213,6 +213,8 @@ public sealed class Settings
         Wander = fresh.Wander;
         AutoDance = fresh.AutoDance;
         AutoActions = fresh.AutoActions;
+        Collide = fresh.Collide;
+        Mingle = fresh.Mingle;
         Gravity = fresh.Gravity;
         AllowInteractions = fresh.AllowInteractions;
         Effects = fresh.Effects;
