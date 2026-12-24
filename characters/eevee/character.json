@@ -164,8 +164,8 @@
     "action_yawn": {
       "file": "action_yawn.webp",
       "anchor": [
-        255.5,
-        470.5
+        261.0,
+        471.0
       ],
       "loop": false,
       "name": "Yawn"
