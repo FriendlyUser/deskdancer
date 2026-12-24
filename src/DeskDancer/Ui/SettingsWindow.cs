@@ -75,6 +75,7 @@ public sealed class SettingsWindow : Window
     readonly DockPanel _customPresetsRow;
     readonly List<Button> _presetButtons = [];
     List<MatePreset> _customPresets = [];
+    List<string> _presetSignature = [];
     List<CharacterInfo> _characters = [];
     List<string> _characterNames = [];
     MateWindow? _mate;
@@ -323,9 +324,13 @@ public sealed class SettingsWindow : Window
 
     void RebuildPresets()
     {
+        var all = _app.Presets;
+        var signature = all.Select(p => $"{p.Id}\0{p.Name}\0{p.Description}\0{p.BuiltIn}\0{p.Mates.Count}\0{p.MovesMode}").ToList();
+        if (_presetSignature.SequenceEqual(signature, StringComparer.Ordinal)) return;
+        _presetSignature = signature;
+
         _presetButtonsPanel.Children.Clear();
         _presetButtons.Clear();
-        var all = _app.Presets;
         foreach (var preset in all)
         {
             var captured = preset;

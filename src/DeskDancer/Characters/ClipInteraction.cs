@@ -2,6 +2,30 @@ using System.Text.Json;
 
 namespace DeskDancer.Characters;
 
+/// <summary>Shared JSON property readers for interaction specifications.</summary>
+file static class InteractionJson
+{
+    public static string? Text(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    public static double? Number(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    public static bool? Bool(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? v.GetBoolean() : null;
+
+    public static IReadOnlyList<string>? Words(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<string>();
+        foreach (var item in v.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
+                list.Add(word.ToLowerInvariant());
+        return list;
+    }
+}
+
 /// <summary>
 /// What a mate does when a gust of wind blows it into a wall: how much of the speed it
 /// keeps, how hard it is thrown back up, how long it is squashed against the wall, and how
@@ -20,24 +44,11 @@ public sealed record WallImpactSpec(
     {
         if (e.ValueKind != JsonValueKind.Object) return new WallImpactSpec();
         return new WallImpactSpec(
-            Restitution: Math.Clamp(Number(e, "restitution") ?? 0.35, 0, 2),
-            BounceLiftDipPerSec: Math.Clamp(Number(e, "bounceLiftDipPerSec") ?? -260, -10_000, 10_000),
-            SquashMs: (int)Math.Clamp(Number(e, "squashMs") ?? 130, 0, 5000),
-            StunMs: (int)Math.Clamp(Number(e, "stunMs") ?? 850, 0, 60_000),
-            ReactionFallbackChain: Words(e, "reactionFallbackChain"));
-    }
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-    static IReadOnlyList<string>? Words(JsonElement e, string name)
-    {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
-        var list = new List<string>();
-        foreach (var item in v.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
-                list.Add(word.ToLowerInvariant());
-        return list;
+            Restitution: Math.Clamp(InteractionJson.Number(e, "restitution") ?? 0.35, 0, 2),
+            BounceLiftDipPerSec: Math.Clamp(InteractionJson.Number(e, "bounceLiftDipPerSec") ?? -260, -10_000, 10_000),
+            SquashMs: (int)Math.Clamp(InteractionJson.Number(e, "squashMs") ?? 130, 0, 5000),
+            StunMs: (int)Math.Clamp(InteractionJson.Number(e, "stunMs") ?? 850, 0, 60_000),
+            ReactionFallbackChain: InteractionJson.Words(e, "reactionFallbackChain"));
     }
 }
 
@@ -48,16 +59,10 @@ public sealed record BreezeVfxSpec(string Style = "icy_breeze", int ParticleCoun
     public static BreezeVfxSpec Read(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return new BreezeVfxSpec();
-        string style = Text(e, "style") is { Length: > 0 } s ? s : "icy_breeze";
-        string tint = Text(e, "tintHex") is { Length: > 0 } t ? t : "#C8F0FF";
-        return new BreezeVfxSpec(style, (int)Math.Clamp(Number(e, "particleCount") ?? 48, 0, 500), tint);
+        string style = InteractionJson.Text(e, "style") is { Length: > 0 } s ? s : "icy_breeze";
+        string tint = InteractionJson.Text(e, "tintHex") is { Length: > 0 } t ? t : "#C8F0FF";
+        return new BreezeVfxSpec(style, (int)Math.Clamp(InteractionJson.Number(e, "particleCount") ?? 48, 0, 500), tint);
     }
-
-    static string? Text(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 }
 
 /// <summary>
@@ -80,26 +85,13 @@ public sealed record ShockSpec(
     {
         if (e.ValueKind != JsonValueKind.Object) return new ShockSpec();
         return new ShockSpec(
-            HitstopMs: (int)Math.Clamp(Number(e, "hitstopMs") ?? 200, 0, 2000),
-            KnockbackSpeedDipPerSec: Math.Clamp(Number(e, "knockbackSpeedDipPerSec") ?? 520, 0, 10_000),
-            KnockbackLiftDipPerSec: Math.Clamp(Number(e, "knockbackLiftDipPerSec") ?? -260, -10_000, 10_000),
-            DragPerSec: Math.Clamp(Number(e, "dragPerSec") ?? 6.5, 0.1, 100),
-            StunMs: (int)Math.Clamp(Number(e, "stunMs") ?? 1100, 0, 60_000),
-            WallRestitution: Math.Clamp(Number(e, "wallRestitution") ?? 0.25, 0, 2),
-            ReactionFallbackChain: Words(e, "reactionFallbackChain"));
-    }
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-    static IReadOnlyList<string>? Words(JsonElement e, string name)
-    {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
-        var list = new List<string>();
-        foreach (var item in v.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
-                list.Add(word.ToLowerInvariant());
-        return list;
+            HitstopMs: (int)Math.Clamp(InteractionJson.Number(e, "hitstopMs") ?? 200, 0, 2000),
+            KnockbackSpeedDipPerSec: Math.Clamp(InteractionJson.Number(e, "knockbackSpeedDipPerSec") ?? 520, 0, 10_000),
+            KnockbackLiftDipPerSec: Math.Clamp(InteractionJson.Number(e, "knockbackLiftDipPerSec") ?? -260, -10_000, 10_000),
+            DragPerSec: Math.Clamp(InteractionJson.Number(e, "dragPerSec") ?? 6.5, 0.1, 100),
+            StunMs: (int)Math.Clamp(InteractionJson.Number(e, "stunMs") ?? 1100, 0, 60_000),
+            WallRestitution: Math.Clamp(InteractionJson.Number(e, "wallRestitution") ?? 0.25, 0, 2),
+            ReactionFallbackChain: InteractionJson.Words(e, "reactionFallbackChain"));
     }
 }
 
@@ -122,17 +114,14 @@ public sealed record WaveSpec(
     {
         if (e.ValueKind != JsonValueKind.Object) return new WaveSpec();
         return new WaveSpec(
-            SpeedDipPerSec: Math.Clamp(Number(e, "speedDipPerSec") ?? 450, 50, 5000),
-            WidthScale: Math.Clamp(Number(e, "widthScale") ?? 2.8, 0.5, 10),
-            HeightScale: Math.Clamp(Number(e, "heightScale") ?? 1.5, 0.3, 5),
-            CarryFactor: Math.Clamp(Number(e, "carryFactor") ?? 0.72, 0.1, 0.95),
-            MaxRideSeconds: Math.Clamp(Number(e, "maxRideSeconds") ?? 0.55, 0.1, 3.0),
-            SkidDecelDipPerSec2: Math.Clamp(Number(e, "skidDecelDipPerSec2") ?? 750, 50, 20_000),
-            WallRestitution: Math.Clamp(Number(e, "wallRestitution") ?? 0.25, 0, 2));
+            SpeedDipPerSec: Math.Clamp(InteractionJson.Number(e, "speedDipPerSec") ?? 450, 50, 5000),
+            WidthScale: Math.Clamp(InteractionJson.Number(e, "widthScale") ?? 2.8, 0.5, 10),
+            HeightScale: Math.Clamp(InteractionJson.Number(e, "heightScale") ?? 1.5, 0.3, 5),
+            CarryFactor: Math.Clamp(InteractionJson.Number(e, "carryFactor") ?? 0.72, 0.1, 0.95),
+            MaxRideSeconds: Math.Clamp(InteractionJson.Number(e, "maxRideSeconds") ?? 0.55, 0.1, 3.0),
+            SkidDecelDipPerSec2: Math.Clamp(InteractionJson.Number(e, "skidDecelDipPerSec2") ?? 750, 50, 20_000),
+            WallRestitution: Math.Clamp(InteractionJson.Number(e, "wallRestitution") ?? 0.25, 0, 2));
     }
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 }
 
 /// <summary>
@@ -155,32 +144,16 @@ public sealed record SlamSpec(
     public static SlamSpec Read(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return new SlamSpec();
-        bool falloff = true;
-        if (e.TryGetProperty("distanceFalloff", out var df) && df.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            falloff = df.GetBoolean();
         return new SlamSpec(
-            ImpulseYDipPerSec: Math.Clamp(Number(e, "impulseY") ?? Number(e, "impulseYDipPerSec") ?? -420, -2000, 0),
-            ImpulseXDipPerSec: Math.Clamp(Number(e, "impulseX") ?? Number(e, "impulseXDipPerSec") ?? 140, 0, 2000),
-            DistanceFalloff: falloff,
-            MinFalloff: Math.Clamp(Number(e, "minFalloff") ?? 0.45, 0.1, 1.0),
-            Restitution: Math.Clamp(Number(e, "restitution") ?? 0.25, 0, 0.85),
-            GravityDipPerSec2: Math.Clamp(Number(e, "gravityDipPerSec2") ?? 1600, 200, 10_000),
-            MaxUpwardSpeedDipPerSec: Math.Clamp(Number(e, "maxUpwardSpeedDipPerSec") ?? 650, 100, 2500),
-            MinBounceSpeedDipPerSec: Math.Clamp(Number(e, "minBounceSpeedDipPerSec") ?? 60, 10, 500),
-            ReactionFallbackChain: Words(e, "reactionFallbackChain"));
-    }
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-    static IReadOnlyList<string>? Words(JsonElement e, string name)
-    {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
-        var list = new List<string>();
-        foreach (var item in v.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
-                list.Add(word.ToLowerInvariant());
-        return list;
+            ImpulseYDipPerSec: Math.Clamp(InteractionJson.Number(e, "impulseY") ?? InteractionJson.Number(e, "impulseYDipPerSec") ?? -420, -2000, 0),
+            ImpulseXDipPerSec: Math.Clamp(InteractionJson.Number(e, "impulseX") ?? InteractionJson.Number(e, "impulseXDipPerSec") ?? 140, 0, 2000),
+            DistanceFalloff: InteractionJson.Bool(e, "distanceFalloff") ?? true,
+            MinFalloff: Math.Clamp(InteractionJson.Number(e, "minFalloff") ?? 0.45, 0.1, 1.0),
+            Restitution: Math.Clamp(InteractionJson.Number(e, "restitution") ?? 0.25, 0, 0.85),
+            GravityDipPerSec2: Math.Clamp(InteractionJson.Number(e, "gravityDipPerSec2") ?? 1600, 200, 10_000),
+            MaxUpwardSpeedDipPerSec: Math.Clamp(InteractionJson.Number(e, "maxUpwardSpeedDipPerSec") ?? 650, 100, 2500),
+            MinBounceSpeedDipPerSec: Math.Clamp(InteractionJson.Number(e, "minBounceSpeedDipPerSec") ?? 60, 10, 500),
+            ReactionFallbackChain: InteractionJson.Words(e, "reactionFallbackChain"));
     }
 }
 
@@ -289,24 +262,24 @@ public sealed record ClipInteraction(
     public static ClipInteraction? Read(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object) return null;
-        string type = (Text(element, "type") ?? "").Trim().ToLowerInvariant();
+        string type = (InteractionJson.Text(element, "type") ?? "").Trim().ToLowerInvariant();
         if (type is not (ForceClip or WindGust or ElectricShock or SurfWave or SlamBounce)) return null;
 
-        string target = (Text(element, "target") ?? "").Trim().ToLowerInvariant();
+        string target = (InteractionJson.Text(element, "target") ?? "").Trim().ToLowerInvariant();
         if (target == "all_other_mates") target = "all_other_mates_same_monitor";
         if (target is not ("nearest_mate" or "all_other_mates_same_monitor" or "all_within_range_same_monitor"))
             target = type == ElectricShock ? "all_within_range_same_monitor"
                 : type is SurfWave or SlamBounce ? "all_other_mates_same_monitor" : "nearest_mate";
-        string direction = (Text(element, "direction") ?? "").Trim().ToLowerInvariant();
+        string direction = (InteractionJson.Text(element, "direction") ?? "").Trim().ToLowerInvariant();
         if (direction is not ("caster_facing" or "left" or "right")) direction = "caster_facing";
 
-        double? triggerSeconds = Number(element, "triggerSeconds") is { } seconds && double.IsFinite(seconds) && seconds >= 0
+        double? triggerSeconds = InteractionJson.Number(element, "triggerSeconds") is { } seconds && double.IsFinite(seconds) && seconds >= 0
             ? Math.Min(seconds, 3600) : null;
         double defaultRange = type == ElectricShock ? 500 : 650;
-        double range = Number(element, "maxRangeDip") ?? defaultRange;
+        double range = InteractionJson.Number(element, "maxRangeDip") ?? defaultRange;
         if (!double.IsFinite(range)) range = defaultRange;
         double defaultCooldown = type == SlamBounce ? 8000 : 10000;
-        double triggerFrame = Number(element, "triggerFrame") ?? Number(element, "impactFrame") ?? 0;
+        double triggerFrame = InteractionJson.Number(element, "triggerFrame") ?? InteractionJson.Number(element, "impactFrame") ?? 0;
 
         return new ClipInteraction(
             type,
@@ -314,38 +287,22 @@ public sealed record ClipInteraction(
             TriggerSeconds: triggerSeconds,
             Target: target,
             MaxRangeDip: Math.Clamp(range, -100_000, 100_000),
-            ClipFallbackChain: Words(element, "clipFallbackChain"),
-            InterruptStates: Words(element, "interruptStates"),
-            CooldownMs: (int)Math.Clamp(Number(element, "cooldownMs") ?? defaultCooldown, 0, 3_600_000),
-            DurationMs: (int)Math.Clamp(Number(element, "durationMs") ?? 1400, 0, 120_000),
+            ClipFallbackChain: InteractionJson.Words(element, "clipFallbackChain"),
+            InterruptStates: InteractionJson.Words(element, "interruptStates"),
+            CooldownMs: (int)Math.Clamp(InteractionJson.Number(element, "cooldownMs") ?? defaultCooldown, 0, 3_600_000),
+            DurationMs: (int)Math.Clamp(InteractionJson.Number(element, "durationMs") ?? 1400, 0, 120_000),
             Direction: direction,
-            GustAccelDipPerSec2: Math.Clamp(Number(element, "gustAccelDipPerSec2") ?? 3200, 0, 1_000_000),
-            MaxWindSpeedDipPerSec: Math.Clamp(Number(element, "maxWindSpeedDipPerSec") ?? 1500, 0, 1_000_000),
+            GustAccelDipPerSec2: Math.Clamp(InteractionJson.Number(element, "gustAccelDipPerSec2") ?? 3200, 0, 1_000_000),
+            MaxWindSpeedDipPerSec: Math.Clamp(InteractionJson.Number(element, "maxWindSpeedDipPerSec") ?? 1500, 0, 1_000_000),
             WallImpact: element.TryGetProperty("wallImpact", out var wall) ? WallImpactSpec.Read(wall) : null,
             Vfx: element.TryGetProperty("vfx", out var vfx) ? BreezeVfxSpec.Read(vfx) : null,
-            GustPushMs: (int)Math.Clamp(Number(element, "gustPushMs") ?? 420, 50, 10_000),
-            SkidDecelDipPerSec2: Math.Clamp(Number(element, "skidDecelDipPerSec2") ?? 1500, 50, 100_000),
-            DistanceFalloffDip: Math.Clamp(Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
-            MinDistanceScale: Math.Clamp(Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0),
+            GustPushMs: (int)Math.Clamp(InteractionJson.Number(element, "gustPushMs") ?? 420, 50, 10_000),
+            SkidDecelDipPerSec2: Math.Clamp(InteractionJson.Number(element, "skidDecelDipPerSec2") ?? 1500, 50, 100_000),
+            DistanceFalloffDip: Math.Clamp(InteractionJson.Number(element, "distanceFalloffDip") ?? 950, 0, 100_000),
+            MinDistanceScale: Math.Clamp(InteractionJson.Number(element, "minDistanceScale") ?? 0.42, 0.1, 1.0),
             Shock: element.TryGetProperty("shock", out var shock) ? ShockSpec.Read(shock) : null,
             Wave: element.TryGetProperty("wave", out var wave) ? WaveSpec.Read(wave) : null,
             Slam: element.TryGetProperty("slam", out var slam) ? SlamSpec.Read(slam)
                 : type == SlamBounce ? SlamSpec.Read(element) : null);
-    }
-
-    static string? Text(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    static double? Number(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-    static IReadOnlyList<string>? Words(JsonElement e, string name)
-    {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Array) return null;
-        var list = new List<string>();
-        foreach (var item in v.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } word)
-                list.Add(word.ToLowerInvariant());
-        return list;
     }
 }

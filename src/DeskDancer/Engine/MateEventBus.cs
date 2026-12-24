@@ -138,12 +138,12 @@ public sealed class InProcessMateBus : IMateEventBus
     }
 
     /// <summary>Which way a gust blows: the interaction's own way, or the way the caster faces.</summary>
-    static int DirectionOf(MateEffectMessage message) => message.Interaction.Direction.ToLowerInvariant() switch
+    static int DirectionOf(MateEffectMessage message)
     {
-        "left" => -1,
-        "right" => 1,
-        _ => message.FacingSign >= 0 ? 1 : -1,
-    };
+        if (message.Interaction.Direction.Equals("left", StringComparison.OrdinalIgnoreCase)) return -1;
+        if (message.Interaction.Direction.Equals("right", StringComparison.OrdinalIgnoreCase)) return 1;
+        return message.FacingSign >= 0 ? 1 : -1;
+    }
 
     /// <summary>
     /// Who an effect reaches: for "nearest_mate", the closest other mate on the same screen
@@ -184,12 +184,19 @@ public sealed class InProcessMateBus : IMateEventBus
                 .ToList();
         }
 
-        var nearest = others
-            .Select(m => (Mate: m, Distance: Distance(from, Centre(m.BoundsDip))))
-            .Where(p => max <= 0 || p.Distance <= max)
-            .OrderBy(p => p.Distance)
-            .ThenBy(p => p.Mate.MateId, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return nearest.Mate != null ? [nearest.Mate.MateId] : [];
+        MateSnapshot? nearest = null;
+        double bestDist = double.PositiveInfinity;
+        foreach (var candidate in others)
+        {
+            double dist = Distance(from, Centre(candidate.BoundsDip));
+            if (max > 0 && dist > max) continue;
+            if (nearest == null || dist < bestDist
+                || (dist == bestDist && string.CompareOrdinal(candidate.MateId, nearest.MateId) < 0))
+            {
+                nearest = candidate;
+                bestDist = dist;
+            }
+        }
+        return nearest != null ? [nearest.MateId] : [];
     }
 }

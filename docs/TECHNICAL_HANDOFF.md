@@ -3,7 +3,7 @@
 For a coding assistant picking this project up with no memory of earlier work.
 
 - Repository: `FriendlyUser/deskdancer` on GitHub, default branch `main`.
-- State described: `main` at `4dfb195` (merge of PR #37, 1 December 2026), version 1.4.1.
+- State described: `main` at `55cde74` (merge of PR #102, 24 December 2026), version `1.6.6` (latest live release `v1.6.6`).
 - Everything below was checked against the files and the Git history unless it is marked
   **(unverified)**. Paths are relative to the repository root.
 
@@ -42,16 +42,26 @@ DeskDancer.slnx                 Solution; lists ONLY src/DeskDancer (not the And
 src/DeskDancer/                 Desktop app (net10.0, WinExe)
   Program.cs                    Entry point, CLI parsing (CliOptions), Velopack hook
   App.cs                        Avalonia Application: owns Settings, CharacterLibrary,
-                                BeatClock, Conductor, Crowd, mate windows, update loop
-  Settings.cs                   Settings model + JSON load/save; also the Log class
+                                BeatClock, Conductor, Crowd, MateBus, mate windows,
+                                preset application, VFX overlay, update loop
+  Settings.cs                   Settings model + JSON load/save (including custom Presets);
+                                also the Log class
+  Presets.cs                    MatePreset model + PresetLibrary (loads embedded
+                                presets/*.json and merges custom Settings.Presets; shared
+                                with Android)
   Engine/                       Pure behaviour, no UI
-    MateBrain.cs                State machine per mate (Idle/Walk/Sit/Sleep/Dance/Act/Drag/Fall)
+    MateBrain.cs                State machine per mate (Idle/Walk/Sit/Sleep/Dance/Act/Drag/Fall
+                                + interaction reactions)
+    MateEventBus.cs             In-process mate-to-mate interaction bus (force_clip, wind_gust,
+                                electric_shock, surf_wave, slam_bounce)
     DanceMoves.cs               15 built-in moves (functions of beats -> pose) and 4 routines
     Conductor.cs                BeatClock, DanceSession, Conductor (dance party)
     Crowd.cs                    Multi-mate awareness: collisions, gatherings
     Poses.cs, Ease.cs, Particles.cs
   Characters/
     ICharacter.cs               ICharacter interface, CharacterFrame, OwnClip, ClipTravel
+    ClipInteraction.cs          Data-driven clip interaction specs read from character.json
+    AssetPackInstaller.cs       Installs multi-character .zip and folder asset packs
     CharacterLibrary.cs         Finds packs in folders, loads on demand, frees idle clips
     SpriteCharacter.cs          Image-pack character + SpritePackLoader (manifest, discovery,
                                 decoding, sprite sheets, background removal, streaming)
@@ -65,9 +75,13 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     ScreenUnits.cs              Pixels vs points per OS
     FrameMemory.cs, FreedMemory.cs  Frame memory; on Linux mmap'd, and malloc_trim after decoding
   Ui/
-    MateWindow.cs               One transparent window per mate; menu; input; per-frame loop
+    MateWindow.cs               One transparent window per mate; menu (with Presets); input;
+                                per-frame loop
     MateView.cs, MateRenderer.cs  Drawing (shared with Android and offline tools)
-    SettingsWindow.cs           The Settings window (desktop only)
+    BreezeOverlayWindow.cs      Single click-through full-screen VFX overlay (wind, frost wall
+                                bursts, lightning arcs, surf waves, body slam shockwaves)
+    SettingsWindow.cs           The Settings window (including Presets card; desktop only)
+    CharacterBrowserWindow.cs   Searchable character browser with asset-pack filter
     ReminderNote.cs             The note a mate holds up for a reminder (desktop only)
     RemindersWindow.cs          The reminders window: month, coming up, reminders, calendars
     ColourPalette.cs            The round colour buttons of its form, and the colour picker window
@@ -77,19 +91,24 @@ src/DeskDancer/                 Desktop app (net10.0, WinExe)
     ReminderKeeper.cs           Clock watching, the note, fetching web calendars
     ReminderWords.cs            Times, days and problems in words
     ReminderColours.cs          The colours a reminder's note can have: eight, or any "#rrggbb"
-  Sounds/                       The sound a reminder makes (SoundLibrary and WavSound shared with Android; see 2.10)
+  Sounds/                       Reminder and clip effect sounds (SoundLibrary and WavSound shared with Android; see 2.10)
     WavSound.cs                 Reads a .wav file; writes it quieter and no longer than 30 s
     SoundLibrary.cs             The sounds that come with the app, and the user's own
     SoundPlayer.cs              Hands a sound to the system's player
   Updates/Updater.cs            Velopack wrapper: check, download, restart
-  Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI
+  Tools/SmokeTest.cs            --smoke-test: drives the real app, used by CI (~3100 lines)
   Tools/ReminderChecks.cs       The reminders' own checks, run as one step of the smoke test
   Tools/DevTools.cs             --render-test, --export-sample and --play-sound
-sounds/<id>.wav                 The sounds a reminder can make, built into the program and the APK
+presets/*.json                  Shipped one-click presets (munchlax.json, all-pokemon.json),
+                                embedded in desktop and Android builds
+sounds/<id>.wav                 Reminder and clip effect sounds, built into the program and APK
+tools/                          Python sprite tooling (build_move_clip.py, validate_packs.py)
 src/DeskDancer.Android/         Android app (net10.0-android), see 2.9
-characters/<id>/                Shipped character packs (see section 3)
+characters/<id>/                Shipped character packs (21 packs; see section 3)
+deployment-pack.json            Build-time include/exclude filter for shipped character packs
 docs/<id>.png                   README showcase pictures, one per character
-packaging/                      icon.ico, icon.png, macos/Info.plist (template with @VERSION@)
+docs/prompts/                   Sprite-sheet prompt libraries + image-generation-consistency.md
+packaging/                      icon.ico, icon.png, DeploymentPack.targets, macos/Info.plist
 publish.sh, publish.ps1         Local self-contained single-file publish
 .github/workflows/              build.yml, android.yml, release.yml
 .github/pack.sh                 Velopack packing for one runtime
@@ -204,9 +223,11 @@ render scaling; macOS works in points.
 - The log is `<ConfigDir>/deskdancer.log`, deleted and restarted once it passes 512 KB.
   `Log.Info` only prints with `--verbose`; `Log.Error` always writes.
 - Fields: `Mates` (character id + scale per mate), `Bpm`, `Wander`, `AutoDance`,
-  `AutoActions`, `Collide`, `Mingle`, `Gravity`, `Floor`, `FloorHeight`, `Effects`,
-  `AlwaysOnTop`, `ClickThrough`, `AutoUpdate`, `Reminders`, `Sounds`, `SoundVolume`,
-  `ReminderSound`, `SoundsFolder`, `CharactersFolder`, `AutoSave`, `DisabledMoves`. Comments and trailing commas are accepted when reading.
+  `AutoActions`, `Collide`, `Mingle`, `AllowInteractions`, `Gravity`, `Floor`,
+  `FloorHeight`, `Effects`, `AlwaysOnTop`, `ClickThrough`, `Debug`, `AutoUpdate`,
+  `Reminders`, `Sounds`, `SoundVolume`, `ReminderSound`, `SoundsFolder`,
+  `CharactersFolder`, `AutoSave`, `DisabledMoves`, `Presets`. Comments and trailing commas
+  are accepted when reading.
 - `DisabledMoves` keys: a built-in move id (`backflip`) or `<character>/<clip>`
   (`domo/action_fart`). If every built-in move is disabled, the loader re-enables them all.
 - With `AutoSave` off, `Save()` only sets `Unsaved`; `Save(now: true)` writes.
@@ -233,11 +254,12 @@ render scaling; macOS works in points.
 - Not in `DeskDancer.slnx`. It does not reference the desktop project; it compiles shared
   files in by `<Compile Include=...>`: all of `Engine/*.cs` and `Characters/*.cs`,
   `Platform/FrameMemory.cs`, `Platform/FreedMemory.cs`, `Ui/MateRenderer.cs`,
-  `Ui/MateView.cs`, `Settings.cs`, the reminder book (`Reminders/ReminderBook.cs`,
+  `Ui/MateView.cs`, `Settings.cs`, `Presets.cs`, the reminder book (`Reminders/ReminderBook.cs`,
   `IcsReader.cs`, `ReminderColours.cs`, `ReminderWords.cs`) and `Sounds/SoundLibrary.cs`
-  with `Sounds/WavSound.cs`. Anything added to those folders, or those files, must also
-  compile for Android (no desktop-only Avalonia APIs, no Win32/X11 calls there). The wav
-  files in `sounds/` ship as raw resources, for the reminders' notification channels.
+  with `Sounds/WavSound.cs`, and embeds `presets/*.json` as resources. Anything added to
+  those folders, or those files, must also compile for Android (no desktop-only Avalonia
+  APIs, no Win32/X11 calls there). The wav files in `sounds/` ship as raw resources, for
+  the reminders' notification channels.
 - `MainApplication.cs`: `AvaloniaAndroidApplication<MobileApp>`. `MobileApp` shows no
   windows; the static `Stage` class holds Settings, Library, Clock and Conductor.
 - `MateService.cs`: foreground service (type `specialUse`) with a notification that has Dance
@@ -389,6 +411,30 @@ section "Reminders and a calendar" says what the user sees; this is how it is bu
   settings name the chime by its id). `ReminderWords.NoteLine` is the note's "when" line on
   both.
 
+### 2.11 Mate interactions, VFX overlay and presets (added in v1.6.x / PR #102)
+
+- **Data-driven mate interactions (`Characters/ClipInteraction.cs`, `Engine/MateEventBus.cs`, `Ui/BreezeOverlayWindow.cs`):**
+  Clips in `character.json` can declare an `"interaction"` block of type `force_clip`,
+  `wind_gust`, `electric_shock`, `surf_wave`, or `slam_bounce` (plus an optional `"sound"`
+  `.wav` played via `App.PlayEffectSound`). `InProcessMateBus` resolves targets on the same
+  monitor (`nearest_mate`, `all_other_mates_same_monitor`, or `all_within_range_same_monitor`),
+  enforces global autonomous (`12 s`), shared screen-wide push (`45 s`), and per-clip cooldowns
+  (bypassed on manual menu triggers), and dispatches `MateEffectMessage` synchronously.
+  `BreezeOverlayWindow` is a single lazily created, click-through full-screen overlay that
+  renders wind/frost bursts, jagged lightning arcs, traveling ocean waves, and body-slam
+  shockwaves (disabled cleanly when `Settings.Effects` is off or click-through is unavailable).
+  `Settings.AllowInteractions` toggles all mate-to-mate interactions on/off.
+- **One-click presets (`Presets.cs`, `presets/*.json`, `App.ApplyPreset`):**
+  Shipped presets live as JSON files under `presets/` (`munchlax.json`, `all-pokemon.json`)
+  and are embedded into both desktop and Android assemblies as `DeskDancer.Presets.<name>.json`
+  so zero character ids are hardcoded in C#. `PresetLibrary.All(settings)` merges built-in
+  presets with user-saved custom presets in `Settings.Presets`. Applying a preset resolves
+  installed characters via `CharacterLibrary.ResolveId` (gracefully skipping characters excluded
+  by a custom `deployment-pack.json`), preloads them, replaces active `MateWindow`s evenly
+  across the screen, and applies the preset's `movesMode` (`"all"`, `"enabled"`, `"disabled"`,
+  or `"keep"`). Users can load, save, update, and delete custom presets from **Settings →
+  Presets** or load them in one click from a mate's right-click **Presets** submenu.
+
 ## 3. The character format
 
 Authoritative user documentation: `characters/README.md`. The loader is
@@ -433,23 +479,28 @@ generator scripts write `character.json` themselves.
 
 ### 3.3 Shipped characters
 
-`aspen`, `biscuit`, `domo`, `domo-plush`, `ember`, `frankie`, `kori`, `lyra`, `mochi`,
-`munchlax`, `piplup`, `sprig`, plus `remix-example` (a sprite-sheet and frame-folder
-example, made by `--export-sample`) and the code-drawn Remix (`builtin`).
+21 image packs ship under `characters/`: `aspen`, `biscuit`, `bulbasaur`, `charmander`,
+`deerling`, `domo`, `domo-plush`, `eevee`, `ember`, `frankie`, `kori`, `lyra`, `mochi`,
+`munchlax`, `pikachu`, `piplup`, `remix-example` (made by `--export-sample`), `snorlax`,
+`sprig`, `squirtle`, `vulpix`, plus the code-drawn Remix (`builtin`).
 
 How each was made is in `characters/<id>/_source/README.md`. Broadly:
 
 - Animated from one picture (cut-out puppet): `mochi` (photo), `lyra` (drawing credited to
   @thaissingarts; the README asks that the credit stays), `sprig` (commissioned drawing),
   `frankie`, `biscuit`.
-- Drawn entirely by a Python script: `domo`, `domo-plush` (same shapes, different painter),
-  `kori`, `ember`, `aspen`, `piplup`, and `munchlax` (a ray-traced 3D model fitted to
-  reference pictures; the fitting program is not in the repository, per its README).
-- Scripts use Python 3 with `numpy` and `pillow`; some also need `opencv-python-headless`,
-  `onnx`, `onnxruntime` or `ncnn`, and Real-ESRGAN weights downloaded separately
-  (`lyra`, `sprig`, `mochi`). Usual command: `python3 make_frames.py` in the `_source`
-  folder; most support `--sheet` and rebuilding named clips only.
-- `.gitignore` excludes `characters/*/_source/sheet.png`, `parts.png` and `turn.png`.
+- Drawn by Python scripts: `domo`, `domo-plush` (same shapes, different painter), `kori`,
+  `ember`, `aspen`, `piplup`, and `munchlax` (ray-traced 3D model).
+- Matte 2×2 sprite-sheet pipeline (`tools/build_move_clip.py` + `tools/validate_packs.py`):
+  `bulbasaur`, `charmander`, `deerling`, `eevee`, `pikachu`, `snorlax`, `squirtle`,
+  `vulpix`. Follow `docs/prompts/image-generation-consistency.md` (attached `idle.webp`
+  reference frame, sequential sheet chaining, `--no-fill-holes --match-idle-palette`, and
+  mandatory high-res before-vs-after + live playback gate) before committing rebuilt clips.
+- Scripts use Python 3 with `numpy`, `pillow`, and `scipy`; some legacy `_source` scripts
+  also use `opencv-python-headless`, `onnx`, `onnxruntime` or `ncnn`, and Real-ESRGAN
+  weights (`lyra`, `sprig`, `mochi`).
+- `.gitignore` excludes `characters/*/_source/sheet.png`, `parts.png`, `turn.png`, and
+  `characters/_backup/`.
 
 ### 3.4 Adding a character (as a repository change)
 
@@ -462,8 +513,9 @@ How each was made is in `characters/<id>/_source/README.md`. Broadly:
    actions in the README "Actions" section and in `characters/README.md` if relevant.
 4. Nothing in C# needs to change: the desktop csproj copies `characters/**` next to the
    program, and the Android csproj ships `characters/*/**` except `_source`.
-5. The smoke test decodes every frame of every pack (`EveryClipLimit` = 40 s in
-   `Tools/SmokeTest.cs`), so big packs slow CI and can push that limit.
+5. The smoke test decodes every frame of every pack (`EveryClipLimit` = 180 s in
+   `Tools/SmokeTest.cs`), so big packs slow CI and can push that limit. Run
+   `python3 tools/validate_packs.py` before opening a PR.
 6. Check the art's provenance with the owner first (see 5.5).
 
 ## 4. Build, run, test and release
@@ -514,22 +566,20 @@ dotnet publish src/DeskDancer.Android -c Release -o dist/android \
 
 There are **no unit test projects** and no `dotnet test` step. Testing is end-to-end:
 
-- `--smoke-test` (`src/DeskDancer/Tools/SmokeTest.cs`, about 1100 lines) drives the real app
+- `--smoke-test` (`src/DeskDancer/Tools/SmokeTest.cs`, about 3,100 lines) drives the real app
   through scheduled steps and writes `smoke-result.txt` and snapshots to `--out`. It exits
   0 only if every step ran, windows kept drawing and nothing threw. It covers dancing,
   parties, menus, drag and throw, disabled moves, actions (including Apple Tree with and
-  without room), collisions, gatherings, clip loading and releasing, and decoding every clip
+  without room), collisions, gatherings, mate interactions (wind gust, electric shock, surf
+  wave, body slam, and click-through VFX overlay), asset pack installation, the searchable
+  character browser, one-click presets (`munchlax`, `all-pokemon`, `enabled`-moves filtering,
+  and custom preset save/apply/delete), clip loading and releasing, and decoding every clip
   of every pack. On Windows and macOS it also reads screen pixels to check transparency and
-  click-through. For the reminders it runs `Tools/ReminderChecks.cs` (99 checks of the
-  reader, the book and their words, at fixed times and in zones of its own), lets a timer run
+  click-through. For the reminders it runs `Tools/ReminderChecks.cs`, lets a timer run
   out and presses each answer on the note, and adds a date and a calendar file through the
-  reminders window. It tries each way a mate catches the eye (`MateBrain.Alert`) on brains of
-  their own, chooses another mate while a note is up, and chooses from the window's **Who
-  tells you** lists and presses **Show me**. (One of its steps makes a timer of 45 minutes
-  and then looks at tomorrow's list: late in the evening that timer is on it too, and the
-  check allows for it.) `SettingsWindow.Switches` is flipped by reflection in the Settings step,
-  which also counts that window's drop-down lists: a new switch there needs no test change,
-  a new drop-down does.
+  reminders window. `SettingsWindow.Switches` is flipped by reflection in the Settings step,
+  which also counts that window's drop-down lists (currently 4: character, size, tempo, and
+  custom presets): a new switch there needs no test change, a new drop-down does.
 - `.github/update-test.sh`: installs a 0.0.1 build, offers the same build as 0.0.2 from a
   local feed, and requires it to update and restart within 180 s.
 - `.github/android/smoke.sh` + `check.py`: on an Android 14 emulator, installs the APK,
@@ -685,30 +735,25 @@ trigger; that tag `build` run was cancelled on one Mac job.
 
 ## 6. Current state
 
-- Version: 1.4.1 in the csproj and the latest GitHub release (published 1 December 2026).
-  All CI on `main` HEAD passed in the release run.
+- Version: `1.6.6` in `src/DeskDancer/DeskDancer.csproj` and latest published GitHub release
+  (`v1.6.6`, 18 assets across Windows, Linux, Intel/Apple Silicon macOS, and Android APK).
 - Android app display version in the csproj is still `0.1.0`; releases override it.
 
 ### 6.1 Recent merged PRs (newest first)
 
-- #37: Version 1.4.1 (bump only).
-- #36: Munchlax removed and rebuilt as a script-drawn 3D model, then fixes from a review.
-- #35: Version 1.4.0 (adds Munchlax).
-- #34: Add Munchlax, first version, a cut-out puppet of one picture (replaced by #36).
-- #33: Version 1.3.0 (Biscuit, Frankie, Mac display fix).
-- #32: Add Biscuit, a corgi puppy puppet made from one picture.
-- #30: Add Frankie, a stitched-together monster puppet with a Lose His Head action.
-- #31: Keep mates on screen on macOS when displays change.
-- #29: Piplup's legs, bow at the hips and Belly Slide splash; Version 1.2.1.
-- #28: Version 1.2.0.
-- #27: Domo faints after swallowing the apple in Apple Tree.
-- #26: Piplup painted as a soft toy lit in 3D; Belly Slide redone.
-- #25: Version 1.1.1 (the floor).
-- #23: The floor: nothing takes a mate below it.
-- #24: Self-update with Velopack, update test, release draft fix, Version 1.1.0, Piplup
-  redrawn by a script.
-- #22: Mates notice each other (bumping, meeting to dance); Aspen; Android test timing.
-- #21: The Settings window.
+- #102: One-click presets (`presets/munchlax.json`, `presets/all-pokemon.json` with
+  `domo-plush`, custom preset save/delete in Settings and mate context menu).
+- #101: Version 1.6.6 (bump only).
+- #100: Verified polish of 7 Pokémon clips (`snorlax/dance_spin`, 4 Pikachu F9–F16
+  right-tail patches, Vulpix native-res `dance_zoomies` & `action_nod_off`) plus
+  `docs/prompts/image-generation-consistency.md`.
+- #99: Version 1.6.5 (bump only).
+- #98: Added/upgraded 18 `12f` `drag`/`fall`/`walk`/`sleep` clips across all 8 Pokémon packs.
+- #95: Rebuilt 47 `12f`/`16f` Pokémon signature moves with matte palette lock.
+- #92: Signature matte moves for Pikachu, Squirtle, and Charmander.
+- Earlier PRs (#38–#91): mate interactions (`wind_gust`, `electric_shock`, `surf_wave`,
+  `slam_bounce`), click-through VFX overlay, clip SFX, asset pack installer, character
+  browser, deployment packs, and classic Pokémon packs (see `docs/CHANGE_HISTORY.md`).
 
 ### 6.2 Known issues and limits (from README and code)
 
@@ -782,6 +827,9 @@ trigger; that tag `build` run was cancelled on one Mac job.
   folder or a clip changes those keys and the character id saved for each mate.
 - Smoke-test timings are tight on slow runners; there are named limits (`Patience`,
   `StartUpLimit`, `EveryClipLimit`) in `SmokeTest.cs`. Each new pack adds decoding time.
+- On GitHub Actions, `macos-latest` (`osx-arm64`) occasionally cancels after 15 minutes
+  queued with 0 steps run (transient runner capacity); verify `steps: 0` / `conclusion:
+  cancelled` and re-run with `gh run rerun <id> --failed`.
 - Building Avalonia sends telemetry unless `AVALONIA_TELEMETRY_OPTOUT=1` is set.
 
 ### 7.4 Large binary assets

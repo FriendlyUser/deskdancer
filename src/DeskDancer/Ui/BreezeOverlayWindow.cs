@@ -98,13 +98,12 @@ public sealed class BreezeOverlayWindow : Window
     public bool ForceUnsupportedOverlay { get; set; }
 
     /// <summary>
-    /// Starts a breeze over <paramref name="area"/> (the work area of the caster's screen, in
-    /// screen units), blowing <paramref name="direction"/> (1 right, -1 left), for
-    /// <paramref name="durationMs"/>, with the look <paramref name="vfx"/> asks for. Returns
-    /// false, having shown nothing, where the window cannot be made fully click-through: a
-    /// whole-screen window that took clicks would be worse than no breeze at all.
+    /// Sizes and positions the overlay over <paramref name="area"/> (falling back to
+    /// <paramref name="screen"/>'s working area), applies full click-through, and starts the
+    /// animation clock when idle or when <paramref name="resetClock"/> is true. Returns false
+    /// without showing anything if click-through is unavailable.
     /// </summary>
-    public bool Trigger(Screen? screen, PixelRect area, double scaling, int direction, BreezeVfxSpec? vfx, int durationMs)
+    bool PrepareOverlay(Screen? screen, PixelRect area, double scaling, bool resetClock = false)
     {
         if (ForceUnsupportedOverlay) return false;
         if (area.Width <= 0 || area.Height <= 0)
@@ -117,9 +116,6 @@ public sealed class BreezeOverlayWindow : Window
         _origin = area.Position;
         _width = area.Width / _scaling;
         _height = area.Height / _scaling;
-        _direction = direction >= 0 ? 1 : -1;
-        _tint = Color.TryParse(vfx?.TintHex ?? "", out var tint) ? tint : Color.Parse("#C8F0FF");
-        _duration = Math.Max(0, durationMs) / 1000.0;
 
         Width = _width;
         Height = _height;
@@ -131,12 +127,38 @@ public sealed class BreezeOverlayWindow : Window
             Stop();
             return false;
         }
+        if (resetClock || !_playing)
+        {
+            _elapsed = 0;
+            _lastTick = _watch.Elapsed.TotalSeconds;
+        }
+        return true;
+    }
+
+    Point ToLocal(Point dip, double minY = 0) => new(
+        Math.Clamp(dip.X - _origin.X / _scaling, 0, _width),
+        Math.Clamp(dip.Y - _origin.Y / _scaling, minY, _height));
+
+    static Color ParseTint(BreezeVfxSpec? vfx, string fallbackHex) =>
+        Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse(fallbackHex);
+
+    /// <summary>
+    /// Starts a breeze over <paramref name="area"/> (the work area of the caster's screen, in
+    /// screen units), blowing <paramref name="direction"/> (1 right, -1 left), for
+    /// <paramref name="durationMs"/>, with the look <paramref name="vfx"/> asks for. Returns
+    /// false, having shown nothing, where the window cannot be made fully click-through: a
+    /// whole-screen window that took clicks would be worse than no breeze at all.
+    /// </summary>
+    public bool Trigger(Screen? screen, PixelRect area, double scaling, int direction, BreezeVfxSpec? vfx, int durationMs)
+    {
+        if (!PrepareOverlay(screen, area, scaling, resetClock: true)) return false;
+        _direction = direction >= 0 ? 1 : -1;
+        _tint = ParseTint(vfx, "#C8F0FF");
+        _duration = Math.Max(0, durationMs) / 1000.0;
 
         _flakes.Clear();
         _ribbons.Clear();
         _bursts.Clear();
-        _elapsed = 0;
-        _lastTick = _watch.Elapsed.TotalSeconds;
         Spawn(vfx?.ParticleCount ?? 48);
         _breezeActive = true;
         _playing = true;
@@ -153,39 +175,8 @@ public sealed class BreezeOverlayWindow : Window
     public bool TriggerShock(Screen? screen, PixelRect area, double scaling, Point casterDip,
         IReadOnlyList<Point> targetsDip, BreezeVfxSpec? vfx)
     {
-        if (ForceUnsupportedOverlay) return false;
-        if (area.Width <= 0 || area.Height <= 0)
-        {
-            if (screen == null) return false;
-            area = screen.WorkingArea;
-            if (area.Width <= 0 || area.Height <= 0) return false;
-        }
-        _scaling = scaling > 0 ? scaling : 1;
-        _origin = area.Position;
-        _width = area.Width / _scaling;
-        _height = area.Height / _scaling;
-        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#FFE047");
-
-        Width = _width;
-        Height = _height;
-        if (!IsVisible) Show();
-        Position = area.Position;
-        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
-        if (!ClickThroughApplied)
-        {
-            Stop();
-            return false;
-        }
-
-        if (!_playing)
-        {
-            _elapsed = 0;
-            _lastTick = _watch.Elapsed.TotalSeconds;
-        }
-
-        Point ToLocal(Point dip) => new(
-            Math.Clamp(dip.X - _origin.X / _scaling, 0, _width),
-            Math.Clamp(dip.Y - _origin.Y / _scaling, 0, _height));
+        if (!PrepareOverlay(screen, area, scaling)) return false;
+        var tint = ParseTint(vfx, "#FFE047");
 
         var from = ToLocal(casterDip);
         if (targetsDip.Count == 0)
@@ -232,39 +223,12 @@ public sealed class BreezeOverlayWindow : Window
     public bool TriggerSurf(Screen? screen, PixelRect area, double scaling, Point casterDip,
         double casterWidthDip, double casterHeightDip, int direction, WaveSpec? wave, int durationMs, BreezeVfxSpec? vfx)
     {
-        if (ForceUnsupportedOverlay) return false;
-        if (area.Width <= 0 || area.Height <= 0)
-        {
-            if (screen == null) return false;
-            area = screen.WorkingArea;
-            if (area.Width <= 0 || area.Height <= 0) return false;
-        }
-        _scaling = scaling > 0 ? scaling : 1;
-        _origin = area.Position;
-        _width = area.Width / _scaling;
-        _height = area.Height / _scaling;
-
-        Width = _width;
-        Height = _height;
-        if (!IsVisible) Show();
-        Position = area.Position;
-        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
-        if (!ClickThroughApplied)
-        {
-            Stop();
-            return false;
-        }
-
-        if (!_playing)
-        {
-            _elapsed = 0;
-            _lastTick = _watch.Elapsed.TotalSeconds;
-        }
+        if (!PrepareOverlay(screen, area, scaling)) return false;
 
         var spec = wave ?? new WaveSpec();
         double originLocalX = casterDip.X - _origin.X / _scaling;
         double floorLocalY = Math.Clamp(casterDip.Y - _origin.Y / _scaling, 40, _height);
-        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#2E9CCA");
+        var tint = ParseTint(vfx, "#2E9CCA");
         _surfWave = new SurfWaveVisual
         {
             OriginX = originLocalX,
@@ -297,38 +261,11 @@ public sealed class BreezeOverlayWindow : Window
     /// </summary>
     public bool TriggerSlam(Screen? screen, PixelRect area, double scaling, Point casterFootDip, BreezeVfxSpec? vfx)
     {
-        if (ForceUnsupportedOverlay) return false;
-        if (area.Width <= 0 || area.Height <= 0)
-        {
-            if (screen == null) return false;
-            area = screen.WorkingArea;
-            if (area.Width <= 0 || area.Height <= 0) return false;
-        }
-        _scaling = scaling > 0 ? scaling : 1;
-        _origin = area.Position;
-        _width = area.Width / _scaling;
-        _height = area.Height / _scaling;
+        if (!PrepareOverlay(screen, area, scaling)) return false;
 
-        Width = _width;
-        Height = _height;
-        if (!IsVisible) Show();
-        Position = area.Position;
-        ClickThroughApplied = ClickThrough.MakeFullyClickThrough(this);
-        if (!ClickThroughApplied)
-        {
-            Stop();
-            return false;
-        }
-
-        if (!_playing)
-        {
-            _elapsed = 0;
-            _lastTick = _watch.Elapsed.TotalSeconds;
-        }
-
-        double x = Math.Clamp(casterFootDip.X - _origin.X / _scaling, 0, _width);
-        double y = Math.Clamp(casterFootDip.Y - _origin.Y / _scaling, 12, _height);
-        var tint = Color.TryParse(vfx?.TintHex ?? "", out var parsed) ? parsed : Color.Parse("#D9C3A3");
+        var local = ToLocal(casterFootDip, minY: 12);
+        double x = local.X, y = local.Y;
+        var tint = ParseTint(vfx, "#D9C3A3");
         var wave = new SlamWaveVisual { X = x, Y = y, At = _elapsed, Tint = tint };
         int dustCount = Math.Clamp(vfx?.ParticleCount ?? 24, 0, 120);
         for (int i = 0; i < dustCount; i++)

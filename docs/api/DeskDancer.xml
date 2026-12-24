@@ -7,11 +7,20 @@
         <member name="T:DeskDancer.App">
             <summary>Owns the shared state (settings, characters, beat clock) and every mate window.</summary>
         </member>
+        <member name="P:DeskDancer.App.DebugLabels">
+            <summary>Debug labels are on: either saved in the settings, or asked for with --debug for this run.</summary>
+        </member>
         <member name="P:DeskDancer.App.Crowd">
             <summary>Every mate on the desktop, for each to find the others by.</summary>
         </member>
+        <member name="P:DeskDancer.App.MateBus">
+            <summary>The bus the mates tell each other what they are doing over (see <see cref="T:DeskDancer.Engine.InProcessMateBus"/>).</summary>
+        </member>
         <member name="P:DeskDancer.App.SettingsWindow">
             <summary>The Settings window while it is open.</summary>
+        </member>
+        <member name="P:DeskDancer.App.CharacterBrowserWindow">
+            <summary>The searchable Character browser while it is open.</summary>
         </member>
         <member name="P:DeskDancer.App.Reminders">
             <summary>
@@ -25,6 +34,12 @@
         <member name="P:DeskDancer.App.SoundLibrary">
             <summary>The sounds a reminder can play (those that come with the program, and the user's own), and what plays them.</summary>
         </member>
+        <member name="P:DeskDancer.App.BreezeOverlay">
+            <summary>
+            The one window every breeze is drawn in, made the first time a gust needs it and used
+            again after that: null until then, so no window exists if no gust ever comes.
+            </summary>
+        </member>
         <member name="P:DeskDancer.App.Updater">
             <summary>Keeps the program up to date from its releases; see <see cref="T:DeskDancer.Updates.Updater"/>.</summary>
         </member>
@@ -33,6 +48,34 @@
         </member>
         <member name="F:DeskDancer.App.UpdateCheckEvery">
             <summary>How long after starting the first look for a newer version is taken, and how often after that.</summary>
+        </member>
+        <member name="P:DeskDancer.App.Presets">
+            <summary>Every available preset: shipped built-in presets followed by user-saved ones.</summary>
+        </member>
+        <member name="M:DeskDancer.App.ApplyPreset(System.String)">
+            <summary>Loads a preset by its id or display name.</summary>
+        </member>
+        <member name="M:DeskDancer.App.ApplyPreset(DeskDancer.MatePreset)">
+            <summary>
+            Replaces the current mates with those defined by <paramref name="preset"/> and applies
+            its move switches, spreading multiple mates evenly across the screen. Characters not
+            installed in this build are skipped rather than spawning fallback robots.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.SaveCurrentAsPreset(System.String)">
+            <summary>
+            Saves the active mates and move switches as a custom preset. Updating an existing custom
+            preset with the same name replaces it in place. Returns null if <paramref name="name"/> is blank.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.DeletePreset(System.String)">
+            <summary>Deletes a user-saved custom preset by id. Shipped built-in presets cannot be deleted.</summary>
+        </member>
+        <member name="M:DeskDancer.App.SetAllowInteractions(System.Boolean)">
+            <summary>
+            Lets the mates interact with each other, or not: both what they set off and how they
+            react to it. Switched off, nothing they do reaches another mate.
+            </summary>
         </member>
         <member name="M:DeskDancer.App.ApplySettings">
             <summary>
@@ -57,6 +100,43 @@
         </member>
         <member name="M:DeskDancer.App.StopSound">
             <summary>Stops the sound that is playing, if one is.</summary>
+        </member>
+        <member name="M:DeskDancer.App.PlayEffectSound(System.String)">
+            <summary>
+            Plays one of the sounds the mates' clips ask for ("icy_breeze.wav", "wall_bonk.wav"),
+            at the volume the settings say. Nothing is played while sounds are switched off or the
+            volume is at nothing. Returns false when nothing was played. A sound that cannot be
+            played is noted in the log and never gets in the way of what the mate is doing.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.TriggerBreeze(DeskDancer.Ui.MateWindow,DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Draws the breeze of a gust of wind over <paramref name="caster"/>'s screen, with a burst
+            of frost wherever a mate is blown into a wall. Nothing is drawn while visual effects are
+            switched off: what the wind does to the mates happens all the same. Returns true if a
+            breeze was drawn.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.TriggerShock(DeskDancer.Ui.MateWindow,DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Draws lightning arcs and sparks for an electric shock over <paramref name="caster"/>'s
+            screen. Nothing is drawn while visual effects are switched off: the shock physics run
+            all the same. Returns true if the overlay was shown.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.TriggerSurf(DeskDancer.Ui.MateWindow,DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Draws a traveling ocean wave for a surf interaction over <paramref name="caster"/>'s
+            screen. Nothing is drawn while visual effects are switched off: the wave physics run
+            all the same. Returns true if the overlay was shown.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.TriggerSlam(DeskDancer.Ui.MateWindow,DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Draws an expanding floor shockwave and dust puffs for a body slam interaction over
+            <paramref name="caster"/>'s screen. Nothing is drawn while visual effects are switched
+            off: the bounce physics run all the same. Returns true if the overlay was shown.
+            </summary>
         </member>
         <member name="M:DeskDancer.App.SetSounds(System.Boolean)">
             <summary>Switches the reminders' sounds on or off, as the mates' menu and the Reminders window do.</summary>
@@ -96,6 +176,18 @@
             Opens the Settings window, or brings it to the front. <paramref name="mate"/> is the
             mate whose menu asked for it: the window can change that mate's character and size.
             </summary>
+        </member>
+        <member name="M:DeskDancer.App.OpenCharacterBrowser(DeskDancer.Ui.MateWindow)">
+            <summary>
+            Opens the searchable Character browser (or brings it to the front). <paramref name="mate"/>
+            is the mate whose character can be changed from it.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.App.InstallAssetPackZip(System.String)">
+            <summary>Installs the asset pack in a .zip file into the user's characters folder, and finds the characters in it again.</summary>
+        </member>
+        <member name="M:DeskDancer.App.InstallAssetPackFolder(System.String)">
+            <summary>Installs the asset pack in a folder into the user's characters folder, and finds the characters in it again.</summary>
         </member>
         <member name="M:DeskDancer.App.SetCharactersFolder(System.String)">
             <summary>
@@ -138,11 +230,107 @@
             updater then starts the new one. Nothing happens if no newer version is ready.
             </summary>
         </member>
-        <member name="T:DeskDancer.Characters.CharacterInfo">
-            <summary>A character the user can pick, before any of its images are loaded.</summary>
+        <member name="T:DeskDancer.Characters.AssetPackInstallResult">
+            <summary>
+            How installing an asset pack went. <paramref name="InstalledPath"/> is the folder it went
+            into, <paramref name="Characters"/> what was found there, and <paramref name="Error"/> in
+            plain English why it did not work, if it did not.
+            </summary>
         </member>
-        <member name="M:DeskDancer.Characters.CharacterInfo.#ctor(System.String,System.String,System.String)">
-            <summary>A character the user can pick, before any of its images are loaded.</summary>
+        <member name="M:DeskDancer.Characters.AssetPackInstallResult.#ctor(System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{DeskDancer.Characters.CharacterInfo},System.String)">
+            <summary>
+            How installing an asset pack went. <paramref name="InstalledPath"/> is the folder it went
+            into, <paramref name="Characters"/> what was found there, and <paramref name="Error"/> in
+            plain English why it did not work, if it did not.
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Characters.AssetPackInstaller">
+             <summary>
+             Installs an asset pack from a .zip file or a folder the user downloaded: the characters in
+             it are copied into their characters folder, where the library finds them.
+            
+             The layout is made sense of rather than insisted on. A zip holding one character (its
+             pictures at the top, or in one folder) installs that character; one holding an asset pack
+             installs the pack as it is; several characters loose at the top are kept together in a pack
+             named after the zip. Entries that are never characters (__MACOSX, .DS_Store, _source, ...)
+             are left out, and nothing is ever written outside the destination folder.
+            
+             This is shared with the Android app: no window or desktop-only type is used here.
+             </summary>
+        </member>
+        <member name="F:DeskDancer.Characters.AssetPackInstaller.MaxUncompressedBytes">
+            <summary>The most a pack may unpack to, and the most entries a zip may have: far more than any real pack.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.InstallFromZip(System.String,System.String,System.Boolean)">
+            <summary>
+            Installs the asset pack in <paramref name="zipPath"/> into <paramref name="destinationRoot"/>
+            (the user's characters folder). Nothing in the destination is touched until the zip has
+            been read in full and found to hold at least one character.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.InstallFromFolder(System.String,System.String,System.Boolean)">
+            <summary>
+            Installs the asset pack in <paramref name="sourceFolder"/> into
+            <paramref name="destinationRoot"/>: one character goes in as itself, and a pack folder
+            with all its characters. The folder and the one it goes into must not be the same, nor
+            one inside the other.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.Extract(System.String,System.String,System.String)">
+            <summary>Unpacks the zip into the staging folder, leaving out junk. Returns what is wrong, or "".</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.CleanEntry(System.String,System.Boolean@)">
+            <summary>
+            A zip entry's path with forward slashes, or null for one to leave out (junk, or a
+            folder entry with nothing left of it). <paramref name="outside"/> is set for a path that
+            is absolute or climbs out with "..".
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Characters.AssetPackInstaller.Plan">
+            <summary>Where the unpacked pack goes: the name of the folder to install it as, and what to copy there.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.Plan.#ctor(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Boolean)">
+            <summary>Where the unpacked pack goes: the name of the folder to install it as, and what to copy there.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.MakePlan(System.String,System.String)">
+            <summary>
+            Works out where the unpacked zip belongs, or null if it holds no character.
+            <list type="bullet">
+            <item>Character files at the top: into a pack named after the zip.</item>
+            <item>One folder only: that folder's own name, whether it is one character or a pack.</item>
+            <item>Several folders: into a pack named after the zip, so the mates stay together.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.Sanitise(System.String)">
+            <summary>A folder name that can be made on every system, and that the library will look in.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.CopyInto(System.String,System.String,System.Boolean)">
+            <summary>Copies a folder's contents over into another folder, making it if need be.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.Done(System.String,System.String)">
+            <summary>The result of a good install: the characters now found under the folder it went into.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.AssetPackInstaller.IsUnder(System.String,System.String)">
+            <summary>True if <paramref name="path"/> is <paramref name="root"/> or inside it.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.CharacterInfo">
+            <summary>
+            A character the user can pick, before any of its images are loaded. <paramref name="Id"/>
+            is its folder's path under the characters folder, with forward slashes: "mochi", or
+            "pokemon/vulpix" for one in an asset pack. <paramref name="Pack"/> is the asset pack's
+            path ("pokemon"), and <paramref name="PackName"/> what it is called ("Pokemon Pack"):
+            both null for a character that is not in one.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.CharacterInfo.#ctor(System.String,System.String,System.String,System.String,System.String)">
+            <summary>
+            A character the user can pick, before any of its images are loaded. <paramref name="Id"/>
+            is its folder's path under the characters folder, with forward slashes: "mochi", or
+            "pokemon/vulpix" for one in an asset pack. <paramref name="Pack"/> is the asset pack's
+            path ("pokemon"), and <paramref name="PackName"/> what it is called ("Pokemon Pack"):
+            both null for a character that is not in one.
+            </summary>
         </member>
         <member name="T:DeskDancer.Characters.CharacterLibrary">
             <summary>
@@ -192,6 +380,35 @@
         <member name="M:DeskDancer.Characters.CharacterLibrary.ErrorFor(System.String)">
             <summary>Why a pack failed to load, or what is wrong with one of its clips, if anything is.</summary>
         </member>
+        <member name="M:DeskDancer.Characters.CharacterLibrary.ScanFolder(System.String)">
+            <summary>
+            The character packs under <paramref name="root"/>, with their ids taken from it, as a
+            scan of that folder alone would find them. Asset pack subfolders are looked in, and a
+            folder that is itself one character is not taken for several.
+            </summary>
+        </member>
+        <member name="F:DeskDancer.Characters.CharacterLibrary.MaxPackDepth">
+            <summary>How deep asset packs inside asset packs are looked in: enough for series/pack/character, and no more.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.CharacterLibrary.Walk(System.String,System.String,System.String,System.String,System.Int32,System.Collections.Generic.List{DeskDancer.Characters.CharacterInfo},System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            Adds the character (or characters) <paramref name="dir"/> holds. <paramref name="id"/>
+            is its path under the scanned root, with forward slashes; <paramref name="pack"/> and
+            <paramref name="packName"/> are the asset pack it is in, if any.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.CharacterLibrary.ResolveId(System.String)">
+            <summary>
+            Resolves a character id (including short names for characters placed in an asset pack)
+            to the installed character's canonical id, or null if no installed character matches.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.CharacterLibrary.Find(System.String)">
+            <summary>
+            The character with this id, or one whose folder has this name at the end of its id
+            (an old setting that names a character which has since been put in an asset pack).
+            </summary>
+        </member>
         <member name="M:DeskDancer.Characters.CharacterLibrary.Preload(System.String,System.String)">
             <summary>
             Starts opening a pack on the decoding thread, so that <see cref="M:DeskDancer.Characters.CharacterLibrary.Load(System.String)"/> has less to
@@ -221,6 +438,182 @@
         </member>
         <member name="M:DeskDancer.Characters.CharacterLibrary.EnsureFolder(System.String)">
             <summary>Creates a characters folder with a short how-to in it, and returns its path.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.InteractionJson">
+            <summary>Shared JSON property readers for interaction specifications.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.WallImpactSpec">
+            <summary>
+            What a mate does when a gust of wind blows it into a wall: how much of the speed it
+            keeps, how hard it is thrown back up, how long it is squashed against the wall, and how
+            long it goes on shivering afterwards. Distances are in device-independent pixels, speeds
+            in device-independent pixels a second, and a lift that is negative throws the mate up.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.WallImpactSpec.#ctor(System.Double,System.Double,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            What a mate does when a gust of wind blows it into a wall: how much of the speed it
+            keeps, how hard it is thrown back up, how long it is squashed against the wall, and how
+            long it goes on shivering afterwards. Distances are in device-independent pixels, speeds
+            in device-independent pixels a second, and a lift that is negative throws the mate up.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.WallImpactSpec.Read(System.Text.Json.JsonElement)">
+            <summary>Reads a "wallImpact" block; anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.BreezeVfxSpec">
+            <summary>The look of the breeze a wind gust draws, for the overlay window that shows it.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.BreezeVfxSpec.#ctor(System.String,System.Int32,System.String)">
+            <summary>The look of the breeze a wind gust draws, for the overlay window that shows it.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.BreezeVfxSpec.Read(System.Text.Json.JsonElement)">
+            <summary>Reads a "vfx" block; anything missing keeps its usual value.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.ShockSpec">
+            <summary>
+            What a mate does when struck by an electric shock: brief hitstop jitter, a short radial
+            knockback hop under high drag, and a static stun afterwards. Distances are in
+            device-independent pixels, speeds in device-independent pixels a second, and a negative
+            lift throws the mate up.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ShockSpec.#ctor(System.Int32,System.Double,System.Double,System.Double,System.Int32,System.Double,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            What a mate does when struck by an electric shock: brief hitstop jitter, a short radial
+            knockback hop under high drag, and a static stun afterwards. Distances are in
+            device-independent pixels, speeds in device-independent pixels a second, and a negative
+            lift throws the mate up.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ShockSpec.Read(System.Text.Json.JsonElement)">
+            <summary>Reads a "shock" block; anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.WaveSpec">
+            <summary>
+            What a mate does when caught in a traveling surf wave: how fast the wave moves, its size
+            relative to the caster, how strongly it carries mates, how long they ride before slipping
+            off mid-screen, wet skid deceleration, and soft wall rebound.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.WaveSpec.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)">
+            <summary>
+            What a mate does when caught in a traveling surf wave: how fast the wave moves, its size
+            relative to the caster, how strongly it carries mates, how long they ride before slipping
+            off mid-screen, wet skid deceleration, and soft wall rebound.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.WaveSpec.Read(System.Text.Json.JsonElement)">
+            <summary>Reads a "wave" block; anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.SlamSpec">
+            <summary>
+            What other mates do when a heavy mate lands a body slam: an upward launch scaled by
+            horizontal distance, outward horizontal scatter, gravity, and a single dampened landing
+            hop. Distances are in device-independent pixels and negative vertical speeds move upward.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SlamSpec.#ctor(System.Double,System.Double,System.Boolean,System.Double,System.Double,System.Double,System.Double,System.Double,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            What other mates do when a heavy mate lands a body slam: an upward launch scaled by
+            horizontal distance, outward horizontal scatter, gravity, and a single dampened landing
+            hop. Distances are in device-independent pixels and negative vertical speeds move upward.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SlamSpec.Read(System.Text.Json.JsonElement)">
+            <summary>Reads a "slam" block (or inline slam fields); anything missing keeps its usual value, and every number is kept to a safe range.</summary>
+        </member>
+        <member name="T:DeskDancer.Characters.ClipInteraction">
+            <summary>
+            One thing a dance or action clip does to the other mates, declared on the clip in
+            character.json. <see cref="P:DeskDancer.Characters.ClipInteraction.Type"/> is "force_clip", "wind_gust", "electric_shock",
+            "surf_wave", or "slam_bounce" (a floor shockwave that bounces other mates into the air
+            with distance falloff and a dampened landing hop). The trigger fires once,
+            <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerFrame"/> frames in, or at <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerSeconds"/> if that is given.
+            Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
+            the event bus.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ClipInteraction.#ctor(System.String,System.Int32,System.Nullable{System.Double},System.String,System.Double,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.Int32,System.String,System.Double,System.Double,DeskDancer.Characters.WallImpactSpec,DeskDancer.Characters.BreezeVfxSpec,System.Int32,System.Double,System.Double,System.Double,DeskDancer.Characters.ShockSpec,DeskDancer.Characters.WaveSpec,DeskDancer.Characters.SlamSpec)">
+            <summary>
+            One thing a dance or action clip does to the other mates, declared on the clip in
+            character.json. <see cref="P:DeskDancer.Characters.ClipInteraction.Type"/> is "force_clip", "wind_gust", "electric_shock",
+            "surf_wave", or "slam_bounce" (a floor shockwave that bounces other mates into the air
+            with distance falloff and a dampened landing hop). The trigger fires once,
+            <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerFrame"/> frames in, or at <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerSeconds"/> if that is given.
+            Nothing here knows about windows or the UI: it is what a mate reads, and what travels over
+            the event bus.
+            </summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.ForceClip">
+            <summary>The type that makes the target play a clip.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.WindGust">
+            <summary>The type that blows the target across the screen into a wall.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.ElectricShock">
+            <summary>The type that zaps nearby mates with a radial shock and stun.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.SurfWave">
+            <summary>The type that sweeps a buoyant wave across the desktop.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.SlamBounce">
+            <summary>The type that sends a floor shockwave bouncing other mates into the air.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.DefaultClipFallback">
+            <summary>The clips a force_clip looks for when the pack names none.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.DefaultInterruptStates">
+            <summary>The states an interaction may interrupt when the pack names none.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.DefaultWallReaction">
+            <summary>The clips a wall-bonked mate shows, one after another, the first it has.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.ClipInteraction.DefaultShockReaction">
+            <summary>The clips a shocked mate shows while recovering, one after another, the first it has.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.IsWindGust">
+            <summary>True for a gust of wind, which blows the target across the screen.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.IsElectricShock">
+            <summary>True for an electric shock, which pops nearby mates radially and stuns them.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.IsSurfWave">
+            <summary>True for a traveling surf wave.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.IsSlamBounce">
+            <summary>True for a floor shockwave body slam.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.FallbackChain">
+            <summary>The clips to look for, the pack's or the usual ones.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.ClipInteraction.Interrupts">
+            <summary>
+            The states this may interrupt, or null when the pack named none and the default for
+            the kind applies: the usual list for a force_clip, anything for a gust of wind.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ClipInteraction.TriggerTimeFor(DeskDancer.Characters.OwnClip)">
+            <summary>
+            The moment in a clip this fires: <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerSeconds"/> if it is given,
+            otherwise the start of frame <see cref="P:DeskDancer.Characters.ClipInteraction.TriggerFrame"/>.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ClipInteraction.TriggerTimeFor(System.Double[],System.Double,System.Int32)">
+            <summary>
+            The start of a frame, in seconds: frame 0 starts at 0, and frame k (k &gt; 0) starts
+            where frame k - 1 ended, clamped to the clip's length.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ClipInteraction.TriggerTimeFor(DeskDancer.Characters.OwnClip,System.Int32)">
+            <summary>The start of a frame of a character's own clip, in seconds.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.ClipInteraction.Read(System.Text.Json.JsonElement)">
+            <summary>
+            Reads an "interaction" block, or returns null for one that is not there or says
+            nothing this version knows how to do. What it does not know is left alone, and every
+            number is kept to a range that cannot make a mate misbehave.
+            </summary>
         </member>
         <member name="T:DeskDancer.Characters.DecodeThread">
              <summary>
@@ -327,13 +720,19 @@
             One of a character's own animations, made by the artist, that is offered as a dance or as
             an action. <paramref name="Seconds"/> is how long it runs once through, and
             <paramref name="Travel"/>, for an action that takes the mate somewhere, is where.
+            <paramref name="Interaction"/> is what it does to the other mates, if anything,
+            <paramref name="Sound"/> is a sound it asks for, and <paramref name="FrameEnds"/> is the
+            time each frame ends, for finding the moment a frame starts.
             </summary>
         </member>
-        <member name="M:DeskDancer.Characters.OwnClip.#ctor(System.String,System.String,System.Double,DeskDancer.Characters.ClipTravel)">
+        <member name="M:DeskDancer.Characters.OwnClip.#ctor(System.String,System.String,System.Double,DeskDancer.Characters.ClipTravel,DeskDancer.Characters.ClipInteraction,System.String,System.Double[])">
             <summary>
             One of a character's own animations, made by the artist, that is offered as a dance or as
             an action. <paramref name="Seconds"/> is how long it runs once through, and
             <paramref name="Travel"/>, for an action that takes the mate somewhere, is where.
+            <paramref name="Interaction"/> is what it does to the other mates, if anything,
+            <paramref name="Sound"/> is a sound it asks for, and <paramref name="FrameEnds"/> is the
+            time each frame ends, for finding the moment a frame starts.
             </summary>
         </member>
         <member name="T:DeskDancer.Characters.ClipReadiness">
@@ -490,7 +889,7 @@
             on the UI thread.
             </summary>
         </member>
-        <member name="M:DeskDancer.Characters.LazyClip.#ctor(System.String,System.String,System.Double,System.String,System.Func{DeskDancer.Characters.SpriteClip},DeskDancer.Characters.SpriteClip,DeskDancer.Characters.ClipTravel)">
+        <member name="M:DeskDancer.Characters.LazyClip.#ctor(System.String,System.String,System.Double,System.String,System.Func{DeskDancer.Characters.SpriteClip},DeskDancer.Characters.SpriteClip,DeskDancer.Characters.ClipTravel,DeskDancer.Characters.ClipInteraction,System.String,System.Double[])">
             <param name="ready">The frames, if they have already been decoded.</param>
         </member>
         <member name="P:DeskDancer.Characters.LazyClip.Seconds">
@@ -498,6 +897,15 @@
         </member>
         <member name="P:DeskDancer.Characters.LazyClip.Travel">
             <summary>Where the clip takes the mate, if it is an action that goes somewhere.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.LazyClip.Interaction">
+            <summary>What the clip does to the other mates, if the pack says.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.LazyClip.Sound">
+            <summary>A sound the clip asks for, if the pack says.</summary>
+        </member>
+        <member name="P:DeskDancer.Characters.LazyClip.FrameEnds">
+            <summary>When each frame ends, in seconds, for finding the moment a frame starts.</summary>
         </member>
         <member name="P:DeskDancer.Characters.LazyClip.Failure">
             <summary>Why the frames could not be decoded, if that was tried and went wrong.</summary>
@@ -580,6 +988,9 @@
             alone; an optional character.json fine-tunes it. See characters/README.md for the format.
             </summary>
         </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.PackManifestName">
+            <summary>An optional file in an asset pack folder, naming the pack: { "name": "Pokemon Pack" }.</summary>
+        </member>
         <member name="F:DeskDancer.Characters.SpritePackLoader.DancePrefix">
             <summary>A clip whose name starts with this is a dance.</summary>
         </member>
@@ -616,14 +1027,71 @@
             </code>
             </remarks>
         </member>
+        <member name="T:DeskDancer.Characters.SpritePackLoader.PackKind">
+            <summary>What a folder turns out to be when characters are looked for.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.PackKind.None">
+            <summary>Nothing here: no pictures, no manifest, no folders of them.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.PackKind.Character">
+            <summary>One character: its pictures (or a character.json) are directly in it, or its clips are folders of frames.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.PackKind.Container">
+            <summary>Not a character itself, but folders inside it hold characters: an asset pack.</summary>
+        </member>
         <member name="M:DeskDancer.Characters.SpritePackLoader.LooksLikePack(System.String)">
-            <summary>True when the folder holds at least one image, directly or one level down.</summary>
+            <summary>
+            True when the folder is one character pack. Fast: it only lists files and folders, and
+            never opens an image. A folder with pictures or a character.json directly in it is one
+            character, whatever else is inside it. So is a folder whose only content is clip folders
+            of frames (idle/001.png). An asset pack folder full of characters is not.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.Classify(System.String)">
+            <summary>
+            Tells a character from an asset pack folder that holds several, without opening an image.
+            <list type="bullet">
+            <item>A folder with character.json or a picture directly in it is one character. Its
+            subfolders are never taken for more characters.</item>
+            <item>A folder with no manifest and no pictures, whose children are plain folders of
+            frames (like idle/001.png), is one character too: a frames-only pack.</item>
+            <item>Anything else with subfolders is an asset pack, to be looked in for characters.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.ChildFolders(System.String)">
+            <summary>The folders in a folder that are not the author's own working files (".git", "_source", say).</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.LooksLikeFramesOnlyPack(System.String)">
+            <summary>
+            A folder of nothing but clip folders of frames: idle/001.png, walk/001.png. True only
+            when no child looks like a character or an asset pack in its own right, so a pack folder
+            holding pokemon/vulpix/idle.webp is not mistaken for one.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.LooksLikeClipName(System.String)">
+            <summary>True for a file name that reads as a clip: idle, walk, an alias like stand, dance_spin, action_drink, walk_8x1.</summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.ReadPackName(System.String)">
+            <summary>
+            The name of an asset pack, from the optional pack.json in its folder, or made from the
+            folder's name ("my-pack" becomes "My Pack"). Null for a folder with no name to use.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Characters.SpritePackLoader.FriendlyName(System.String)">
+            <summary>"my-pack" becomes "My Pack"; "pokemon" stays "Pokemon".</summary>
         </member>
         <member name="F:DeskDancer.Characters.SpritePackLoader.ClipSource.Loop">
             <summary>Whether the clip repeats. Unless the pack says, everything but an action does.</summary>
         </member>
         <member name="F:DeskDancer.Characters.SpritePackLoader.ClipSource.Travel">
             <summary>Where an action takes the mate: see <see cref="T:DeskDancer.Characters.ClipTravel"/>.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.ClipSource.Interaction">
+            <summary>What the clip does to the other mates: see <see cref="T:DeskDancer.Characters.ClipInteraction"/>.</summary>
+        </member>
+        <member name="F:DeskDancer.Characters.SpritePackLoader.ClipSource.Sound">
+            <summary>A sound the clip asks for.</summary>
         </member>
         <member name="F:DeskDancer.Characters.SpritePackLoader.ClipSource.Still">
             <summary>Only the first frame is used, and held: an idle clip borrowed from another clip.</summary>
@@ -838,6 +1306,15 @@
         <member name="P:DeskDancer.Engine.DanceMove.Clip">
             <summary>Sprite clip to show while the move plays; null uses the idle clip.</summary>
         </member>
+        <member name="P:DeskDancer.Engine.DanceMove.Interaction">
+            <summary>What the move's clip does to the other mates, if the pack says.</summary>
+        </member>
+        <member name="P:DeskDancer.Engine.DanceMove.Sound">
+            <summary>A sound the move's clip asks for, if the pack says.</summary>
+        </member>
+        <member name="P:DeskDancer.Engine.DanceMove.FrameEnds">
+            <summary>When each frame of the move's clip ends, in seconds.</summary>
+        </member>
         <member name="P:DeskDancer.Engine.DanceMove.Eval">
             <summary>(beats since start, travel direction ±1) → pose.</summary>
         </member>
@@ -865,7 +1342,7 @@
         <member name="M:DeskDancer.Engine.Moves.KeyOf(DeskDancer.Characters.OwnClip,System.String)">
             <summary>How one of a character's actions is named in the settings: "domo/action_fart".</summary>
         </member>
-        <member name="M:DeskDancer.Engine.Moves.FromClip(System.String,System.String,System.Double)">
+        <member name="M:DeskDancer.Engine.Moves.FromClip(DeskDancer.Characters.OwnClip,System.Double)">
             <summary>Wraps an artist-made animation clip so it can be queued like any other move.</summary>
         </member>
         <member name="T:DeskDancer.Engine.Routine">
@@ -899,6 +1376,15 @@
             <summary>
             What a mate is doing. <see cref="F:DeskDancer.Engine.MateState.Act"/> is one of the character's own actions, such as
             having a drink: played once through, off the beat, with no notes and no dance floor.
+            <see cref="F:DeskDancer.Engine.MateState.React"/> is being set off by another mate: a forced clip, or blown by a gust
+            of wind. It is at the end so the numbers of the others stay as they were.
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Engine.SurfWaveMath">
+            <summary>
+            Shared wavefront kinematics used by both <see cref="T:DeskDancer.Engine.MateBrain"/> physics and the
+            screen-wide wave overlay so visual contact matches physics contact frame-for-frame.
+            All positions and sizes are in device-independent pixels.
             </summary>
         </member>
         <member name="T:DeskDancer.Engine.MateBrain">
@@ -907,6 +1393,59 @@
             drawing: it takes the usable screen area in pixels and produces a foot position,
             a pose and some particles each frame.
             </summary>
+        </member>
+        <member name="P:DeskDancer.Engine.MateBrain.MateId">
+            <summary>This mate's name on the event bus, which no other mate shares.</summary>
+        </member>
+        <member name="P:DeskDancer.Engine.MateBrain.Scaling">
+            <summary>Screen units (pixels, as the screen counts them) per device-independent pixel.</summary>
+        </member>
+        <member name="P:DeskDancer.Engine.MateBrain.MonitorIndex">
+            <summary>Which screen this mate is on, as the bus tells one screen from another.</summary>
+        </member>
+        <member name="P:DeskDancer.Engine.MateBrain.SupportsWindowMovement">
+            <summary>
+            False where the program cannot move the mate's window (some Wayland setups, and the
+            phone): a gust of wind then shivers the mate where it stands instead of blowing it
+            into a wall.
+            </summary>
+        </member>
+        <member name="P:DeskDancer.Engine.MateBrain.Bus">
+            <summary>
+            The bus this mate talks to the others over, or null for none. Setting it registers
+            the mate and listens for what the others send; clearing it (see
+            <see cref="M:DeskDancer.Engine.MateBrain.DetachBus"/>) lets go of both.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.DetachBus">
+            <summary>Leaves the bus, as when the mate is taken off the desktop.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.SoundRequested">
+            <summary>A sound a clip or a wall impact asks for. Nothing plays it unless the program listens.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.BreezeTriggered">
+            <summary>Raised when this mate lets off a gust of wind, for the breeze drawn over the desktop.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.ShockTriggered">
+            <summary>Raised when this mate discharges an electric shock, for the lightning arcs drawn over the desktop.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.SurfTriggered">
+            <summary>Raised when this mate summons a traveling surf wave, for the wave overlay.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.SurfCancelled">
+            <summary>Raised when a casting mate cancels its surf early (drag or character switch).</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.SlamTriggered">
+            <summary>Raised when a body slam fires, so the desktop can draw a floor shockwave.</summary>
+        </member>
+        <member name="E:DeskDancer.Engine.MateBrain.WallBonked">
+            <summary>Raised on hitting a wall in a gust: the wall in screen units, the height hit, and which wall (±1).</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.Snapshot">
+            <summary>How the other mates see this one now.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.CurrentBoundsDip">
+            <summary>Where this mate is, in device-independent pixels.</summary>
         </member>
         <member name="P:DeskDancer.Engine.MateBrain.H">
             <summary>Character height in pixels.</summary>
@@ -969,7 +1508,7 @@
         <member name="M:DeskDancer.Engine.MateBrain.KeyOf(DeskDancer.Characters.OwnClip)">
             <summary>How an action is named in the settings, by the character and its clip.</summary>
         </member>
-        <member name="M:DeskDancer.Engine.MateBrain.DoAction(System.String)">
+        <member name="M:DeskDancer.Engine.MateBrain.DoAction(System.String,System.Boolean)">
             <summary>
             Does one of the character's actions: plays its clip once from the start, at its own
             speed, and then goes back to standing about. It keeps no beat, so there are no notes
@@ -990,7 +1529,7 @@
             mirrored) if that keeps it on the screen, and if not, whichever way goes less far off it.
             </summary>
         </member>
-        <member name="M:DeskDancer.Engine.MateBrain.StartRandomAction">
+        <member name="M:DeskDancer.Engine.MateBrain.StartRandomAction(System.Boolean)">
             <summary>Does one of the actions that are switched on, picked at random. False if there are none.</summary>
         </member>
         <member name="M:DeskDancer.Engine.MateBrain.Poke">
@@ -1042,6 +1581,108 @@
         </member>
         <member name="M:DeskDancer.Engine.MateBrain.PickDirection(DeskDancer.Engine.DanceSession)">
             <summary>Travelling moves head towards whichever side has room for them.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.FireInteraction(DeskDancer.Characters.ClipInteraction,System.String,System.String,System.Boolean)">
+            <summary>
+            Sends what this mate's clip does to the others over the bus, and asks for its sound.
+            A gust of wind is drawn as well when the user asked for it, or when there is another
+            mate on this screen for it to blow.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.HandleEffect(DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Another mate did something that may reach this one. It is ignored when the user has
+            switched interactions off, when it is from this mate itself, while this one is in the
+            user's hand, when this one is not among the targets, or when what it is doing may not
+            be interrupted.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.MayInterrupt(DeskDancer.Characters.ClipInteraction)">
+            <summary>Whether what this mate is doing is one the interaction may interrupt.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StateName(DeskDancer.Engine.MateState)">
+            <summary>What a state is called in a pack's list of the states an interaction may interrupt.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.ResolveReactionClip(DeskDancer.Characters.ICharacter,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            The first clip in <paramref name="chain"/> that <paramref name="character"/> has,
+            looking for each name as it is, as a dance, as an action, as the ending of one of its
+            own clips ("brr" finds dance_brr), and by the usual other names for things ("stand"
+            is idle, "nap" is sleep). Null when it has none of them: a mate drawn in code has no
+            clips, and reacts by posing instead.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.Alias(System.String)">
+            <summary>The everyday names for a clip that a pack may use instead.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StartForcedClip(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Plays a clip another mate forced, for a while, or poses in code if there is no such clip.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StartWindGust(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Starts a gust of wind: pushed along by the breeze, then skidding to a stop or bouncing off a wall if it reaches one.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StartElectricShock(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Starts an electric shock: brief hitstop jitter, short radial pop and hop, then static stun.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.EnterShockStun">
+            <summary>The static stun after a shock knockback, showing the first matching reaction clip.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StartSurfWave(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Prepares this mate to wait for a traveling surf wave and ride it when the crest arrives.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.StartSlamBounce(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Starts or stacks a floor shockwave bounce triggered by another mate's body slam.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.CancelReaction">
+            <summary>Ends whatever another mate set off, as the user taking the mate does.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.EnterRecovery">
+            <summary>The shiver after a wall, showing the first reaction clip the character has.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.ReactFrame(System.Double,System.String@)">
+            <summary>The frame of a mate that another one set off: a forced clip, or a gust of wind.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.HitWindWall(System.Double,System.Double,System.Double,System.Double)">
+            <summary>Stops the mate against a wall during a gust and plans the rebound away from it.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.WindFrame(System.Double,System.String@)">
+            <summary>
+            The gust of wind, in five parts: pushed along by the breeze, skidding down under floor
+            friction, and either stopping mid-screen or—when it reaches the edge—squashing against
+            the wall and bouncing back before shivering to a settle. All of it is worked out in
+            device-independent pixels, so it looks the same at every display scaling, and the feet
+            are kept on the screen's floor throughout.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.ShockFrame(System.Double,System.String@)">
+            <summary>
+            The electric shock, in three parts: hitstop jitter in place, a short radial knockback
+            hop under high drag (skipped where the window cannot be moved), and a decaying static
+            stun before returning to standing.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.SurfFrame(System.Double,System.String@)">
+            <summary>
+            Progressive surf wave reaction: wait untouched until the wavefront arrives, lift and
+            ride buoyantly at carryFactor &lt; 1.0 so the crest overtakes mid-screen, splash down,
+            wet-skid to a stop, and shake off before returning to Idle.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.SlamFrame(System.Double,System.String@)">
+            <summary>
+            Floor shockwave bounce reaction: upward launch scaled by distance falloff, outward
+            scatter, gravity, and a single dampened mini-bounce before returning to Idle. When
+            window movement is unavailable, bounces in place visually via <see cref="F:DeskDancer.Engine.BodyPose.Y"/>.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.SplashDroplets(System.Int32)">
+            <summary>A splash of water droplets around the mate's base.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.ShockSparks">
+            <summary>A burst of yellow electric sparks when a mate is shocked.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.FrostPuff">
+            <summary>A puff of ice-blue sparks where the mate hits the wall.</summary>
         </member>
         <member name="P:DeskDancer.Engine.MateBrain.Standing">
             <summary>True for a mate that is staying where it is: not walking by, and not being taken somewhere by a dance or an action.</summary>
@@ -1106,6 +1747,90 @@
             <summary>
             At a get-together, before the dancing: turns to the others, says hello with a happy
             hop, and starts dancing on the beat the get-together starts on.
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Engine.MateSnapshot">
+            <summary>
+            Where one mate is and what it is doing, as the others see it: its place on the desktop
+            in device-independent pixels, which screen it is on, which way it faces, and whether it
+            is in the hand or busy.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateSnapshot.#ctor(System.String,System.String,Avalonia.Rect,System.Int32,System.Int32,System.Boolean,System.Boolean)">
+            <summary>
+            Where one mate is and what it is doing, as the others see it: its place on the desktop
+            in device-independent pixels, which screen it is on, which way it faces, and whether it
+            is in the hand or busy.
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Engine.MateEffectMessage">
+            <summary>
+            One dance or action's effect on the other mates, sent over the bus: who did it, with
+            which clip, what it does, where the caster was, and whether the user asked for it or the
+            mate did it by itself. <see cref="P:DeskDancer.Engine.MateEffectMessage.TargetMateIds"/> is filled in by the bus (null means
+            anyone may react).
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateEffectMessage.#ctor(System.String,System.String,System.String,DeskDancer.Characters.ClipInteraction,System.Int32,System.Int32,Avalonia.Rect,System.Boolean,System.Double,System.Collections.Generic.IReadOnlyList{System.String},System.String)">
+            <summary>
+            One dance or action's effect on the other mates, sent over the bus: who did it, with
+            which clip, what it does, where the caster was, and whether the user asked for it or the
+            mate did it by itself. <see cref="P:DeskDancer.Engine.MateEffectMessage.TargetMateIds"/> is filled in by the bus (null means
+            anyone may react).
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Engine.IMateEventBus">
+            <summary>
+            How the mates tell each other what they are doing. Nothing here knows about windows or
+            the UI, so it works the same on the desktop and on the phone: an implementation keeps
+            track of where the mates are, works out who an effect reaches, and passes it on.
+            </summary>
+        </member>
+        <member name="T:DeskDancer.Engine.InProcessMateBus">
+            <summary>
+            Every mate in this program on one bus, in one process. Effects are passed on
+            synchronously, on the thread that sent them (the UI thread), so the order is the order
+            they were sent in, and a test with a clock of its own needs no waiting.
+            <para>
+            Two kinds of cooldown keep the mates from setting each other off over and over: one for
+            all interactions a mate starts by itself, and one for each clip. A message the user
+            asked for (a dance or action from the menu) skips both, but still counts, so the next
+            thing a mate does by itself waits.
+            </para>
+            </summary>
+        </member>
+        <member name="P:DeskDancer.Engine.InProcessMateBus.GlobalAutonomousCooldownSeconds">
+            <summary>
+            Seconds between interactions that a mate starts by itself, whatever it is doing.
+            Set it lower (or to 0) in a test to try out several in a row.
+            </summary>
+        </member>
+        <member name="P:DeskDancer.Engine.InProcessMateBus.ScreenWidePushCooldownSeconds">
+            <summary>
+            Shared seconds between autonomous screen-wide pushes (wind gusts and surf waves) so
+            different characters do not chain them back-to-back.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.InProcessMateBus.GetOtherMates(System.String)">
+            <summary>The other mates on the bus, in a settled order.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.InProcessMateBus.Broadcast(DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Works out who the effect reaches, and passes it on to everyone on the bus (each mate
+            decides for itself whether it is meant). False when it reaches nobody, or when a
+            cooldown holds it back. The caster is never one of the targets.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Engine.InProcessMateBus.DirectionOf(DeskDancer.Engine.MateEffectMessage)">
+            <summary>Which way a gust blows: the interaction's own way, or the way the caster faces.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.InProcessMateBus.ResolveTargets(DeskDancer.Engine.MateEffectMessage)">
+            <summary>
+            Who an effect reaches: for "nearest_mate", the closest other mate on the same screen
+            that is not in the hand, if it is within range; for "all_other_mates_same_monitor",
+            every one of them, nearest to the wall they will hit first, so they land in a row
+            rather than on top of each other; for "all_within_range_same_monitor", every other
+            mate within range, nearest first.
             </summary>
         </member>
         <member name="T:DeskDancer.Engine.Particle">
@@ -1225,6 +1950,22 @@
             window when it is null. Returns false if the platform could not do it.
             </summary>
         </member>
+        <member name="P:DeskDancer.Platform.ClickThrough.SupportsFullOverlay">
+            <summary>
+            True where a whole window can be made click-through while still drawing everything
+            on it: Windows, macOS and X11 can; a Wayland window cannot be shaped that way.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Platform.ClickThrough.MakeFullyClickThrough(Avalonia.Controls.Window)">
+            <summary>
+            Makes the whole of <paramref name="window"/> click-through, without clipping what it
+            draws, and without it ever taking the focus: for an overlay drawn over the desktop.
+            Windows gets the extra window styles for it, macOS is told to ignore the mouse, and
+            on X11 it is given an empty input shape (the drawing shape is left alone). Returns
+            false where that cannot be done (such as Wayland), so that nothing is drawn over the
+            screen that could swallow a click.
+            </summary>
+        </member>
         <member name="M:DeskDancer.Platform.ClickThrough.IsWindowAt(Avalonia.Controls.Window,Avalonia.PixelPoint)">
             <summary>
             Whether a click at a screen point would land on <paramref name="window"/>. Windows and
@@ -1261,6 +2002,18 @@
             macOS only: puts the pointer at a screen point, as if the mouse had been moved there.
             False anywhere else. The smoke test uses it, because on macOS what a click lands on
             depends on where the pointer is.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Platform.ClickThrough.EnsureDisplay">
+            <summary>
+            Opens the private connection the shapes are set over, once, and makes sure the display
+            has the shape extension. False (and <see cref="F:DeskDancer.Platform.ClickThrough._failed"/>) when it has not.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Platform.ClickThrough.MakeFullyClickThroughX11(System.IntPtr)">
+            <summary>
+            X11: an empty input shape, which leaves the whole window drawn and takes no clicks at
+            all. (The bounding shape, which is what is drawn, is not touched.)
             </summary>
         </member>
         <member name="T:DeskDancer.Platform.FrameMemory">
@@ -1338,6 +2091,87 @@
         </member>
         <member name="M:DeskDancer.Platform.ScreenUnits.PerDip(Avalonia.Controls.WindowBase)">
             <summary>How many screen units make one of the window's device-independent pixels.</summary>
+        </member>
+        <member name="T:DeskDancer.MatePreset">
+            <summary>
+            A one-click preset describing which mates to spawn (characters and scales) and which
+            dance moves and character actions should be enabled.
+            Shipped presets live in <c>presets/*.json</c> (embedded as resources so no character ids
+            are hardcoded in C#); custom user presets are saved in <see cref="P:DeskDancer.Settings.Presets"/>.
+            </summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.Id">
+            <summary>Stable identifier, e.g. "munchlax", "all-pokemon", or a user-created slug.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.Name">
+            <summary>Display name shown on preset buttons and menus.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.Description">
+            <summary>Optional short summary shown as tooltip/notes.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.Order">
+            <summary>Display sort order for shipped presets (lower first).</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.Mates">
+            <summary>Mates to spawn when this preset is applied.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.MovesMode">
+            <summary>
+            How this preset configures enabled moves:
+            <list type="bullet">
+            <item><see cref="F:DeskDancer.MatePreset.MovesAll"/>: enable every built-in move and every character dance/action.</item>
+            <item><see cref="F:DeskDancer.MatePreset.MovesEnabled"/>: enable only the keys listed in <see cref="P:DeskDancer.MatePreset.EnabledMoves"/>.</item>
+            <item><see cref="F:DeskDancer.MatePreset.MovesDisabled"/>: disable the keys listed in <see cref="P:DeskDancer.MatePreset.DisabledMoves"/> and enable all others.</item>
+            <item><see cref="F:DeskDancer.MatePreset.MovesKeep"/>: leave the current move switches unchanged.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.EnabledMoves">
+            <summary>Move/action keys to keep enabled when <see cref="P:DeskDancer.MatePreset.MovesMode"/> is <see cref="F:DeskDancer.MatePreset.MovesEnabled"/>.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.DisabledMoves">
+            <summary>Move/action keys to disable when <see cref="P:DeskDancer.MatePreset.MovesMode"/> is <see cref="F:DeskDancer.MatePreset.MovesDisabled"/>.</summary>
+        </member>
+        <member name="P:DeskDancer.MatePreset.BuiltIn">
+            <summary>True for shipped built-in presets loaded from embedded JSON; false for user-saved presets.</summary>
+        </member>
+        <member name="T:DeskDancer.PresetApplyResult">
+            <summary>Outcome of applying a preset to the live desktop.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetApplyResult.#ctor(System.Boolean,System.Int32,System.Int32,System.String)">
+            <summary>Outcome of applying a preset to the live desktop.</summary>
+        </member>
+        <member name="T:DeskDancer.PresetLibrary">
+            <summary>
+            Loads shipped presets from embedded JSON resources (<c>presets/*.json</c>), merges them
+            with user-saved presets in <see cref="P:DeskDancer.Settings.Presets"/>, captures custom presets from
+            the active setup, and applies move-selection rules cleanly.
+            </summary>
+        </member>
+        <member name="P:DeskDancer.PresetLibrary.BuiltIn">
+            <summary>Every shipped preset defined in <c>presets/*.json</c>, sorted by Order then Name.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.All(DeskDancer.Settings)">
+            <summary>All presets in display order: shipped built-in presets first, followed by user-saved custom presets.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.Find(DeskDancer.Settings,System.String)">
+            <summary>Looks up a preset by its id or display name (case-insensitive) without cloning non-matching entries.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.CaptureFrom(DeskDancer.Settings,System.String,System.String)">
+            <summary>Creates a custom preset snapshot of the active mates and move switches.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.ApplyMoves(DeskDancer.Settings,DeskDancer.MatePreset,System.Collections.Generic.IEnumerable{DeskDancer.Characters.ICharacter})">
+            <summary>
+            Applies a preset's move settings to <paramref name="settings"/> using the spawned
+            characters so character-specific dances and actions are handled accurately.
+            Always preserves the invariant that at least one built-in move stays enabled.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.DescribeMoves(DeskDancer.MatePreset)">
+            <summary>Short human-readable summary of what a preset's move policy does.</summary>
+        </member>
+        <member name="M:DeskDancer.PresetLibrary.Normalize(DeskDancer.MatePreset)">
+            <summary>Cleans up fields on a deserialized preset so it is safe to use and save.</summary>
         </member>
         <member name="T:DeskDancer.CliOptions">
             <summary>Command-line switches. Running with none just starts the mate.</summary>
@@ -2472,6 +3306,14 @@
             and dance together for a while.
             </summary>
         </member>
+        <member name="P:DeskDancer.Settings.AllowInteractions">
+            <summary>
+            Whether the mates interact with each other: both what one sets off in another (a
+            dance that makes the others shiver, a gust of wind that blows them into a wall) and
+            how the others react to it. Switched off, nothing one mate does reaches another;
+            they still walk, dance and act as they always have.
+            </summary>
+        </member>
         <member name="P:DeskDancer.Settings.Floor">
             <summary>
             The floor: the level the mates stand on, and nothing takes one below it. A mate that
@@ -2503,6 +3345,9 @@
         </member>
         <member name="P:DeskDancer.Settings.ClickThrough">
             <summary>Let clicks on the empty area around a mate reach the windows underneath.</summary>
+        </member>
+        <member name="P:DeskDancer.Settings.Debug">
+            <summary>Debug mode: draw a label over each mate naming the animation it is showing (its state and clip, with the move's or action's own name where it has one). Switched on the Settings window; --debug does the same for one run without saving it.</summary>
         </member>
         <member name="P:DeskDancer.Settings.AutoUpdate">
             <summary>
@@ -2570,6 +3415,12 @@
             characters' alone. A move that is switched off is left out of the Dance move menu,
             random dances, dancing on its own, the dance party and routines; an action, out of
             the Actions menu and what the mate does on its own.
+            </summary>
+        </member>
+        <member name="P:DeskDancer.Settings.Presets">
+            <summary>
+            User-saved one-click presets (which mates to spawn and which moves are enabled).
+            Shipped presets live in <c>presets/*.json</c> and are merged via <see cref="M:DeskDancer.PresetLibrary.All(DeskDancer.Settings)"/>.
             </summary>
         </member>
         <member name="M:DeskDancer.Settings.BuiltInMoves">
@@ -2745,6 +3596,15 @@
         </member>
         <member name="M:DeskDancer.Sounds.SoundLibrary.Bytes(System.String)">
             <summary>The bytes of the .wav file of a sound there is (one of <see cref="M:DeskDancer.Sounds.SoundLibrary.Resolve(System.String,System.String)"/>'s answers), or null.</summary>
+        </member>
+        <member name="M:DeskDancer.Sounds.SoundLibrary.EffectBytes(System.String)">
+            <summary>
+            The bytes of a sound effect that comes with the program, such as "icy_breeze.wav"
+            (or "icy_breeze"): one of the .wav files in the sounds folder, which are inside the
+            program itself. Null when there is no such sound, or the name is not a plain one
+            (nothing that leads out of the folder). These are not among the sounds a reminder
+            can play (<see cref="F:DeskDancer.Sounds.SoundLibrary.BuiltIn"/>): they are for what the mates do.
+            </summary>
         </member>
         <member name="M:DeskDancer.Sounds.SoundLibrary.NameOf(System.String)">
             <summary>What a choice is called: "Chime", the name of a file without its ".wav", "The usual sound", "No sound".</summary>
@@ -3023,6 +3883,166 @@
         <member name="F:DeskDancer.Tools.SmokeTest.LongestTick">
             <summary>The most one hold-up counts for on the run's clock, in seconds.</summary>
         </member>
+        <member name="F:DeskDancer.Tools.SmokeTest.TinyPng">
+            <summary>A real 4x4 opaque PNG, for the made-up character packs of the asset pack steps.</summary>
+        </member>
+        <member name="T:DeskDancer.Ui.BreezeOverlayWindow">
+            <summary>
+            The wintry breeze a gust of wind draws, over a whole screen: ribbons of wind sweeping
+            the way the gust blows, frost flakes drifting with them, and a frost burst where a mate
+            is blown into a wall. There is one of these, kept by <see cref="T:DeskDancer.App"/> and used again for
+            every gust. It is only shown, and only drawing, while a breeze is playing: as soon as the
+            gust and its fade have finished, and every wall burst has faded, it stops asking for
+            frames and hides itself, so it costs nothing at all the rest of the time. It is fully
+            click-through and never takes the focus, so it is no more in the way than a shadow.
+            </summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.FadeInSeconds">
+            <summary>How long the breeze takes to appear, and to fade away at the end, in seconds.</summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.FadeOutSeconds">
+            <summary>How long the breeze takes to appear, and to fade away at the end, in seconds.</summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.WallBurstSeconds">
+            <summary>How long a burst of frost where a mate hit a wall lasts, in seconds.</summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.ShockArcSeconds">
+            <summary>How long an electric shock arc flashes, and how often its jagged shape re-rolls.</summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.ShockJitterSeconds">
+            <summary>How long an electric shock arc flashes, and how often its jagged shape re-rolls.</summary>
+        </member>
+        <member name="F:DeskDancer.Ui.BreezeOverlayWindow.SlamWaveSeconds">
+            <summary>How long a body slam floor shockwave expands and its dust settles.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.IsPlaying">
+            <summary>True while a breeze is playing: from a gust until its fade and wall bursts are over.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.ClickThroughApplied">
+            <summary>True if the window was made fully click-through the last time it was shown.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.WallBurstCount">
+            <summary>How many bursts of frost at a wall have been made in all.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.ShockArcCount">
+            <summary>How many electric shock lightning arcs have been made in all.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.SurfWaveCount">
+            <summary>How many traveling surf waves have been drawn in all.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.SlamWaveCount">
+            <summary>How many body slam floor shockwaves have been drawn in all.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.ActiveParticleCount">
+            <summary>What is moving now: drifting flakes, ribbons, wall sparks, shock arcs, electric sparks, surf spray, and slam waves.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.ForceUnsupportedOverlay">
+            <summary>
+            For the checks: true makes <see cref="M:DeskDancer.Ui.BreezeOverlayWindow.Trigger(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,System.Int32,DeskDancer.Characters.BreezeVfxSpec,System.Int32)"/> behave as it does where a window cannot
+            be made click-through (some Wayland setups), to prove that nothing is shown there and
+            nothing goes wrong.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.PrepareOverlay(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,System.Boolean)">
+            <summary>
+            Sizes and positions the overlay over <paramref name="area"/> (falling back to
+            <paramref name="screen"/>'s working area), applies full click-through, and starts the
+            animation clock when idle or when <paramref name="resetClock"/> is true. Returns false
+            without showing anything if click-through is unavailable.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.Trigger(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,System.Int32,DeskDancer.Characters.BreezeVfxSpec,System.Int32)">
+            <summary>
+            Starts a breeze over <paramref name="area"/> (the work area of the caster's screen, in
+            screen units), blowing <paramref name="direction"/> (1 right, -1 left), for
+            <paramref name="durationMs"/>, with the look <paramref name="vfx"/> asks for. Returns
+            false, having shown nothing, where the window cannot be made fully click-through: a
+            whole-screen window that took clicks would be worse than no breeze at all.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.TriggerShock(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,Avalonia.Point,System.Collections.Generic.IReadOnlyList{Avalonia.Point},DeskDancer.Characters.BreezeVfxSpec)">
+            <summary>
+            Draws jagged lightning arcs from <paramref name="casterDip"/> to each target in
+            <paramref name="targetsDip"/> (or short self-discharge arcs when empty), plus radial
+            electric spark bursts. Coordinates are desktop device-independent pixels. Returns
+            false without showing anything when click-through is unavailable.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.TriggerSurf(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,Avalonia.Point,System.Double,System.Double,System.Int32,DeskDancer.Characters.WaveSpec,System.Int32,DeskDancer.Characters.BreezeVfxSpec)">
+            <summary>
+            Draws a translucent curling ocean wave matching <see cref="M:DeskDancer.Engine.SurfWaveMath.WaveX(System.Double,System.Int32,System.Double,System.Double)"/> across
+            the caster's monitor. Returns false without showing anything when click-through is unavailable.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.CancelSurf">
+            <summary>Fades out an active surf wave over 0.2 s when the caster stops surfing early.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.TriggerSlam(Avalonia.Platform.Screen,Avalonia.PixelRect,System.Double,Avalonia.Point,DeskDancer.Characters.BreezeVfxSpec)">
+            <summary>
+            Draws an expanding floor shockwave ring and dust puffs centered at <paramref name="casterFootDip"/>
+            when a mate lands a body slam. Returns false without showing anything when click-through is unavailable.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.AddWallImpact(System.Double,System.Double,System.Int32)">
+            <summary>
+            Adds a burst of frost where a mate hit a wall: <paramref name="wallXScreen"/> and
+            <paramref name="impactYScreen"/> are on the screen, in screen units, and
+            <paramref name="wallSide"/> is the wall (±1). Nothing happens when no breeze is playing.
+            </summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.Stop">
+            <summary>Ends the breeze at once, and hides the window. The next gust starts afresh.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.BreezeOverlayWindow.EndAt">
+            <summary>When the gust and its fade are over. A wall burst may keep the window up a little longer.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.BreezeOverlayWindow.Fade">
+            <summary>How solid the breeze is now: up over the first moment, full, then away at the end.</summary>
+        </member>
+        <member name="T:DeskDancer.Ui.CharacterBrowserWindow">
+            <summary>
+            Every character there is, in one place, with a search box and a filter by asset pack.
+            It is made for a lot of mates: the list is virtualised, so only the rows on screen are
+            made, and the search runs as you type. A character can be given to the mate this was
+            opened for, or added as a new mate, and asset packs can be installed from here.
+            </summary>
+        </member>
+        <member name="F:DeskDancer.Ui.CharacterBrowserWindow.Ungrouped">
+            <summary>The pack filter's value for characters that are in no asset pack.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.CharacterBrowserWindow.SearchText">
+            <summary>What is in the search box.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.CharacterBrowserWindow.SelectedPack">
+            <summary>
+            The asset pack being shown: null for all of them, "" for those in none, and otherwise
+            the pack's path ("pokemon").
+            </summary>
+        </member>
+        <member name="P:DeskDancer.Ui.CharacterBrowserWindow.VisibleCharacters">
+            <summary>The characters the search and the pack filter leave showing, in the library's order.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.CharacterBrowserWindow.AllCharacters">
+            <summary>Every character the window was given, before filtering.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.SetSearch(System.String)">
+            <summary>Types in the search box, as a person would.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.SetPackFilter(System.String)">
+            <summary>Chooses an asset pack to show: null for all, "" for those in none, or a pack's path.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.SetCharacters(System.Collections.Generic.IReadOnlyList{DeskDancer.Characters.CharacterInfo})">
+            <summary>Shows these characters instead of the library's (null: the library's again).</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.ShowFor(DeskDancer.Ui.MateWindow)">
+            <summary>Makes this the mate that "Use for this mate" changes.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.Refresh">
+            <summary>Fills the list in from the library again.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.CharacterBrowserWindow.ShowInstallResult(DeskDancer.Characters.AssetPackInstallResult)">
+            <summary>Says how an install went, and shows what it brought in.</summary>
+        </member>
         <member name="T:DeskDancer.Ui.ColourPalette">
             <summary>
             THE COLOURS A REMINDER CAN BE GIVEN, AS A ROW OF ROUND BUTTONS: the eight that come with
@@ -3147,11 +4167,18 @@
         <member name="P:DeskDancer.Ui.MateView.CharacterHeight">
             <summary>Character height in device-independent pixels.</summary>
         </member>
+        <member name="P:DeskDancer.Ui.MateView.DebugLabels">
+            <summary>Debug mode: draw a label naming the animation being shown. Set by the window, which owns the settings; this view is also compiled into the Android app, where there is no desktop App type to ask.</summary>
+        </member>
         <member name="P:DeskDancer.Ui.MateView.Scaling">
             <summary>Screen pixels per device-independent pixel.</summary>
         </member>
         <member name="P:DeskDancer.Ui.MateView.OriginX">
             <summary>Top-left corner of the window in screen pixels.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.MateView.DrawDebugLabel(Avalonia.Media.DrawingContext,DeskDancer.Engine.MateBrain)">
+            <summary>The debug label: the mate's state and the clip it is showing, with the move's or
+            action's own name where it has one - e.g. "Dance · Star Jump (dance_star_jump)".</summary>
         </member>
         <member name="T:DeskDancer.Ui.MateWindow">
             <summary>
@@ -3171,6 +4198,9 @@
         </member>
         <member name="F:DeskDancer.Ui.MateWindow.Unplaced">
             <summary>Not a position the window has been given, so the next one is always applied.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.MateWindow.SetDebugLabels(System.Boolean)">
+            <summary>Switches this mate's debug label on or off, as the settings do.</summary>
         </member>
         <member name="P:DeskDancer.Ui.MateWindow.FrameCount">
             <summary>Frames drawn so far; the smoke test uses this to prove the window is alive.</summary>
@@ -3212,7 +4242,7 @@
         <member name="P:DeskDancer.Ui.MateWindow.SolidOnScreen">
             <summary>
             The part of the stage that takes clicks while the mate rests (see
-            <see cref="M:DeskDancer.Ui.MateWindow.UpdateClickThrough(System.Double)"/>), on the screen, in the same units: wider than the
+            <see cref="M:DeskDancer.Ui.MateWindow.UpdateClickThrough(System.Boolean)"/>), on the screen, in the same units: wider than the
             mate's body and 0.22 of its height taller, so the bigger the mate, the further it
             reaches above its head. A reminder's note is held up clear of all of it: a note placed
             just above the body had its buttons, which are along its bottom, under this box
@@ -3222,7 +4252,7 @@
         <member name="P:DeskDancer.Ui.MateWindow.ScreenArea">
             <summary>The work area of the screen the mate is on, in the same units.</summary>
         </member>
-        <member name="M:DeskDancer.Ui.MateWindow.UpdateClickThrough(System.Double)">
+        <member name="M:DeskDancer.Ui.MateWindow.UpdateClickThrough(System.Boolean)">
             <summary>
             Keeps clicks on the empty part of the stage from being swallowed. Where narrowing the
             clickable area would also clip drawing, it is only narrowed while the character is
@@ -3237,6 +4267,13 @@
         </member>
         <member name="M:DeskDancer.Ui.MateWindow.RefreshMenu">
             <summary>Fills the right-click menu in as it would be if it were opened now, without opening it.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.MateWindow.CharacterChoices(System.Func{DeskDancer.Characters.CharacterInfo,Avalonia.Controls.Control})">
+            <summary>
+            The characters as menu entries, grouped by asset pack. Characters in no pack are
+            listed as they are, unless there are more than sixteen of them: then they are put
+            into submenus by their first letter, so the menu never runs off the screen.
+            </summary>
         </member>
         <member name="M:DeskDancer.Ui.MateWindow.MovesToUse(System.Action)">
             <summary>
@@ -3636,8 +4673,32 @@
         <member name="M:DeskDancer.Ui.SettingsWindow.Refresh">
             <summary>Fills every control in from the settings as they are now.</summary>
         </member>
+        <member name="P:DeskDancer.Ui.SettingsWindow.PresetButtons">
+            <summary>The one-click preset buttons currently shown on the Presets card.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.SettingsWindow.ApplyPreset(System.String)">
+            <summary>Loads a preset by id or name and reports the result on the status bar.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.SettingsWindow.DisplayName(DeskDancer.Characters.CharacterInfo)">
+            <summary>The name of a character as the list shows it, with its asset pack if it has one.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.SettingsWindow.ApplyCharacterList">
+            <summary>
+            Fills the character list from the library, keeping only what the filter leaves. The
+            list is only made anew when the characters or the filter really changed.
+            </summary>
+        </member>
         <member name="P:DeskDancer.Ui.SettingsWindow.UpdateNote">
             <summary>What the Updates card is saying.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.SettingsWindow.CharacterFilter">
+            <summary>What the character list is filtered by, as typed.</summary>
+        </member>
+        <member name="P:DeskDancer.Ui.SettingsWindow.ShownCharacters">
+            <summary>The characters the filter leaves showing, in the library's order.</summary>
+        </member>
+        <member name="M:DeskDancer.Ui.SettingsWindow.SetCharacterFilter(System.String)">
+            <summary>Types in the character filter, as a person would.</summary>
         </member>
         <member name="M:DeskDancer.Ui.SettingsWindow.ShowUpdates">
             <summary>Says, on the Updates card, which version this is and how keeping it up to date is going.</summary>

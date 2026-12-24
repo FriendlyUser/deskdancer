@@ -109,14 +109,32 @@ public static class PresetLibrary
         return result;
     }
 
-    /// <summary>Looks up a preset by its id or display name (case-insensitive).</summary>
+    /// <summary>Looks up a preset by its id or display name (case-insensitive) without cloning non-matching entries.</summary>
     public static MatePreset? Find(Settings settings, string idOrName)
     {
         if (string.IsNullOrWhiteSpace(idOrName)) return null;
         string needle = idOrName.Trim();
-        var all = All(settings);
-        return all.FirstOrDefault(p => p.Id.Equals(needle, StringComparison.OrdinalIgnoreCase))
-            ?? all.FirstOrDefault(p => p.Name.Equals(needle, StringComparison.OrdinalIgnoreCase));
+
+        MatePreset? Match(Func<MatePreset, string> field)
+        {
+            foreach (var preset in BuiltIn)
+                if (field(preset).Equals(needle, StringComparison.OrdinalIgnoreCase))
+                    return preset.Clone();
+            foreach (var custom in settings.Presets)
+            {
+                if (string.IsNullOrWhiteSpace(custom.Name) || custom.Mates.Count == 0) continue;
+                if (field(custom).Equals(needle, StringComparison.OrdinalIgnoreCase))
+                {
+                    var copy = custom.Clone();
+                    copy.BuiltIn = false;
+                    Normalize(copy);
+                    return copy;
+                }
+            }
+            return null;
+        }
+
+        return Match(static p => p.Id) ?? Match(static p => p.Name);
     }
 
     /// <summary>Creates a custom preset snapshot of the active mates and move switches.</summary>
