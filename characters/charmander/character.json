@@ -72,6 +72,70 @@
       "loop": true,
       "name": "Star Jump"
     },
+    "dance_flamethrower": {
+      "file": "dance_flamethrower.webp",
+      "anchor": [
+        255.8,
+        470.0
+      ],
+      "loop": true,
+      "name": "Flamethrower Riff",
+      "interaction": {
+        "type": "force_clip",
+        "triggerFrame": 2,
+        "target": "all_within_range_same_monitor",
+        "maxRangeDip": 500,
+        "clipFallbackChain": [
+          "dance_happy_bounce",
+          "dance_star_jump",
+          "dance"
+        ],
+        "interruptStates": [
+          "idle",
+          "walk",
+          "sit",
+          "nap"
+        ],
+        "cooldownMs": 12000,
+        "durationMs": 1600
+      }
+    },
+    "dance_flame_charge": {
+      "file": "dance_flame_charge.webp",
+      "anchor": [
+        255.5,
+        470.5
+      ],
+      "loop": true,
+      "name": "Flame Charge Dash"
+    },
+    "dance_tail_flare": {
+      "file": "dance_tail_flare.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Tail-Flame Flare"
+    },
+    "dance_fire_spin": {
+      "file": "dance_fire_spin.webp",
+      "anchor": [
+        255.5,
+        470.0
+      ],
+      "loop": true,
+      "name": "Fire Spin Swirl"
+    },
+    "dance_dragon_breath": {
+      "file": "dance_dragon_breath.webp",
+      "anchor": [
+        255.5,
+        469.5
+      ],
+      "loop": true,
+      "name": "Dragon Breath Jam"
+    },
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
@@ -89,6 +153,24 @@
       ],
       "loop": false,
       "name": "Yawn"
+    },
+    "action_smoke_cough": {
+      "file": "action_smoke_cough.webp",
+      "anchor": [
+        255.2,
+        470.0
+      ],
+      "loop": false,
+      "name": "Smoke Cough"
+    },
+    "action_campfire_marshmallow": {
+      "file": "action_campfire_marshmallow.webp",
+      "anchor": [
+        255.2,
+        470.0
+      ],
+      "loop": false,
+      "name": "Campfire Marshmallow"
     }
   }
 }
