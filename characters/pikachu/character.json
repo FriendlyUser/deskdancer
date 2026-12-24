@@ -23,16 +23,16 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        271.8,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true
     },
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        248.0,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true
     },
@@ -73,8 +73,8 @@
     "dance_spin": {
       "file": "dance_spin.webp",
       "anchor": [
-        257.0,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true,
       "name": "Spin"

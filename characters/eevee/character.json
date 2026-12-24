@@ -23,8 +23,8 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        254.0,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true
     },
@@ -164,8 +164,8 @@
     "action_yawn": {
       "file": "action_yawn.webp",
       "anchor": [
-        261.0,
-        471.0
+        255.5,
+        470.5
       ],
       "loop": false,
       "name": "Yawn"

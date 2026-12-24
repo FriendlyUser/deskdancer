@@ -73,8 +73,8 @@
     "dance_spin": {
       "file": "dance_spin.webp",
       "anchor": [
-        256.0,
-        476.0
+        255.8,
+        475.0
       ],
       "loop": true,
       "name": "Spin"

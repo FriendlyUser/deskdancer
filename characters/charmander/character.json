@@ -23,16 +23,16 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        272.2,
-        471.0
+        255.5,
+        470.5
       ],
       "loop": true
     },
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        259.5,
-        471.0
+        255.5,
+        470.0
       ],
       "loop": true
     },

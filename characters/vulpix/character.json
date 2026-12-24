@@ -23,15 +23,15 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        256,
-        495
+        255.5,
+        491.0
       ],
       "loop": true
     },
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        255.0,
+        255.5,
         490.0
       ],
       "loop": true
@@ -98,12 +98,11 @@
     "dance_zoomies": {
       "file": "dance_zoomies.webp",
       "anchor": [
-        256,
-        495
+        256.0,
+        491.0
       ],
       "name": "Zoomies",
-      "loop": true,
-      "scale": 1.384
+      "loop": true
     },
     "dance_prance": {
       "file": "dance_prance.webp",
@@ -117,12 +116,11 @@
     "action_nod_off": {
       "file": "action_nod_off.webp",
       "anchor": [
-        256,
-        495
+        255.2,
+        490.0
       ],
       "name": "Nod Off",
-      "loop": false,
-      "scale": 1.608
+      "loop": false
     },
     "action_pounce": {
       "file": "action_pounce.webp",
