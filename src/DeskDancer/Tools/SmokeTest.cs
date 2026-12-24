@@ -1556,7 +1556,7 @@ public static class SmokeTest
                 foreach (var (name, box) in window.Switches)
                     if (box.IsChecked != Setting(name)) Fail($"the {name} switch shows {box.IsChecked} but the setting is {Setting(name)}");
                 var lists = window.GetLogicalDescendants().OfType<ComboBox>().ToList();
-                if (lists.Count != 3) Fail($"expected lists for the character, the size and the tempo, found {lists.Count}");
+                if (lists.Count != 4) Fail($"expected lists for the character, the size, the tempo and custom presets, found {lists.Count}");
                 var (character, size, tempo) = (lists[0], lists[1], lists[2]);
                 string ShownCharacter() => character.SelectedIndex >= 0 ? app.Library.Available[character.SelectedIndex].Id : "nothing";
                 // A build can leave the mate's character out (a deployment pack of some packs only).
