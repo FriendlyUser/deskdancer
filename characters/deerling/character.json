@@ -39,11 +39,18 @@
     "drag": {
       "file": "drag.webp",
       "anchor": [
-        256,
-        492
+        255.5,
+        491.0
       ],
-      "loop": true,
-      "scale": 1.18
+      "loop": true
+    },
+    "fall": {
+      "file": "fall.webp",
+      "anchor": [
+        255.0,
+        490.5
+      ],
+      "loop": true
     },
     "dance_happy": {
       "file": "dance_happy.webp",

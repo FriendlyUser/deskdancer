@@ -138,5 +138,14 @@ Upgraded `action_icy_breeze.webp` (`10f → 12f`, `115 ms/frame`, `fringe=0`,
 `action_mousing_dive.webp` (`9f → 12f`, `120 ms/frame`, `fringe=4`) from chained
 2×2 magenta `#FF00FF` sprite sheets (`sheetA`–`sheetC`) generated with Gemini
 Web and converted via `tools/build_move_clip.py --key magenta --no-fill-holes
---match-idle-palette` (`medianRGB` dist `3.0` and `7.5`). Pack runtime size:
-19.9 MB (18 clips).
+--match-idle-palette` (`medianRGB` dist `3.0` and `7.5`).
+
+## 2026-12-24: 12-frame drag, fall, walk & sleep polish
+
+Added dedicated 12-frame `fall.webp` (`70 ms/frame`, `fringe=0`) and upgraded
+`drag.webp` (`8f → 12f`, `80 ms/frame`, `fringe=0`), `walk.webp` (`9f → 12f`,
+`80 ms/frame`, `fringe=0`), and `sleep.webp` (`9f → 12f`, `120 ms/frame`,
+`--max-scale 0.732`, `fringe=0`) from chained 2×2 magenta `#FF00FF` Gemini Web
+sprite sheets (`sheetA`–`sheetC`) via `tools/build_move_clip.py --key magenta
+--no-fill-holes --match-idle-palette` (`medianRGB` dist `3.2–8.6`). Pack runtime
+size: 21.3 MB (19 clips).

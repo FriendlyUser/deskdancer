@@ -15,8 +15,8 @@
     "walk": {
       "file": "walk.webp",
       "anchor": [
-        256,
-        495
+        255.5,
+        490.0
       ],
       "loop": true
     },
@@ -31,16 +31,24 @@
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        256,
-        495
+        255.0,
+        490.0
       ],
       "loop": true
     },
     "drag": {
       "file": "drag.webp",
       "anchor": [
-        256,
-        495
+        255.5,
+        490.5
+      ],
+      "loop": true
+    },
+    "fall": {
+      "file": "fall.webp",
+      "anchor": [
+        255.5,
+        490.5
       ],
       "loop": true
     },

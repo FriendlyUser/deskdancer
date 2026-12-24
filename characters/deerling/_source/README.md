@@ -79,7 +79,9 @@ Later on 2026-12-14 all 20 clips were audited frame by frame and refined with `b
 
 On 2026-12-15 a dedicated `drag.webp` clip (also covering `fall` via DeskDancer's fallback) was added from an AI-generated (Gemini) 4x2 chroma-green sprite sheet referenced from Deerling's canonical standing pose: scruff-dangling mid-air loop with all four hooves kicking and surprised expression (8 frames, 700ms total, native 1:1 resolution with `scale: 1.18` in `character.json` matching `idle` head proportions, anchor `[256, 492]`, hue-safe green despill and outer-edge decontamination, lossless animated WebP). Script: `build_drag.py` in this folder.
 
-On 2026-12-23 `dance_bounce.webp` was upgraded from 7 frames to a smooth 12-frame loop (`85 ms/frame`, `fringe=0`, `medianRGB` dist `6.1`) using three chained 2×2 chroma-green `#00FF00` sprite sheets (`sheetA`–`sheetC`) generated with Gemini Web and converted via `tools/build_move_clip.py --key green --no-fill-holes --match-idle-palette` (anchor `[255.5, 490.5]`). Pack runtime size: 23.6 MB (21 clips).
+On 2026-12-23 `dance_bounce.webp` was upgraded from 7 frames to a smooth 12-frame loop (`85 ms/frame`, `fringe=0`, `medianRGB` dist `6.1`) using three chained 2×2 chroma-green `#00FF00` sprite sheets (`sheetA`–`sheetC`) generated with Gemini Web and converted via `tools/build_move_clip.py --key green --no-fill-holes --match-idle-palette` (anchor `[255.5, 490.5]`).
+
+On 2026-12-24 added dedicated 12-frame `fall.webp` (`70 ms/frame`, `fringe=0`) and upgraded `drag.webp` (`8f → 12f`, `80 ms/frame`, `fringe=0`, stale `scale: 1.18` removed) from chained 2×2 green `#00FF00` Gemini Web sprite sheets (`sheetA`–`sheetC`) via `tools/build_move_clip.py --key green --no-fill-holes --match-idle-palette` (`medianRGB` dist `6.1` and `5.2`). Pack runtime size: 25.1 MB (22 clips).
 
 ## Rebuilding
 
