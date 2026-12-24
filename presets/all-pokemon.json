@@ -1,7 +1,7 @@
 {
   "id": "all-pokemon",
   "name": "All Pokemon",
-  "description": "All 10 Pokemon together with every move and action enabled.",
+  "description": "All 10 Pokemon plus Plush Domo together with every move and action enabled.",
   "order": 2,
   "mates": [
     { "character": "bulbasaur", "scale": 1.0 },
@@ -13,7 +13,8 @@
     { "character": "munchlax", "scale": 1.0 },
     { "character": "piplup", "scale": 1.0 },
     { "character": "vulpix", "scale": 1.0 },
-    { "character": "deerling", "scale": 1.0 }
+    { "character": "deerling", "scale": 1.0 },
+    { "character": "domo-plush", "scale": 1.0 }
   ],
   "movesMode": "all"
 }
