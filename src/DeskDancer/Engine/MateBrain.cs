@@ -93,6 +93,9 @@ public sealed class MateBrain
     int _visitSide;
 
     double _landT = 10, _impact, _pokeT = 10, _blinkIn = 2, _blinkT, _zzzIn;
+    const double SettleSeconds = 0.18, TurnSeconds = 0.11;
+    double _settleT = 10, _settleAmount, _turnT = 10;
+    bool _clipComing;
     bool _hover;
     double _lookX, _lookY;
     double _prevFootX, _trailV;
@@ -104,7 +107,7 @@ public sealed class MateBrain
     ClipInteraction? _wind;
     WallImpactSpec _wallImpact = new();
     WindPhase _windPhase;
-    double _windPhaseTime, _windFlightTime, _windVxDip, _windVyDip, _windWallDip;
+    double _windPhaseTime, _windFlightTime, _windVxDip, _windVyDip;
     double _windDistanceScale = 1.0, _windPeakSpeedDip, _windPushSeconds;
     bool _windHitWall;
     int _windDir = 1, _windTargetIndex;
@@ -296,6 +299,7 @@ public sealed class MateBrain
     {
         _vx = vx;
         _vy = vy;
+        if (State != MateState.Drag) _swing = _swingV = 0;
         // A new mate drops in before its first frame is drawn, so this is early notice.
         _character.Prepare("fall");
         SetState(MateState.Fall, 0, 0.1);
@@ -418,7 +422,7 @@ public sealed class MateBrain
     {
         var list = moves.ToList();
         // The later moves are still beats away: time for their pictures to be fetched.
-        foreach (var move in list) _character.Prepare(move.Clip ?? "dance");
+        foreach (var move in list) _character.Prepare(move.Clip ?? _character.BuiltInDanceClip);
         var session = DanceSession.FromList(_clock.Beat, list);
         if (session != null)
         {
@@ -451,6 +455,7 @@ public sealed class MateBrain
     public void Sit()
     {
         StopOwnSession();
+        _character.Prepare("sit");
         SetState(MateState.Sit, 6 + _rng.NextDouble() * 8, 0.35);
     }
 
@@ -458,6 +463,7 @@ public sealed class MateBrain
     {
         StopOwnSession();
         _zzzIn = 0.8;
+        _character.Prepare("sleep");
         SetState(MateState.Sleep, 25 + _rng.NextDouble() * 30, 0.5);
     }
 
@@ -476,6 +482,8 @@ public sealed class MateBrain
         _dragY = FootY;
         _swing = _swingV = _dragSpeed = 0;
         _samples.Clear();
+        // Queue drag ahead of fall so the clip being drawn right now decodes first.
+        _character.Prepare("drag");
         // What is carried is dropped sooner or later.
         _character.Prepare("fall");
         SetState(MateState.Drag, 0, 0.12);
@@ -553,6 +561,30 @@ public sealed class MateBrain
 
     /// <summary>True while the mate is in the hand or in the air, where all it can do to catch the eye is hop.</summary>
     public bool InHandOrAir => State is MateState.Drag or MateState.Fall;
+
+    /// <summary>
+    /// True while nothing energetic or transitional is going on, so the host window can safely
+    /// skip frames: resting in Idle, Sit or Sleep with low energy, no active pose blend, hop,
+    /// landing bounce, posture settle, turn flip, floor shove or gathering greeting, loose parts
+    /// nearly at rest, and no fast particles (anything other than floating sleep Zs).
+    /// </summary>
+    public bool IsCalm
+    {
+        get
+        {
+            if (State is not (MateState.Idle or MateState.Sit or MateState.Sleep) || Energy >= 0.02)
+                return false;
+            if (_blendT < _blendDur || _pokeT < HopSeconds || _landT < 1.2
+                || _settleT < SettleSeconds || _turnT < TurnSeconds
+                || Math.Abs(_shove) > 0.02 * H || _gathering != null
+                || Math.Abs(Trail) > 0.5 || Math.Abs(_trailV) > 0.5)
+                return false;
+            var items = Particles.Items;
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].Kind != ParticleKind.Zzz) return false;
+            return true;
+        }
+    }
 
     /// <summary>
     /// Catches the eye for a reminder the way the user chose: <see cref="AlertHop"/>, the hop
@@ -693,10 +725,20 @@ public sealed class MateBrain
                 break;
         }
 
+        bool coming = _character.Readiness(clip) == ClipReadiness.Coming;
         if (clip != _clip)
         {
             _clip = clip;
             _clipTime = 0;
+            _clipComing = coming;
+        }
+        else if (_clipComing && !coming)
+        {
+            // Its own frames have just arrived to take over from idle: start from the first frame,
+            // and blend out any stand-in motion (such as the walk waddle).
+            _clipComing = false;
+            _clipTime = 0;
+            BlendPose(0.12);
         }
 
         MoveFrame frame;
@@ -725,6 +767,12 @@ public sealed class MateBrain
             frame.Body.Squash(-0.05 * hop + 0.10 * Decay(_pokeT - 0.38, 9) * (_pokeT > 0.38 ? 1 : 0));
             if (State != MateState.Sleep) frame.Limbs.Face = Face.Love;
         }
+        if (_settleT < SettleSeconds)
+        {
+            _settleT += dt;
+            double u = Span(_settleT, 0, SettleSeconds);
+            frame.Body.Squash(_settleAmount * (1 - InOut(u)) * Math.Cos(u * Math.PI * 0.85));
+        }
 
         _blinkIn -= dt;
         if (_blinkIn <= 0)
@@ -745,7 +793,24 @@ public sealed class MateBrain
             if (frame.Body.Y < 0) frame.Body.Y = 0;
         }
 
-        if (frame.Body.Facing != 0) Facing = frame.Body.Facing;
+        if (frame.Body.Facing != 0 && frame.Body.Facing != Facing)
+        {
+            Facing = frame.Body.Facing;
+            // Full-scene actions (an apple tree or bowl beside the mate) mirror from frame 0
+            // rather than card-flipping the scene; everything else turns round smoothly.
+            if (State != MateState.Act)
+                _turnT = _turnT < TurnSeconds ? TurnSeconds - _turnT : 0;
+        }
+        if (_turnT < TurnSeconds)
+        {
+            _turnT += dt;
+            if (_turnT < TurnSeconds && Math.Abs(frame.Body.Turn) < 1)
+            {
+                double u = _turnT / TurnSeconds;
+                frame.Body.Turn += 180 * (1 - InOut(u));
+                frame.Body.Squash(-0.025 * Arc(u));
+            }
+        }
         Body = frame.Body;
         Limbs = frame.Limbs;
 
@@ -799,6 +864,25 @@ public sealed class MateBrain
         // Standing and dancing are what is done at a get-together; anything else is leaving it.
         if (state is not (MateState.Idle or MateState.Dance)) LeaveGathering(rest: true);
         if (state != MateState.Walk) _visiting = null;
+        if (state == MateState.Act) _turnT = TurnSeconds;
+        if (!_character.IsRigged && state != State
+            && State is not (MateState.Drag or MateState.Fall)
+            && state is not (MateState.Drag or MateState.Fall)
+            && _pokeT >= 0.05 && _landT >= 0.4)
+        {
+            bool wasLow = State is MateState.Sit or MateState.Sleep;
+            bool nowLow = state is MateState.Sit or MateState.Sleep;
+            if (wasLow != nowLow)
+            {
+                _settleAmount = nowLow ? 0.075 : 0.085;
+                _settleT = 0;
+            }
+            else if (State == MateState.Walk || state == MateState.Walk || state == MateState.Act)
+            {
+                _settleAmount = 0.035;
+                _settleT = 0;
+            }
+        }
         State = state;
         _stateTime = 0;
         _stateDuration = duration;
@@ -808,6 +892,12 @@ public sealed class MateBrain
     void StartBlend(double seconds)
     {
         _baseX = FootX;
+        BlendPose(seconds);
+    }
+
+    /// <summary>Cross-fades from the last drawn pose into a new sub-phase without moving the mate's origin.</summary>
+    void BlendPose(double seconds)
+    {
         _blendFrom = _last;
         _blendFrom.Body = _last.Body.Settled();
         _blendT = 0;
@@ -831,6 +921,7 @@ public sealed class MateBrain
         _awake = 0;
         // A dance the party or a get-together started was not asked for by the user.
         _danceManual = false;
+        _character.Prepare(session.Current.Clip ?? _character.BuiltInDanceClip);
         if (State != MateState.Dance) SetState(MateState.Dance, 0, 0.2);
     }
 
@@ -860,6 +951,7 @@ public sealed class MateBrain
         if (Math.Abs(target - _baseX) < 0.8 * H) return false;
         _walkTarget = target;
         _walkPhase = 0;
+        _character.Prepare("walk");
         SetState(MateState.Walk, 0, 0.2);
         return true;
     }
@@ -921,9 +1013,9 @@ public sealed class MateBrain
             f.Limbs.HeadTilt = 3 * s;
             f.Limbs.LookX = d * 0.7;
         }
-        else if (!_character.HasClip("walk"))
+        else if (!_character.HasClip("walk") || _character.Readiness("walk") != ClipReadiness.Ready)
         {
-            // No walk animation supplied: waddle the still image instead.
+            // No walk animation ready yet: waddle the still image instead of sliding rigidly.
             f.Body.Lean = 6 * s;
             f.Body.Y = 0.035 * Math.Abs(s);
             f.Body.Squash(0.03 * Math.Cos(_walkPhase * 2 * Tau));
@@ -940,7 +1032,7 @@ public sealed class MateBrain
         f.Limbs.ArmL = f.Limbs.ArmR = 28;
         f.Limbs.ElbowL = f.Limbs.ElbowR = -40;
         f.Limbs.HeadTilt = 4 * Math.Sin(_time * 0.6);
-        bool fake = !_character.IsRigged && !_character.HasClip("sit");
+        bool fake = !_character.IsRigged && (!_character.HasClip("sit") || _character.Readiness("sit") == ClipReadiness.Lost);
         f.Body.Squash(0.012 * breath + (fake ? 0.10 : 0));
         ApplyHover(ref f);
         return f;
@@ -950,7 +1042,7 @@ public sealed class MateBrain
     {
         var f = MoveFrame.Neutral;
         double breath = Math.Sin(_time * 1.1);
-        bool fake = !_character.IsRigged && !_character.HasClip("sleep");
+        bool fake = !_character.IsRigged && (!_character.HasClip("sleep") || _character.Readiness("sleep") == ClipReadiness.Lost);
         f.Limbs.Crouch = 1;
         f.Limbs.LegL = f.Limbs.LegR = 68;
         f.Limbs.ArmL = f.Limbs.ArmR = 20;
@@ -1037,7 +1129,7 @@ public sealed class MateBrain
         if (s == null)
         {
             SetState(MateState.Idle, RandomIdle(), 0.3);
-            return _last;
+            return IdleFrame();
         }
 
         s.Update(Beat);
@@ -1046,7 +1138,7 @@ public sealed class MateBrain
             if (ReferenceEquals(s, _gathering?.Session)) LeaveGathering(rest: true);
             _session = null;
             SetState(MateState.Idle, RandomIdle(), 0.3);
-            return _last;
+            return IdleFrame();
         }
 
         double t = Beat - s.StartBeat;
@@ -1058,6 +1150,8 @@ public sealed class MateBrain
             _prevMoveT = t - 1e-6;
             _danceClipTime = 0;
             _danceInteractionFired = false;
+            _character.Prepare(s.Current.Clip ?? _character.BuiltInDanceClip);
+            if (s.Current.Clip != null) _clipTime = 0;
         }
         _danceClipTime += dt;
 
@@ -1068,7 +1162,7 @@ public sealed class MateBrain
                 if (beat > _prevMoveT && beat <= t) Emit(kind);
         }
         _prevMoveT = t;
-        clip = s.Current.Clip ?? "dance";
+        clip = s.Current.Clip ?? _character.BuiltInDanceClip;
 
         // A dance's own clip can do something to the others too, once, at the frame it names.
         if (!_danceInteractionFired && s.Current.Interaction is { } interaction)
@@ -1440,6 +1534,7 @@ public sealed class MateBrain
         _shockPhaseTime = 0;
         _shockVxDip = 0;
         _shockVyDip = 0;
+        if (State == MateState.React) BlendPose(0.12);
         if (ResolveReactionClip(_character, _shockSpec.ReactionFallbackChain ?? ClipInteraction.DefaultShockReaction) is { } clip)
         {
             _reactClip = clip;
@@ -1578,6 +1673,7 @@ public sealed class MateBrain
     {
         _windPhase = WindPhase.Recovery;
         _windPhaseTime = 0;
+        if (State == MateState.React) BlendPose(0.12);
         if (ResolveReactionClip(_character, _wallImpact.ReactionFallbackChain ?? ClipInteraction.DefaultWallReaction) is { } clip)
         {
             _reactClip = clip;
@@ -1618,6 +1714,8 @@ public sealed class MateBrain
         {
             _reactClip = null;
             SetState(MateState.Idle, RandomIdle(), 0.3);
+            clip = "idle";
+            return IdleFrame();
         }
         return f;
     }
@@ -1628,17 +1726,14 @@ public sealed class MateBrain
         _windHitWall = true;
         xDip = Math.Clamp(xDip, loDip, hiDip);
         _baseX = xDip * s;
-        _windWallDip = xDip;
         _windPhase = WindPhase.WallSquash;
         _windPhaseTime = 0;
+        BlendPose(0.05);
         SoundRequested?.Invoke("wall_bonk.wav");
         WallBonked?.Invoke(_windDir > 0 ? Right : Left, FootY - H * 0.5, _windDir);
         FrostPuff();
-        double rebound = -_windVxDip * _wallImpact.Restitution;
-        rebound = -_windDir * Math.Max(Math.Abs(rebound), 260);
-        double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
-        double steer = Math.Clamp(scatter - xDip, -600, 600);
-        _windVxDip = rebound + steer * 0.5;
+        double rebound = Math.Max(Math.Abs(_windVxDip * _wallImpact.Restitution), 260) + _windTargetIndex * 140.0;
+        _windVxDip = -_windDir * Math.Min(rebound, 900);
         _windVyDip = _wallImpact.BounceLiftDipPerSec;
     }
 
@@ -1677,6 +1772,7 @@ public sealed class MateBrain
                     {
                         _windPhase = WindPhase.Skid;
                         _windPhaseTime = 0;
+                        BlendPose(0.14);
                     }
                 }
 
@@ -1738,6 +1834,7 @@ public sealed class MateBrain
                 {
                     _windPhase = WindPhase.Rebound;
                     _windPhaseTime = 0;
+                    BlendPose(0.09);
                 }
                 break;
             }
@@ -1745,12 +1842,10 @@ public sealed class MateBrain
             case WindPhase.Rebound:
             {
                 _windPhaseTime += dt;
+                _windVxDip *= Math.Exp(-1.5 * dt);
                 double xDip = FootX / s + _windVxDip * dt;
                 double yDip = FootY / s + _windVyDip * dt;
                 _windVyDip += GravityAccel * (H / s) * dt;
-                // Steer gently towards the spot this one is to land on, so a crowd lands in a row.
-                double scatter = Math.Clamp(_windWallDip - _windDir * (_windTargetIndex * 48.0), loDip, hiDip);
-                _windVxDip += Math.Clamp(scatter - xDip, -1, 1) * 420 * dt;
                 xDip = Math.Clamp(xDip, loDip, hiDip);
                 yDip = Math.Min(yDip, floorDip);
                 _baseX = xDip * s;
@@ -1765,9 +1860,8 @@ public sealed class MateBrain
 
                 if (yDip >= floorDip - 1e-6 && _windVyDip >= 0)
                 {
-                    // Down again: settle on the spot set aside for this one.
+                    // Settle at the exact touchdown position rather than snapping back toward the wall.
                     _baseY = Floor;
-                    _baseX = scatter * s;
                     _vx = _vy = 0;
                     _impact = 0.5;
                     _landT = 0;
@@ -1798,6 +1892,8 @@ public sealed class MateBrain
                     _reactClip = null;
                     SetState(MateState.Idle, RandomIdle(), 0.3);
                     _baseX = settledX;
+                    clip = "idle";
+                    return IdleFrame();
                 }
                 break;
             }
@@ -1843,6 +1939,7 @@ public sealed class MateBrain
                         _shockLanded = false;
                         _shockVxDip = _shockDir * _shockSpec.KnockbackSpeedDipPerSec;
                         _shockVyDip = _shockSpec.KnockbackLiftDipPerSec;
+                        BlendPose(0.06);
                     }
                 }
                 break;
@@ -1913,6 +2010,8 @@ public sealed class MateBrain
                     _reactClip = null;
                     SetState(MateState.Idle, RandomIdle(), 0.3);
                     _baseX = settledX;
+                    clip = "idle";
+                    return IdleFrame();
                 }
                 break;
             }
@@ -1948,6 +2047,7 @@ public sealed class MateBrain
                     _reactClip = _character.HasClip("fall") ? "fall" : _character.HasClip("drag") ? "drag" : "idle";
                     _character.Prepare(_reactClip);
                     clip = _reactClip;
+                    BlendPose(0.10);
                     f.Limbs.Face = Face.Wide;
                     f.Body.Squash(0.10);
                 }
@@ -1958,6 +2058,8 @@ public sealed class MateBrain
                     _reactClip = null;
                     SetState(MateState.Idle, RandomIdle(), 0.25);
                     _baseX = settledX;
+                    clip = "idle";
+                    return IdleFrame();
                 }
                 break;
             }
@@ -1984,6 +2086,7 @@ public sealed class MateBrain
                     SplashDroplets(8);
                     _surfPhase = _surfYOffsetDip > 1.0 ? SurfPhase.SplashDown : SurfPhase.Skidding;
                     _surfPhaseTime = 0;
+                    BlendPose(0.12);
                 }
                 else if (_surfRideElapsed >= _waveSpec.MaxRideSeconds
                     || (waveXDip - xDip) * _surfDir > 0.55 * _surfWaveWidthDip
@@ -1991,6 +2094,7 @@ public sealed class MateBrain
                 {
                     _surfPhase = SurfPhase.SplashDown;
                     _surfPhaseTime = 0;
+                    BlendPose(0.12);
                 }
                 _baseX = xDip * s;
 
@@ -2058,6 +2162,7 @@ public sealed class MateBrain
                     _surfVxDip = 0;
                     _surfPhase = SurfPhase.Recovering;
                     _surfPhaseTime = 0;
+                    BlendPose(0.12);
                     SplashDroplets(4);
                 }
                 break;
@@ -2078,6 +2183,8 @@ public sealed class MateBrain
                     _reactClip = null;
                     SetState(MateState.Idle, RandomIdle(), 0.3);
                     _baseX = settledX;
+                    clip = "idle";
+                    return IdleFrame();
                 }
                 break;
             }
@@ -2198,6 +2305,8 @@ public sealed class MateBrain
             _slamVxDip = _slamVyDip = _slamYOffsetDip = 0;
             SetState(MateState.Idle, RandomIdle(), 0.25);
             _baseX = settledX;
+            clip = "idle";
+            return IdleFrame();
         }
         return f;
     }
@@ -2493,6 +2602,7 @@ public sealed class MateBrain
         if (Math.Abs(target - _baseX) < 0.1 * H) return;      // as near as it can get
         _walkTarget = target;
         _walkPhase = 0;
+        _character.Prepare("walk");
         SetState(MateState.Walk, 0, 0.2);
         _visiting = other;
         _visitSide = side;

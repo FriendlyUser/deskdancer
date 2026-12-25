@@ -60,6 +60,7 @@ Top level:
     removeBackground   auto (default), false, or a colour such as #00ff00.
     tolerance          Background removal tolerance, 0 to 200 (default 28).
     normalize          true scales every clip to idle's content height.
+    danceBase          Clip used behind built-in dance moves (default dance; set idle to avoid double motion).
     clips              Per-clip settings, keyed <clip name>.
 
 Per clip:

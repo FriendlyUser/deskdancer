@@ -794,6 +794,168 @@ public static class SmokeTest
                 if (!fresh.Floor || fresh.FloorHeight != 0) Fail("a new copy of the settings should have the floor on, and not raised");
                 Note($"the floor held: carried, thrown, knocked, put below it, moved with its screen, through {moves} dances and {actions} action(s); off, and how high, are read from the settings file");
             }),
+            new(0.5415, "transitions", () =>
+            {
+                [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+                static void Fail(string why) => throw new InvalidOperationException("transitions: " + why);
+
+                double now = 0;
+                const double dt = 1.0 / 60, h = 150, floor = 900;
+                var clock = new BeatClock { TimeSource = () => now };
+                var conductor = new Conductor(clock);
+                var settings = new Settings
+                {
+                    Persist = false, Wander = false, AutoDance = false, AutoActions = false,
+                    Mingle = false, Collide = false, Effects = true,
+                };
+                var brain = new MateBrain(clock, conductor, settings, new RemixCharacter(), new Random(17))
+                {
+                    H = h, Left = 0, Right = 1600, Top = 0, Floor = floor,
+                };
+                brain.Place(800, floor);
+
+                void Step(double seconds, Action<double>? watch = null)
+                {
+                    double elapsed = 0;
+                    while (elapsed < seconds - 1e-9)
+                    {
+                        now += dt;
+                        elapsed += dt;
+                        brain.Update(dt);
+                        watch?.Invoke(elapsed);
+                    }
+                }
+
+                // 1. Clean unwrapped exits (Tornado Turn, Cartwheel X, forced-clip React Spin).
+                Step(0.5);
+                brain.StartDance([Moves.Tornado]);
+                Step(2.5, t =>
+                {
+                    if (t > 1.65 && Math.Abs(Ease.WrapDegrees(brain.Body.Turn)) >= 2)
+                        Fail($"Tornado spun or snapped after settling at {t:0.00}s: Turn={brain.Body.Turn:0.#}");
+                });
+                if (brain.State != MateState.Idle || Math.Abs(brain.Body.Turn) >= 2)
+                    Fail($"Tornado did not exit cleanly to Idle with zero Turn: {brain.State}, Turn={brain.Body.Turn:0.#}");
+
+                brain.Place(800, floor);
+                Step(0.5);
+                brain.StartDance([Moves.Cartwheel]);
+                double prevX = brain.FootX;
+                Step(2.5, t =>
+                {
+                    double stepX = Math.Abs(brain.FootX - prevX);
+                    if (stepX >= 0.1 * h)
+                        Fail($"Cartwheel jumped {stepX:0.#} px in one frame at {t:0.00}s");
+                    prevX = brain.FootX;
+                });
+                if (brain.State != MateState.Idle) Fail($"Cartwheel did not exit to Idle: {brain.State}");
+
+                var bus = new InProcessMateBus();
+                brain.Bus = bus;
+                bus.Broadcast(new MateEffectMessage("other-mate", "vulpix", "action_test",
+                    new ClipInteraction(ClipInteraction.ForceClip, Target: "all_other_mates_same_monitor", InterruptStates: []),
+                    0, 1, new Rect(300, 750, 100, 150), true, now));
+                if (brain.State != MateState.React) Fail($"forced clip did not enter React: {brain.State}");
+                Step(3.0, t =>
+                {
+                    if (t > 0.85 && Math.Abs(Ease.WrapDegrees(brain.Body.Spin)) >= 2)
+                        Fail($"forced-clip React snapped Spin at {t:0.00}s: Spin={brain.Body.Spin:0.#}");
+                });
+                if (brain.State != MateState.Idle || Math.Abs(brain.Body.Spin) >= 2)
+                    Fail($"forced-clip React did not exit cleanly to Idle: {brain.State}, Spin={brain.Body.Spin:0.#}");
+                brain.DetachBus();
+
+                // 2. IsCalm during rest, poke/hearts, and sleep Zzz particles.
+                Step(2.0);
+                if (!brain.IsCalm) Fail("settled Idle mate should be calm");
+                brain.Poke();
+                Step(dt);
+                if (brain.IsCalm) Fail("poked mate should not be calm");
+                Step(2.5);
+                if (!brain.IsCalm) Fail("mate should be calm again after hop and hearts settle");
+                brain.Sleep();
+                Step(1.5);
+                if (!brain.Particles.Items.Any(p => p.Kind == ParticleKind.Zzz))
+                    Fail("sleeping mate should have floating Zzz particles");
+                if (!brain.IsCalm) Fail("sleeping mate with only Zzz particles should stay calm");
+                brain.Wake();
+                Step(1.0);
+
+                // 3. Smooth card-turn on Facing flip during Shuffle.
+                brain.StartDance([Moves.Shuffle]);
+                Step(0.85);
+                int beforeFacing = brain.Facing;
+                bool flipped = false;
+                double flipTurn = 0;
+                Step(0.35, _ =>
+                {
+                    if (!flipped && brain.Facing != beforeFacing)
+                    {
+                        flipped = true;
+                        flipTurn = brain.Body.Turn;
+                    }
+                });
+                if (!flipped) Fail("Shuffle did not flip Facing across beat 2");
+                if (Math.Abs(flipTurn) <= 100) Fail($"Facing flip did not start a card-turn: Turn={flipTurn:0.#}");
+                Step(0.16);
+                if (Math.Abs(brain.Body.Turn) >= 1) Fail($"card-turn did not settle back to 0: Turn={brain.Body.Turn:0.#}");
+                brain.StopDance();
+                Step(1.5);
+
+                // 4. Sprite posture settle, danceBase override, and own-clip re-trigger reset.
+                string packDir = Path.Combine(outDir, "dancebase-test");
+                if (Directory.Exists(packDir)) Directory.Delete(packDir, recursive: true);
+                Directory.CreateDirectory(packDir);
+                byte[] picture = Convert.FromBase64String(TinyPng);
+                File.WriteAllBytes(Path.Combine(packDir, "idle.png"), picture);
+                File.WriteAllBytes(Path.Combine(packDir, "dance.png"), picture);
+                File.WriteAllText(Path.Combine(packDir, "character.json"), "{ \"danceBase\": \"idle\" }");
+
+                var loaded = SpritePackLoader.Load("dancebase-test", packDir);
+                try
+                {
+                    loaded.LoadNow(everyClip: true);
+                    if (loaded.BuiltInDanceClip != "idle")
+                        Fail($"expected danceBase 'idle', got '{loaded.BuiltInDanceClip}'");
+                    if (loaded.DanceClips.Count != 1)
+                        Fail($"expected 1 own dance clip, got {loaded.DanceClips.Count}");
+
+                    brain.Character = loaded;
+                    Step(1.0);
+                    brain.Sit();
+                    Step(dt);
+                    if (brain.IsCalm) Fail("sprite mate sitting down should not be calm on frame 1");
+                    if (Math.Abs(brain.Body.ScaleY - 1) <= 0.01)
+                        Fail($"sprite mate did not cushion posture shift on Sit: ScaleY={brain.Body.ScaleY:0.###}");
+                    Step(0.6);
+                    if (!brain.IsCalm) Fail("seated sprite mate should return to calm");
+                    brain.Wake();
+                    Step(0.6);
+
+                    brain.StartDance([Moves.Bounce]);
+                    Step(dt);
+                    if (brain.Clip != "idle")
+                        Fail($"Bounce should use danceBase 'idle', got '{brain.Clip}'");
+
+                    var ownMove = Moves.FromClip(loaded.DanceClips[0], 4);
+                    brain.StartDance([ownMove]);
+                    Step(0.4);
+                    if (brain.Clip != "dance" || brain.ClipTime <= 0.3)
+                        Fail($"own dance clip did not advance: Clip='{brain.Clip}', ClipTime={brain.ClipTime:0.###}");
+                    brain.StartDance([ownMove]);
+                    Step(dt);
+                    if (brain.ClipTime >= 0.05)
+                        Fail($"re-triggering own dance clip did not reset ClipTime: {brain.ClipTime:0.###}");
+                }
+                finally
+                {
+                    brain.StopDance();
+                    brain.Character = new RemixCharacter();
+                    loaded.ReleaseUnused(TimeSpan.Zero);
+                }
+
+                Note("transitions: unwrapped spin/turn/travel exits, IsCalm, card-turn, posture settle, and danceBase all held");
+            }),
             // Mates interacting with other mates: a dance or action that does something to
             // them, and what they do about it. On brains of their own and a clock of their
             // own, like the steps above, so every part of it is repeatable.
@@ -961,7 +1123,13 @@ public static class SmokeTest
                     edgeTarget.WallBonked += (x, _, side) => hits.Add((x, side));
                     edgeTarget.SoundRequested += s => edgeSound ??= s;
                     edgeCaster.StartDance([move]);
-                    Run(2.6);
+                    double prevEdgeX = Dip(edgeTarget.FootX, scaling), maxStepDip = 0;
+                    Run(2.6, () =>
+                    {
+                        double x = Dip(edgeTarget.FootX, scaling);
+                        maxStepDip = Math.Max(maxStepDip, Math.Abs(x - prevEdgeX));
+                        prevEdgeX = x;
+                    });
                     double edgeEnd = Dip(edgeTarget.FootX, scaling);
                     if (hits.Count != 1) Fail($"the edge mate had {hits.Count} wall hits in the {where} gust, expected 1");
                     if (hits[0].Side != (right ? 1 : -1)) Fail($"the edge mate hit the wrong wall in the {where} gust");
@@ -971,6 +1139,10 @@ public static class SmokeTest
                     if (edgeTarget.State != MateState.Idle) Fail($"the edge mate did not return to Idle: {edgeTarget.State}");
                     if (edgeEnd < lo - 0.5 || edgeEnd > hi + 0.5)
                         Fail($"the edge mate blew past the edge of the work area: {edgeEnd:0.#} is not between {lo:0.#} and {hi:0.#}");
+                    if (maxStepDip >= 45)
+                        Fail($"the edge mate teleported during wind-wall rebound ({maxStepDip:0.#} DIP in one frame)");
+                    if ((right ? hi - edgeEnd : edgeEnd - lo) < 20)
+                        Fail($"the edge mate stayed stuck on the wall after rebounding ({edgeEnd:0.#} vs {lo:0.#}..{hi:0.#})");
 
                     // 4c. Distance attenuation & staggered multi-mate stops.
                     Clear();

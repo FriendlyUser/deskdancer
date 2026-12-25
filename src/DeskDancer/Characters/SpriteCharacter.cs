@@ -264,7 +264,9 @@ public sealed class SpriteCharacter : ICharacter
     Task? _check;
 
     /// <param name="clips">Every clip of the pack. The idle one must already be decoded.</param>
-    public SpriteCharacter(string id, string name, Dictionary<string, LazyClip> clips, double height, int facing, bool pixelArt)
+    /// <param name="builtInDanceClip">Clip shown underneath the 15 built-in procedural dance moves.</param>
+    public SpriteCharacter(string id, string name, Dictionary<string, LazyClip> clips, double height, int facing, bool pixelArt,
+        string builtInDanceClip = "dance")
     {
         Id = id;
         DisplayName = name;
@@ -273,6 +275,7 @@ public sealed class SpriteCharacter : ICharacter
         PreferredHeight = height;
         NaturalFacing = facing;
         PixelArt = pixelArt;
+        BuiltInDanceClip = builtInDanceClip;
         // Everything is drawn relative to the idle clip, so its measurements are kept for
         // good, whatever happens to its frames later.
         var idle = _idle.Frames(wait: true) ?? throw new InvalidDataException("The idle clip could not be read.");
@@ -294,6 +297,7 @@ public sealed class SpriteCharacter : ICharacter
     public bool IsRigged => false;
     public bool PixelArt { get; }
     public int NaturalFacing { get; }
+    public string BuiltInDanceClip { get; }
     public IReadOnlyList<OwnClip> DanceClips { get; }
     public IReadOnlyList<OwnClip> ActionClips { get; }
     public IReadOnlyCollection<string> ClipNames => _clips.Keys;
@@ -593,6 +597,7 @@ public static partial class SpritePackLoader
         public SKColor? KeyColor;
         public int Tolerance = 28;
         public bool Normalize;
+        public string DanceBase = "dance";
     }
 
     /// <summary>Reads the display name without decoding any images.</summary>
@@ -690,7 +695,7 @@ public static partial class SpritePackLoader
 
         string name = options.Name ?? Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         Log.Info($"Opened {dir}: {clips.Count} clips; the idle one has {idle.FrameCount} frames, {idle.Bytes / 1e6:0.0} MB, decoded in {idle.DecodeTime:0} ms");
-        return new SpriteCharacter(id, name, clips, options.Height, options.Facing, options.PixelArt);
+        return new SpriteCharacter(id, name, clips, options.Height, options.Facing, options.PixelArt, options.DanceBase);
     }
 
     // ---- Manifest and file discovery ----
@@ -708,6 +713,8 @@ public static partial class SpritePackLoader
         if (Num(root, "fps") is { } fps) options.Fps = fps;
         if (Num(root, "tolerance") is { } tol) options.Tolerance = (int)Math.Clamp(tol, 0, 200);
         if (Bool(root, "normalize") is { } norm) options.Normalize = norm;
+        if (Str(root, "danceBase") is { } danceBase && !string.IsNullOrWhiteSpace(danceBase))
+            options.DanceBase = NormaliseKey(danceBase, out _, out _);
 
         if (root.TryGetProperty("removeBackground", out var rb))
         {

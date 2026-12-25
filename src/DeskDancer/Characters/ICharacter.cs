@@ -105,6 +105,12 @@ public interface ICharacter
     bool PixelArt { get; }
     /// <summary>+1 when the art faces right, -1 when it faces left; decides when to mirror it.</summary>
     int NaturalFacing { get; }
+    /// <summary>
+    /// Clip shown underneath the 15 built-in procedural dance moves, which add their own
+    /// bounce, lean, spin and flip. Usually "dance", or another clip such as "idle" when a
+    /// pack's "dance" clip already has full-body leaps of its own.
+    /// </summary>
+    string BuiltInDanceClip { get; }
     /// <summary>Clips whose names start with "dance": danced to the beat, with notes, for as long as a move lasts.</summary>
     IReadOnlyList<OwnClip> DanceClips { get; }
     /// <summary>

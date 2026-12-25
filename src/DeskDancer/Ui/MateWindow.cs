@@ -329,7 +329,7 @@ public sealed class MateWindow : Window
     }
 
     /// <summary>Nothing energetic going on: not dancing, walking or being carried.</summary>
-    bool IsCalm => Brain.State is MateState.Idle or MateState.Sit or MateState.Sleep && Brain.Energy < 0.02;
+    bool IsCalm => Brain.IsCalm;
 
     /// <summary>The rectangle of the window, in pixels, that holds the character and its shadow.</summary>
     public PixelRect? SolidArea => _solidArea;

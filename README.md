@@ -745,7 +745,10 @@ Twirl, Tornado, Backflip, Cartwheel, Moonwalk and Strut. The last three travel a
 the screen. Routines chain them: Disco Fever, Street, Acrobat and Chill.
 
 Every move works on every character. Remix also moves its arms, legs, head and face;
-image characters are bounced, leaned, spun and flipped as a whole.
+image characters are bounced, leaned, spun and flipped as a whole. Mates turn round
+smoothly and settle with a little squash between states. A pack can set `danceBase` (see
+[characters/README.md](characters/README.md#characterjson-optional)) if its own `dance`
+clip should not play under the built-in moves.
 
 ### Actions
 
