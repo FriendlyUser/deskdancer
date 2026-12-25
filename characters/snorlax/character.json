@@ -1,62 +1,62 @@
 {
   "name": "Snorlax",
-  "height": 150,
+  "height": 151,
   "facing": "right",
   "removeBackground": false,
   "clips": {
     "idle": {
       "file": "idle.webp",
       "anchor": [
-        255.5,
-        476.0
+        215.0,
+        351.0
       ],
       "loop": true
     },
     "walk": {
       "file": "walk.webp",
       "anchor": [
-        257.2,
-        476.0
+        140.0,
+        375.0
       ],
       "loop": true
     },
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        249.5,
-        476.0
+        153.0,
+        368.0
       ],
       "loop": true
     },
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        264.0,
-        476.0
+        154.0,
+        313.0
       ],
       "loop": true
     },
     "drag": {
       "file": "drag.webp",
       "anchor": [
-        255.2,
-        475.0
+        218.0,
+        384.0
       ],
       "loop": true
     },
     "fall": {
       "file": "fall.webp",
       "anchor": [
-        255.5,
-        475.0
+        176.0,
+        357.0
       ],
       "loop": true
     },
     "dance": {
       "file": "dance.webp",
       "anchor": [
-        256.2,
-        466.0
+        215.0,
+        350.0
       ],
       "loop": true,
       "name": "Dance"
@@ -64,8 +64,8 @@
     "dance_happy_bounce": {
       "file": "dance_happy_bounce.webp",
       "anchor": [
-        256.0,
-        464.5
+        213.0,
+        410.0
       ],
       "loop": true,
       "name": "Happy Bounce"
@@ -73,8 +73,8 @@
     "dance_spin": {
       "file": "dance_spin.webp",
       "anchor": [
-        255.8,
-        475.0
+        212.0,
+        410.0
       ],
       "loop": true,
       "name": "Spin"
@@ -82,8 +82,8 @@
     "dance_star_jump": {
       "file": "dance_star_jump.webp",
       "anchor": [
-        256.5,
-        446.5
+        210.0,
+        410.0
       ],
       "loop": true,
       "name": "Star Jump"
@@ -91,8 +91,8 @@
     "dance_belly_drum": {
       "file": "dance_belly_drum.webp",
       "anchor": [
-        255.5,
-        475.0
+        217.0,
+        410.0
       ],
       "loop": true,
       "name": "Belly Drum Beat"
@@ -100,8 +100,8 @@
     "dance_rollout": {
       "file": "dance_rollout.webp",
       "anchor": [
-        255.5,
-        475.0
+        196.0,
+        380.0
       ],
       "loop": true,
       "name": "Heavy Rollout"
@@ -109,8 +109,8 @@
     "dance_yawn_pop": {
       "file": "dance_yawn_pop.webp",
       "anchor": [
-        255.5,
-        475.0
+        216.0,
+        410.0
       ],
       "loop": true,
       "name": "Yawn Bubble Pop"
@@ -118,8 +118,8 @@
     "dance_rest_groove": {
       "file": "dance_rest_groove.webp",
       "anchor": [
-        255.5,
-        475.0
+        229.0,
+        357.0
       ],
       "loop": true,
       "name": "Rest Recovery Groove"
@@ -127,8 +127,8 @@
     "dance_giga_stomp": {
       "file": "dance_giga_stomp.webp",
       "anchor": [
-        255.5,
-        475.0
+        234.0,
+        359.0
       ],
       "loop": true,
       "name": "Giga Impact Stomp"
@@ -136,8 +136,8 @@
     "action_look_around": {
       "file": "action_look_around.webp",
       "anchor": [
-        255.8,
-        476.0
+        225.0,
+        365.0
       ],
       "loop": false,
       "name": "Look Around"
@@ -145,8 +145,8 @@
     "action_yawn": {
       "file": "action_yawn.webp",
       "anchor": [
-        256.0,
-        476.0
+        211.0,
+        352.0
       ],
       "loop": false,
       "name": "Yawn"
@@ -154,15 +154,15 @@
     "action_body_slam": {
       "file": "action_body_slam.webp",
       "anchor": [
-        255.5,
-        475.0
+        241.0,
+        410.0
       ],
-      "name": "Body Slam",
       "loop": false,
+      "name": "Body Slam",
       "sound": "body_slam.wav",
       "interaction": {
         "type": "slam_bounce",
-        "triggerFrame": 5,
+        "triggerFrame": 21,
         "target": "all_other_mates_same_monitor",
         "cooldownMs": 8000,
         "interruptStates": [
@@ -189,8 +189,8 @@
     "action_snack_feast": {
       "file": "action_snack_feast.webp",
       "anchor": [
-        255.5,
-        475.0
+        187.0,
+        410.0
       ],
       "loop": false,
       "name": "Snack Feast Nap"
