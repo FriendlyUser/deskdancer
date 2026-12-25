@@ -792,6 +792,13 @@
         <member name="P:DeskDancer.Characters.ICharacter.NaturalFacing">
             <summary>+1 when the art faces right, -1 when it faces left; decides when to mirror it.</summary>
         </member>
+        <member name="P:DeskDancer.Characters.ICharacter.BuiltInDanceClip">
+            <summary>
+            Clip shown underneath the 15 built-in procedural dance moves, which add their own
+            bounce, lean, spin and flip. Usually "dance", or another clip such as "idle" when a
+            pack's "dance" clip already has full-body leaps of its own.
+            </summary>
+        </member>
         <member name="P:DeskDancer.Characters.ICharacter.DanceClips">
             <summary>Clips whose names start with "dance": danced to the beat, with notes, for as long as a move lasts.</summary>
         </member>
@@ -942,8 +949,9 @@
             and dropped again by <see cref="M:DeskDancer.Characters.SpriteCharacter.ReleaseUnused(System.TimeSpan)"/> once it has not been shown for a while.
             </summary>
         </member>
-        <member name="M:DeskDancer.Characters.SpriteCharacter.#ctor(System.String,System.String,System.Collections.Generic.Dictionary{System.String,DeskDancer.Characters.LazyClip},System.Double,System.Int32,System.Boolean)">
+        <member name="M:DeskDancer.Characters.SpriteCharacter.#ctor(System.String,System.String,System.Collections.Generic.Dictionary{System.String,DeskDancer.Characters.LazyClip},System.Double,System.Int32,System.Boolean,System.String)">
             <param name="clips">Every clip of the pack. The idle one must already be decoded.</param>
+            <param name="builtInDanceClip">Clip shown underneath the 15 built-in procedural dance moves.</param>
         </member>
         <member name="P:DeskDancer.Characters.SpriteCharacter.ClipsInMemory">
             <summary>The clips whose frames are in memory right now.</summary>
@@ -1563,6 +1571,14 @@
         <member name="P:DeskDancer.Engine.MateBrain.InHandOrAir">
             <summary>True while the mate is in the hand or in the air, where all it can do to catch the eye is hop.</summary>
         </member>
+        <member name="P:DeskDancer.Engine.MateBrain.IsCalm">
+            <summary>
+            True while nothing energetic or transitional is going on, so the host window can safely
+            skip frames: resting in Idle, Sit or Sleep with low energy, no active pose blend, hop,
+            landing bounce, posture settle, turn flip, floor shove or gathering greeting, loose parts
+            nearly at rest, and no fast particles (anything other than floating sleep Zs).
+            </summary>
+        </member>
         <member name="M:DeskDancer.Engine.MateBrain.Alert(System.String)">
             <summary>
             Catches the eye for a reminder the way the user chose: <see cref="F:DeskDancer.Engine.MateBrain.AlertHop"/>, the hop
@@ -1578,6 +1594,9 @@
         </member>
         <member name="M:DeskDancer.Engine.MateBrain.StartBlend(System.Double)">
             <summary>Freezes the current pose as the start of a cross-fade and makes "here" the new origin.</summary>
+        </member>
+        <member name="M:DeskDancer.Engine.MateBrain.BlendPose(System.Double)">
+            <summary>Cross-fades from the last drawn pose into a new sub-phase without moving the mate's origin.</summary>
         </member>
         <member name="M:DeskDancer.Engine.MateBrain.PickDirection(DeskDancer.Engine.DanceSession)">
             <summary>Travelling moves head towards whichever side has room for them.</summary>

@@ -193,6 +193,12 @@ render scaling; macOS works in points.
   a mate below it. It is only configurable by editing `settings.json`.
 - Image characters are moved as a whole (bounce, lean, spin, flip). Remix is rigged and
   also uses `LimbPose`.
+- `MateBrain.IsCalm` is shared by `MateWindow` and Android `MateOverlay` so frames are never
+  skipped mid-blend, mid-hop, mid-turn, or while non-`Zzz` particles fly. `Facing` flips ease
+  with a brief `Body.Turn` card-turn (except full-scene `Act` clips), non-rigged posture
+  shifts cushion with a micro-squash settle, upcoming state clips (`walk`, `sit`, `sleep`,
+  `drag`, `danceBase`) are preloaded ahead of their first frame, and wind-wall hits rebound
+  ballistically without snapping back toward the wall.
 
 ### 2.6 Character loading (`src/DeskDancer/Characters/`)
 
@@ -467,7 +473,8 @@ characters/<id>/            <id> = folder name = character id (used in settings 
 
 Top level: `name`, `height` (px at 100%, default 150), `facing` (`right`/`left`),
 `pixelArt`, `fps` (default 10), `removeBackground` (`"auto"`, `false`, or a colour),
-`tolerance` (0 to 200, default 28), `normalize`, and `clips`.
+`tolerance` (0 to 200, default 28), `normalize`, `danceBase` (clip used behind built-in
+dance moves, default `"dance"`, exposed as `ICharacter.BuiltInDanceClip`), and `clips`.
 
 Per clip under `clips`: `file` or `folder`, `columns`, `rows`, `count`, `fps`, `loop`,
 `name` (menu name), `scale`, `anchor` (`[x, y]`, the point between the feet, in frame

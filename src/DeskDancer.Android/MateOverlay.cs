@@ -262,7 +262,7 @@ public sealed class MateOverlay : Java.Lang.Object, Choreographer.IFrameCallback
     // ---- Frame loop ----
 
     /// <summary>Nothing energetic going on: not dancing, walking or being carried.</summary>
-    bool IsCalm => Brain.State is MateState.Idle or MateState.Sit or MateState.Sleep && Brain.Energy < 0.02;
+    bool IsCalm => Brain.IsCalm;
 
     public void DoFrame(long frameTimeNanos)
     {

@@ -246,6 +246,7 @@ Add this file to the folder to adjust things. Every setting is optional.
 | `removeBackground` | `"auto"` (default), `false` to never touch the image, or a colour such as `"#00ff00"` to remove that colour even from images that already have transparency. |
 | `tolerance` | How close to the background colour a pixel must be to be removed, 0 to 200. Default 28. |
 | `normalize` | `true` scales every animation to the same height as idle. Useful when your images come in different sizes. |
+| `danceBase` | Clip shown behind the 15 built-in dance moves when a move has no clip of its own. Defaults to `"dance"` (falling back to `"idle"` if there is no `dance` clip); set `"idle"` to keep a pack's `dance` clip as its own move while built-in moves bounce the standing pose. |
 
 Per animation, inside `clips`:
 

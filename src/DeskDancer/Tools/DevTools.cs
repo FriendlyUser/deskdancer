@@ -115,7 +115,7 @@ public static class DevTools
                             MateRenderer.DrawFloor(ctx, feet, h, character.AspectRatio, body.Y, 1, t);
                             int facing = body.Facing != 0 ? body.Facing : 1;
                             MateRenderer.DrawCharacter(ctx, character, h, feet, body, facing,
-                                FrameFor(f.Limbs, move.Clip ?? "dance", t * 0.5, t, 1));
+                                FrameFor(f.Limbs, move.Clip ?? character.BuiltInDanceClip, t * 0.5, t, 1));
                         }
                     }
                 }
