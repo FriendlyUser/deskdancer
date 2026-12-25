@@ -23,7 +23,7 @@
     "sit": {
       "file": "sit.webp",
       "anchor": [
-        271.8,
+        275.0,
         471.0
       ],
       "loop": true
@@ -31,7 +31,7 @@
     "sleep": {
       "file": "sleep.webp",
       "anchor": [
-        248.0,
+        246.2,
         471.0
       ],
       "loop": true
@@ -110,7 +110,7 @@
       "file": "dance_tail_whip.webp",
       "anchor": [
         255.5,
-        470.5
+        471.0
       ],
       "loop": true,
       "name": "Iron Tail Spin"
@@ -118,8 +118,8 @@
     "dance_electro_ball": {
       "file": "dance_electro_ball.webp",
       "anchor": [
-        255.5,
-        471.0
+        256.0,
+        470.0
       ],
       "loop": true,
       "name": "Electro Ball Juggle"

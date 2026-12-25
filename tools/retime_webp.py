@@ -113,6 +113,10 @@ STORY_ACTION_16 = [200, 175, 175, 175, 175, 175, 190, 200, 200, 190, 175, 175, 1
 
 THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 130, 130, 130, 130, 160]  # 2.32s
 
+# Frame-verified storytelling beat holds for Pikachu's 16f narrative actions (main beats in F1-F8).
+PIKACHU_SNEEZE_16 = [200, 280, 320, 380, 440, 540, 420, 340, 260, 220, 220, 200, 240, 200, 180, 220]       # 4.66s
+PIKACHU_KETCHUP_16 = [200, 340, 360, 460, 380, 360, 520, 480, 380, 240, 220, 220, 280, 220, 200, 220]      # 5.08s
+
 # Frame-verified storytelling beat holds for Charmander's 16f clips (main beats are in F1-F8).
 CHARMANDER_MARSHMALLOW_16 = [220, 420, 520, 560, 460, 580, 540, 360, 320, 200, 240, 200, 260, 200, 200, 240]  # 5.52s
 CHARMANDER_SMOKE_COUGH_16 = [220, 340, 380, 460, 460, 480, 380, 520, 460, 340, 240, 200, 220, 240, 200, 220]  # 5.36s
@@ -165,6 +169,8 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return list(CHARMANDER_FIRE_SPIN_16)
         if slug == "charmander" and clip == "dance_dragon_breath" and n == 16:
             return list(CHARMANDER_DRAGON_BREATH_16)
+        if slug == "pikachu" and clip in ("dance_tail_whip", "dance_electro_ball") and n == 12:
+            return [150] * 12  # 1.80s
         if clip.startswith("dance_") and n == 16:
             return [115] * 16 if clip in FAST_DANCE_16_CLIPS else [135] * 16  # 1.84s / 2.16s
         if clip == "action_yawn" and n == 12:
@@ -177,6 +183,10 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return list(CHARMANDER_SMOKE_COUGH_16)
         if slug == "pikachu" and clip == "action_thunderbolt" and n == 16:
             return list(THUNDERBOLT_ACTION_16)
+        if slug == "pikachu" and clip == "action_static_sneeze" and n == 16:
+            return list(PIKACHU_SNEEZE_16)
+        if slug == "pikachu" and clip == "action_ketchup_bottle" and n == 16:
+            return list(PIKACHU_KETCHUP_16)
         if slug == "snorlax" and clip == "action_body_slam" and n == 12:
             return scaled(current, 1.45)  # ~2.09s, preserving custom jump/hang/slam curve
         if clip.startswith("action_") and n == 16:
