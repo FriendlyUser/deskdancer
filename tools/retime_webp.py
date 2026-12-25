@@ -110,6 +110,12 @@ STORY_ACTION_16 = [200, 175, 175, 175, 175, 175, 190, 200, 200, 190, 175, 175, 1
 
 THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 130, 130, 130, 130, 160]  # 2.32s
 
+# Frame-verified storytelling beat holds for Charmander's 16f clips (main beats are in F1-F8).
+CHARMANDER_MARSHMALLOW_16 = [220, 420, 520, 560, 460, 580, 540, 360, 320, 200, 240, 200, 260, 200, 200, 240]  # 5.52s
+CHARMANDER_SMOKE_COUGH_16 = [220, 340, 380, 460, 460, 480, 380, 520, 460, 340, 240, 200, 220, 240, 200, 220]  # 5.36s
+CHARMANDER_FIRE_SPIN_16 = [150, 175, 220, 240, 220, 210, 230, 170, 160, 160, 150, 150, 160, 160, 150, 155]    # 2.86s
+CHARMANDER_DRAGON_BREATH_16 = [150, 260, 230, 230, 240, 210, 220, 170, 160, 160, 150, 150, 200, 170, 150, 155]  # 3.00s
+
 FAST_DANCE_16_CLIPS = {
     "dance_quick_attack",
     "dance_volt_tackle",
@@ -145,12 +151,20 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return [115] * 12  # 1.38s
         if clip == "dance_belly_drum" and n == 12:
             return [165] * 12  # 1.98s
+        if slug == "charmander" and clip == "dance_fire_spin" and n == 16:
+            return list(CHARMANDER_FIRE_SPIN_16)
+        if slug == "charmander" and clip == "dance_dragon_breath" and n == 16:
+            return list(CHARMANDER_DRAGON_BREATH_16)
         if clip.startswith("dance_") and n == 16:
             return [115] * 16 if clip in FAST_DANCE_16_CLIPS else [135] * 16  # 1.84s / 2.16s
         if clip == "action_yawn" and n == 12:
             return list(YAWN_12)
         if clip == "action_look_around" and n == 12:
             return list(LOOK_12)
+        if slug == "charmander" and clip == "action_campfire_marshmallow" and n == 16:
+            return list(CHARMANDER_MARSHMALLOW_16)
+        if slug == "charmander" and clip == "action_smoke_cough" and n == 16:
+            return list(CHARMANDER_SMOKE_COUGH_16)
         if slug == "pikachu" and clip == "action_thunderbolt" and n == 16:
             return list(THUNDERBOLT_ACTION_16)
         if slug == "snorlax" and clip == "action_body_slam" and n == 12:
