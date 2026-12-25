@@ -98,7 +98,10 @@ def pixel_digest(path: Path) -> str:
 # ---- Curated Pokemon pack timing curves ----
 
 GEN1_AND_SNORLAX = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee", "snorlax")
+GEN1_WALK_SLUGS = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee")
 
+WALK_8 = [170] * 8                                                            # 1.36s (rebuilt 8f Pikachu walk)
+WALK_12 = [115] * 12                                                          # 1.38s (relaxed 12f Gen-1 walks)
 IDLE_12 = [1200, 190, 175, 175, 175, 175, 175, 175, 175, 175, 175, 190]       # 3.16s
 SIT_12 = [1600, 220, 210, 210, 210, 210, 210, 210, 210, 210, 210, 220]        # 3.93s
 SLEEP_12 = [560, 330, 270, 250, 270, 320, 560, 330, 270, 250, 270, 320]       # 4.00s
@@ -134,8 +137,15 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
     """Return new per-frame durations (ms) for a clip, or None to leave untouched."""
     n = len(current)
 
-    # Never alter walk/drag/fall (already 0.84-1.00s, longer than Piplup/Domo/Munchlax).
-    if clip in ("walk", "drag", "fall"):
+    # Never alter drag/fall; Gen-1 walks use the relaxed 1.36-1.38s stroll cadence.
+    if clip in ("drag", "fall"):
+        return None
+    if clip == "walk":
+        if slug in GEN1_WALK_SLUGS:
+            if n == 8:
+                return list(WALK_8)
+            if n == 12:
+                return list(WALK_12)
         return None
 
     if slug in GEN1_AND_SNORLAX:
