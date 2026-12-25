@@ -47,7 +47,7 @@
     "fall": {
       "file": "fall.webp",
       "anchor": [
-        255.8,
+        256.0,
         470.0
       ],
       "loop": true
