@@ -109,7 +109,6 @@ LOOK_12 = [240, 180, 220, 280, 220, 180, 200, 180, 220, 280, 220, 200]        # 
 STORY_ACTION_16 = [200, 175, 175, 175, 175, 175, 190, 200, 200, 190, 175, 175, 175, 175, 175, 210]  # 2.91s
 
 THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 130, 130, 130, 130, 160]  # 2.32s
-ICY_BREEZE_ACTION_12 = [150, 145, 145, 150, 175, 200, 200, 170, 155, 150, 150, 160]  # 1.95s
 
 FAST_DANCE_16_CLIPS = {
     "dance_quick_attack",
@@ -158,23 +157,6 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return scaled(current, 1.45)  # ~2.09s, preserving custom jump/hang/slam curve
         if clip.startswith("action_") and n == 16:
             return list(STORY_ACTION_16)
-        return None
-
-    if slug == "vulpix":
-        if clip == "sit" and n == 5:
-            return scaled(current, 1.35)  # ~3.19s
-        if clip == "sleep" and n == 12:
-            return list(SLEEP_12)  # 4.00s
-        if clip == "dance" and n == 16:
-            return [100] * 16  # 1.60s
-        if clip == "dance_zoomies" and n == 16:
-            return [115] * 16  # 1.84s
-        if clip == "action_nod_off" and n == 16:
-            return list(STORY_ACTION_16)  # 2.91s
-        if clip == "action_mousing_dive" and n == 12:
-            return [170] * 12  # 2.04s
-        if clip == "action_icy_breeze" and n == 12:
-            return list(ICY_BREEZE_ACTION_12)  # 1.95s
         return None
 
     if slug == "deerling":
@@ -237,7 +219,7 @@ def main() -> int:
     ap.add_argument("file", nargs="?", type=Path, help="Single .webp file to retime")
     ap.add_argument("--durations", help="Comma-separated per-frame durations in ms (or one value for all frames)")
     ap.add_argument("--scale", type=float, help="Multiply every frame duration by this factor")
-    ap.add_argument("--apply-pokemon-presets", action="store_true", help="Apply curated retiming to the 8 Pokemon packs")
+    ap.add_argument("--apply-pokemon-presets", action="store_true", help="Apply curated retiming to the 7 newer Pokemon packs")
     ap.add_argument("--packs", help="Optional comma-separated pack slugs when using --apply-pokemon-presets")
     ap.add_argument("--dry-run", action="store_true", help="Print planned changes without writing files")
     ap.add_argument("--verify-pixels", action="store_true", help="Decode before & after to prove bit-identical pixels")
@@ -247,7 +229,7 @@ def main() -> int:
         slugs = (
             [s.strip() for s in args.packs.split(",") if s.strip()]
             if args.packs
-            else [*GEN1_AND_SNORLAX, "vulpix", "deerling"]
+            else [*GEN1_AND_SNORLAX, "deerling"]
         )
         changed = 0
         for slug in slugs:
