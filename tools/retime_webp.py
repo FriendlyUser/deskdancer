@@ -98,7 +98,10 @@ def pixel_digest(path: Path) -> str:
 # ---- Curated Pokemon pack timing curves ----
 
 GEN1_AND_SNORLAX = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee", "snorlax")
+GEN1_WALK_SLUGS = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee")
 
+WALK_8 = [170] * 8                                                            # 1.36s (rebuilt 8f Pikachu walk)
+WALK_12 = [115] * 12                                                          # 1.38s (relaxed 12f Gen-1 walks)
 IDLE_12 = [1200, 190, 175, 175, 175, 175, 175, 175, 175, 175, 175, 190]       # 3.16s
 SIT_12 = [1600, 220, 210, 210, 210, 210, 210, 210, 210, 210, 210, 220]        # 3.93s
 SLEEP_12 = [560, 330, 270, 250, 270, 320, 560, 330, 270, 250, 270, 320]       # 4.00s
@@ -109,6 +112,12 @@ LOOK_12 = [240, 180, 220, 280, 220, 180, 200, 180, 220, 280, 220, 200]        # 
 STORY_ACTION_16 = [200, 175, 175, 175, 175, 175, 190, 200, 200, 190, 175, 175, 175, 175, 175, 210]  # 2.91s
 
 THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 130, 130, 130, 130, 160]  # 2.32s
+
+# Frame-verified storytelling beat holds for Charmander's 16f clips (main beats are in F1-F8).
+CHARMANDER_MARSHMALLOW_16 = [220, 420, 520, 560, 460, 580, 540, 360, 320, 200, 240, 200, 260, 200, 200, 240]  # 5.52s
+CHARMANDER_SMOKE_COUGH_16 = [220, 340, 380, 460, 460, 480, 380, 520, 460, 340, 240, 200, 220, 240, 200, 220]  # 5.36s
+CHARMANDER_FIRE_SPIN_16 = [150, 175, 220, 240, 220, 210, 230, 170, 160, 160, 150, 150, 160, 160, 150, 155]    # 2.86s
+CHARMANDER_DRAGON_BREATH_16 = [150, 260, 230, 230, 240, 210, 220, 170, 160, 160, 150, 150, 200, 170, 150, 155]  # 3.00s
 
 FAST_DANCE_16_CLIPS = {
     "dance_quick_attack",
@@ -128,8 +137,15 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
     """Return new per-frame durations (ms) for a clip, or None to leave untouched."""
     n = len(current)
 
-    # Never alter walk/drag/fall (already 0.84-1.00s, longer than Piplup/Domo/Munchlax).
-    if clip in ("walk", "drag", "fall"):
+    # Never alter drag/fall; Gen-1 walks use the relaxed 1.36-1.38s stroll cadence.
+    if clip in ("drag", "fall"):
+        return None
+    if clip == "walk":
+        if slug in GEN1_WALK_SLUGS:
+            if n == 8:
+                return list(WALK_8)
+            if n == 12:
+                return list(WALK_12)
         return None
 
     if slug in GEN1_AND_SNORLAX:
@@ -145,12 +161,20 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return [115] * 12  # 1.38s
         if clip == "dance_belly_drum" and n == 12:
             return [165] * 12  # 1.98s
+        if slug == "charmander" and clip == "dance_fire_spin" and n == 16:
+            return list(CHARMANDER_FIRE_SPIN_16)
+        if slug == "charmander" and clip == "dance_dragon_breath" and n == 16:
+            return list(CHARMANDER_DRAGON_BREATH_16)
         if clip.startswith("dance_") and n == 16:
             return [115] * 16 if clip in FAST_DANCE_16_CLIPS else [135] * 16  # 1.84s / 2.16s
         if clip == "action_yawn" and n == 12:
             return list(YAWN_12)
         if clip == "action_look_around" and n == 12:
             return list(LOOK_12)
+        if slug == "charmander" and clip == "action_campfire_marshmallow" and n == 16:
+            return list(CHARMANDER_MARSHMALLOW_16)
+        if slug == "charmander" and clip == "action_smoke_cough" and n == 16:
+            return list(CHARMANDER_SMOKE_COUGH_16)
         if slug == "pikachu" and clip == "action_thunderbolt" and n == 16:
             return list(THUNDERBOLT_ACTION_16)
         if slug == "snorlax" and clip == "action_body_slam" and n == 12:
