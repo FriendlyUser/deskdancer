@@ -102,6 +102,8 @@ GEN1_WALK_SLUGS = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee")
 
 WALK_8 = [170] * 8                                                            # 1.36s (rebuilt 8f Pikachu walk)
 WALK_12 = [115] * 12                                                          # 1.38s (relaxed 12f Gen-1 walks)
+SNORLAX_WALK_12 = [130] * 12                                                  # 1.56s (heavy leisurely Snorlax stroll)
+DEERLING_WALK_16 = [85] * 16                                                  # 1.36s (relaxed 16f Deerling trot)
 IDLE_12 = [1200, 190, 175, 175, 175, 175, 175, 175, 175, 175, 175, 190]       # 3.16s
 SIT_12 = [1600, 220, 210, 210, 210, 210, 210, 210, 210, 210, 210, 220]        # 3.93s
 SLEEP_12 = [560, 330, 270, 250, 270, 320, 560, 330, 270, 250, 270, 320]       # 4.00s
@@ -116,6 +118,23 @@ THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 
 # Frame-verified storytelling beat holds for Pikachu's 16f narrative actions (main beats in F1-F8).
 PIKACHU_SNEEZE_16 = [200, 280, 320, 380, 440, 540, 420, 340, 260, 220, 220, 200, 240, 200, 180, 220]       # 4.66s
 PIKACHU_KETCHUP_16 = [200, 340, 360, 460, 380, 360, 520, 480, 380, 240, 220, 220, 280, 220, 200, 220]      # 5.08s
+
+# Frame-verified storytelling beat holds for Bulbasaur, Squirtle, Eevee, and Snorlax 16f narrative actions.
+BULBASAUR_BERRY_VINE_16 = [200, 340, 280, 360, 300, 460, 540, 360, 340, 360, 240, 200, 220, 220, 180, 220] # 4.82s
+BULBASAUR_SUNBEAM_16 = [200, 240, 320, 380, 460, 480, 500, 420, 340, 320, 320, 240, 240, 200, 200, 220]    # 5.08s
+SQUIRTLE_SHELL_PEEK_16 = [200, 340, 260, 380, 460, 520, 300, 400, 280, 340, 320, 200, 200, 220, 180, 220]  # 4.82s
+SQUIRTLE_SUNGLASSES_16 = [200, 380, 320, 480, 460, 520, 360, 460, 300, 340, 220, 200, 220, 220, 180, 200]  # 5.06s
+EEVEE_FLUFF_SHAKE_16 = [200, 300, 280, 240, 190, 180, 200, 190, 220, 520, 340, 300, 300, 240, 200, 220]    # 4.12s
+EEVEE_RIBBON_CHASE_16 = [200, 340, 320, 260, 280, 280, 260, 280, 280, 480, 440, 300, 340, 240, 200, 200]   # 4.70s
+SNORLAX_SNACK_FEAST_16 = [200, 240, 340, 380, 420, 380, 500, 320, 260, 240, 220, 440, 420, 380, 220, 240]  # 5.20s
+
+# Frame-verified storytelling beat holds for Deerling's 16f actions (action_run stays 1.36s for travel sync).
+DEERLING_TAKE_DOWN_16 = [150, 160, 180, 200, 240, 140, 140, 320, 260, 200, 180, 300, 280, 160, 150, 180]   # 3.24s
+DEERLING_NOD_OFF_16 = [200, 240, 260, 300, 340, 480, 500, 480, 440, 280, 320, 280, 320, 320, 200, 220]     # 5.18s
+DEERLING_SNEEZE_16 = [180, 220, 240, 260, 300, 320, 360, 340, 320, 300, 320, 220, 320, 200, 180, 200]      # 4.28s
+DEERLING_GRAZE_16 = [180, 240, 260, 340, 380, 280, 300, 300, 320, 420, 440, 240, 320, 240, 180, 200]       # 4.64s
+DEERLING_BUTTERFLY_16 = [200, 240, 260, 280, 300, 360, 420, 440, 360, 380, 380, 280, 320, 300, 220, 220]   # 4.96s
+DEERLING_PLAY_KICK_16 = [180, 200, 240, 260, 170, 180, 220, 240, 220, 200, 220, 340, 320, 200, 180, 200]   # 3.57s
 
 # Frame-verified storytelling beat holds for Charmander's 16f clips (main beats are in F1-F8).
 CHARMANDER_MARSHMALLOW_16 = [220, 420, 520, 560, 460, 580, 540, 360, 320, 200, 240, 200, 260, 200, 200, 240]  # 5.52s
@@ -141,7 +160,19 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
     """Return new per-frame durations (ms) for a clip, or None to leave untouched."""
     n = len(current)
 
-    # Never alter drag/fall; Gen-1 walks use the relaxed 1.36-1.38s stroll cadence.
+    if slug == "piplup":
+        # Keep action_surf untouched because character.json syncs wave kinematics to 3.90s.
+        if clip == "walk" and n == 18:
+            return [60] * 18  # 1.08s (relaxed cute waddle vs 0.60s)
+        if clip == "drag" and n == 12:
+            return [65] * 12  # 0.78s (vs 0.40s)
+        if clip == "fall" and n == 8:
+            return [85] * 8   # 0.68s (vs 0.27s)
+        if clip == "dance" and n == 30:
+            return [45] * 30  # 1.35s (vs 1.00s)
+        return None
+
+    # Never alter drag/fall on Gen-1/Snorlax/Deerling; walks use the relaxed 1.36-1.56s stroll cadence.
     if clip in ("drag", "fall"):
         return None
     if clip == "walk":
@@ -150,6 +181,10 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
                 return list(WALK_8)
             if n == 12:
                 return list(WALK_12)
+        if slug == "snorlax" and n == 12:
+            return list(SNORLAX_WALK_12)
+        if slug == "deerling" and n == 16:
+            return list(DEERLING_WALK_16)
         return None
 
     if slug in GEN1_AND_SNORLAX:
@@ -177,18 +212,32 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             return list(YAWN_12)
         if clip == "action_look_around" and n == 12:
             return list(LOOK_12)
+        if slug == "bulbasaur" and clip == "action_berry_vine" and n == 16:
+            return list(BULBASAUR_BERRY_VINE_16)
+        if slug == "bulbasaur" and clip == "action_sunbeam_bask" and n == 16:
+            return list(BULBASAUR_SUNBEAM_16)
         if slug == "charmander" and clip == "action_campfire_marshmallow" and n == 16:
             return list(CHARMANDER_MARSHMALLOW_16)
         if slug == "charmander" and clip == "action_smoke_cough" and n == 16:
             return list(CHARMANDER_SMOKE_COUGH_16)
+        if slug == "squirtle" and clip == "action_shell_peek" and n == 16:
+            return list(SQUIRTLE_SHELL_PEEK_16)
+        if slug == "squirtle" and clip == "action_sunglasses_strut" and n == 16:
+            return list(SQUIRTLE_SUNGLASSES_16)
         if slug == "pikachu" and clip == "action_thunderbolt" and n == 16:
             return list(THUNDERBOLT_ACTION_16)
         if slug == "pikachu" and clip == "action_static_sneeze" and n == 16:
             return list(PIKACHU_SNEEZE_16)
         if slug == "pikachu" and clip == "action_ketchup_bottle" and n == 16:
             return list(PIKACHU_KETCHUP_16)
+        if slug == "eevee" and clip == "action_fluff_shake" and n == 16:
+            return list(EEVEE_FLUFF_SHAKE_16)
+        if slug == "eevee" and clip == "action_ribbon_chase" and n == 16:
+            return list(EEVEE_RIBBON_CHASE_16)
+        if slug == "snorlax" and clip == "action_snack_feast" and n == 16:
+            return list(SNORLAX_SNACK_FEAST_16)
         if slug == "snorlax" and clip == "action_body_slam" and n == 12:
-            return scaled(current, 1.45)  # ~2.09s, preserving custom jump/hang/slam curve
+            return None  # Already tuned to 2.09s custom jump/hang/slam curve
         if clip.startswith("action_") and n == 16:
             return list(STORY_ACTION_16)
         return None
@@ -218,8 +267,18 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             "dance_foreleg_stamp",
         ) and n == 16:
             return [115] * 16  # 1.84s
-        if clip in ("action_sneeze", "action_play_kick") and n == 16:
-            return scaled(current, 1.35)  # ~2.50s
+        if clip == "action_sig_take_down" and n == 16:
+            return list(DEERLING_TAKE_DOWN_16)
+        if clip == "action_nod_off" and n == 16:
+            return list(DEERLING_NOD_OFF_16)
+        if clip == "action_sneeze" and n == 16:
+            return list(DEERLING_SNEEZE_16)
+        if clip == "action_graze_nibble" and n == 16:
+            return list(DEERLING_GRAZE_16)
+        if clip == "action_butterfly_watch" and n == 16:
+            return list(DEERLING_BUTTERFLY_16)
+        if clip == "action_play_kick" and n == 16:
+            return list(DEERLING_PLAY_KICK_16)
         return None
 
     return None
@@ -263,7 +322,7 @@ def main() -> int:
         slugs = (
             [s.strip() for s in args.packs.split(",") if s.strip()]
             if args.packs
-            else [*GEN1_AND_SNORLAX, "deerling"]
+            else [*GEN1_AND_SNORLAX, "deerling", "piplup"]
         )
         changed = 0
         for slug in slugs:
