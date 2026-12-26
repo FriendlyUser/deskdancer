@@ -7,9 +7,9 @@ leaves, petals, flames, sparks, dust), nearest-interior color decontamination, a
 idle-height normalization matched to characters/<slug>/idle.webp.
 
 Examples:
-    python3 tools/build_move_clip.py snorlax action_body_slam sheet.jpg --key green --mode single --durations 150,150,260,200 --loop 1 --name "Body Slam"
-    python3 tools/build_move_clip.py bulbasaur dance_vine_whip sheet.jpg --key magenta --durations 140,140,140,140 --loop 0 --name "Vine Whip Groove"
-    python3 tools/build_move_clip.py bulbasaur dance_petal_breeze sheet.jpg --key blue --durations 140,140,140,140 --loop 0 --name "Petal Breeze Shimmy"
+    python3 tools/build_move_clip.py snorlax action_body_slam sheet.jpg --key green --mode single --durations 200,180,320,240 --loop 1 --name "Body Slam"
+    python3 tools/build_move_clip.py bulbasaur dance_vine_whip sheet.jpg --key magenta --durations 175,175,175,175 --loop 0 --name "Vine Whip Groove"
+    python3 tools/build_move_clip.py bulbasaur dance_petal_breeze sheet.jpg --key blue --durations 175,175,175,175 --loop 0 --name "Petal Breeze Shimmy"
 """
 import argparse
 import json
@@ -309,7 +309,7 @@ def main() -> None:
     parser.add_argument("--key", choices=("green", "magenta", "blue"), required=True)
     parser.add_argument("--cells", default="0,1,2,3", help="Comma-separated quadrant indices per sheet (0=TL,1=TR,2=BL,3=BR)")
     parser.add_argument("--mode", choices=("grounded", "single"), default="grounded")
-    parser.add_argument("--durations", default="140", help="Comma-separated ms per frame (single value broadcasts to all frames)")
+    parser.add_argument("--durations", default="175", help="Comma-separated ms per frame (single value broadcasts to all frames)")
     parser.add_argument("--loop", type=int, choices=(0, 1), default=0, help="0=infinite loop, 1=one-shot")
     parser.add_argument("--name", help="Display name in character.json (preserves existing if omitted)")
     parser.add_argument("--sound", help="Optional WAV filename in sounds/")

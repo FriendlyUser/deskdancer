@@ -18,8 +18,8 @@ PACK_DIR = REPO_ROOT / "characters" / "pikachu"
 CANVAS_SIZE = 512
 TARGET_GROUND_Y = 471.0
 CENTER_X = 256.0
-# 10 fps (100 ms) gives a crisp, bouncy 6-frame stride cycle with zero duplicate frames.
-FRAME_DURATION_MS = 100
+# ~5.9 fps (170 ms) gives a calm, eye-pleasing 8-frame stride cycle.
+FRAME_DURATION_MS = 170
 
 
 def outline_preserving_key(cell_rgb: np.ndarray) -> Image.Image:

@@ -103,17 +103,30 @@ GEN1_WALK_SLUGS = ("bulbasaur", "charmander", "squirtle", "pikachu", "eevee")
 WALK_8 = [170] * 8                                                            # 1.36s (rebuilt 8f Pikachu walk)
 WALK_12 = [115] * 12                                                          # 1.38s (relaxed 12f Gen-1 walks)
 SNORLAX_WALK_12 = [130] * 12                                                  # 1.56s (heavy leisurely Snorlax stroll)
-DEERLING_WALK_16 = [85] * 16                                                  # 1.36s (relaxed 16f Deerling trot)
+DEERLING_WALK_16 = [100] * 16                                                 # 1.60s (graceful 16f Deerling trot)
+
+DRAG_12 = [130, 135, 160, 150, 130, 130, 135, 160, 150, 130, 125, 125]        # 1.66s (gentle pendulum dangle)
+FALL_12 = [135] * 12                                                          # 1.62s (readable cartoon drop, zero strobe)
+SNORLAX_FALL_12 = [150] * 12                                                  # 1.80s (heavy comical starfish drop)
+EEVEE_FALL_10 = [145] * 10                                                    # 1.45s (10f parachute-tail drop)
+PIKACHU_FALL_9 = [135] * 9                                                    # 1.22s (9f spark-trail drop)
+
 IDLE_12 = [1200, 190, 175, 175, 175, 175, 175, 175, 175, 175, 175, 190]       # 3.16s
 SIT_12 = [1600, 220, 210, 210, 210, 210, 210, 210, 210, 210, 210, 220]        # 3.93s
 SLEEP_12 = [560, 330, 270, 250, 270, 320, 560, 330, 270, 250, 270, 320]       # 4.00s
 SLEEP_16 = [420, 280, 220, 200, 190, 200, 220, 270, 420, 280, 220, 200, 190, 200, 220, 270]  # 4.00s
 
-YAWN_12 = [180, 190, 200, 220, 250, 320, 320, 250, 220, 200, 190, 180]        # 2.72s
-LOOK_12 = [240, 180, 220, 280, 220, 180, 200, 180, 220, 280, 220, 200]        # 2.60s
-STORY_ACTION_16 = [200, 175, 175, 175, 175, 175, 190, 200, 200, 190, 175, 175, 175, 175, 175, 210]  # 2.91s
+BASE_DANCE_12 = [155, 145, 145, 165, 150, 145, 155, 145, 145, 165, 150, 145]  # 1.81s (relaxed bounce/star-jump)
+PIKACHU_SIG_DANCE_12 = [170, 200, 225, 235, 225, 215, 205, 195, 180, 175, 165, 170]  # 2.36s (12f Iron Tail / Electro Ball)
+SHOWCASE_DANCE_16 = [165, 190, 215, 230, 230, 220, 210, 190, 170, 165, 160, 160, 165, 165, 155, 165]        # 2.95s
+SHOWCASE_DANCE_HEAVY_16 = [175, 200, 230, 245, 245, 235, 225, 205, 185, 175, 170, 170, 175, 175, 165, 175]  # 3.15s
 
-THUNDERBOLT_ACTION_16 = [140, 130, 130, 140, 170, 190, 190, 150, 140, 130, 130, 130, 130, 130, 130, 160]  # 2.32s
+YAWN_12 = [200, 220, 240, 280, 340, 480, 480, 320, 260, 230, 210, 200]        # 3.46s
+LOOK_12 = [280, 210, 250, 440, 250, 210, 260, 210, 250, 440, 250, 250]        # 3.30s
+STORY_ACTION_16 = [220, 220, 240, 260, 280, 280, 260, 240, 220, 210, 200, 200, 200, 200, 200, 220]  # 3.65s
+
+THUNDERBOLT_ACTION_16 = [180, 175, 185, 200, 240, 280, 260, 210, 185, 170, 165, 165, 170, 170, 165, 190]    # 3.11s
+SNORLAX_BODY_SLAM_12 = [230, 210, 190, 220, 180, 380, 290, 230, 210, 210, 220, 250]                         # 2.82s
 
 # Frame-verified storytelling beat holds for Pikachu's 16f narrative actions (main beats in F1-F8).
 PIKACHU_SNEEZE_16 = [200, 280, 320, 380, 440, 540, 420, 340, 260, 220, 220, 200, 240, 200, 180, 220]       # 4.66s
@@ -142,13 +155,16 @@ CHARMANDER_SMOKE_COUGH_16 = [220, 340, 380, 460, 460, 480, 380, 520, 460, 340, 2
 CHARMANDER_FIRE_SPIN_16 = [150, 175, 220, 240, 220, 210, 230, 170, 160, 160, 150, 150, 160, 160, 150, 155]    # 2.86s
 CHARMANDER_DRAGON_BREATH_16 = [150, 260, 230, 230, 240, 210, 220, 170, 160, 160, 150, 150, 200, 170, 150, 155]  # 3.00s
 
-FAST_DANCE_16_CLIPS = {
+HEAVY_MOTION_DANCE_16_CLIPS = {
     "dance_quick_attack",
     "dance_volt_tackle",
-    "dance_flame_charge",
-    "dance_rapid_spin",
+    "dance_petal_breeze",
+    "dance_razor_leaf",
+    "dance_seed_bomb",
+    "dance_vine_whip",
+    "dance_swift",
+    "dance_tail_whip",
     "dance_rollout",
-    "dance_zoomies",
 }
 
 
@@ -163,18 +179,35 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
     if slug == "piplup":
         # Keep action_surf untouched because character.json syncs wave kinematics to 3.90s.
         if clip == "walk" and n == 18:
-            return [60] * 18  # 1.08s (relaxed cute waddle vs 0.60s)
+            return [75] * 18  # 1.35s (relaxed waddle matching Gen-1 cadence)
         if clip == "drag" and n == 12:
-            return [65] * 12  # 0.78s (vs 0.40s)
+            return [95] * 12  # 1.14s
         if clip == "fall" and n == 8:
-            return [85] * 8   # 0.68s (vs 0.27s)
+            return [110] * 8  # 0.88s
         if clip == "dance" and n == 30:
-            return [45] * 30  # 1.35s (vs 1.00s)
+            return [65] * 30  # 1.95s
+        if clip == "dance_pirouette" and n == 60:
+            return [75] * 60  # 4.50s (graceful pirouette spin vs frantic 30 fps)
+        if clip in ("dance_bubbles", "dance_belly_slide") and n == 60:
+            return [65] * 60  # 3.90s (smooth ~15 fps matching Munchlax 4.0s dances)
         return None
 
-    # Never alter drag/fall on Gen-1/Snorlax/Deerling; walks use the relaxed 1.36-1.56s stroll cadence.
-    if clip in ("drag", "fall"):
+    if clip == "drag":
+        if slug in (*GEN1_AND_SNORLAX, "deerling") and n == 12:
+            return list(DRAG_12)
         return None
+
+    if clip == "fall":
+        if slug == "snorlax" and n == 12:
+            return list(SNORLAX_FALL_12)
+        if slug == "eevee" and n == 10:
+            return list(EEVEE_FALL_10)
+        if slug == "pikachu" and n == 9:
+            return list(PIKACHU_FALL_9)
+        if slug in (*GEN1_AND_SNORLAX, "deerling") and n == 12:
+            return list(FALL_12)
+        return None
+
     if clip == "walk":
         if slug in GEN1_WALK_SLUGS:
             if n == 8:
@@ -195,19 +228,19 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
         if clip == "sleep" and n == 12:
             return list(SLEEP_12)
         if clip == "dance_spin" and n == 12:
-            return [105] * 12  # 1.26s
+            return [165] * 12 if slug == "snorlax" else [145] * 12  # 1.98s / 1.74s
         if clip in ("dance", "dance_happy_bounce", "dance_star_jump") and n == 12:
-            return [115] * 12  # 1.38s
+            return list(BASE_DANCE_12)  # 1.81s
         if clip == "dance_belly_drum" and n == 12:
-            return [165] * 12  # 1.98s
+            return [195] * 12  # 2.34s
         if slug == "charmander" and clip == "dance_fire_spin" and n == 16:
             return list(CHARMANDER_FIRE_SPIN_16)
         if slug == "charmander" and clip == "dance_dragon_breath" and n == 16:
             return list(CHARMANDER_DRAGON_BREATH_16)
         if slug == "pikachu" and clip in ("dance_tail_whip", "dance_electro_ball") and n == 12:
-            return [150] * 12  # 1.80s
+            return list(PIKACHU_SIG_DANCE_12)  # 2.36s
         if clip.startswith("dance_") and n == 16:
-            return [115] * 16 if clip in FAST_DANCE_16_CLIPS else [135] * 16  # 1.84s / 2.16s
+            return list(SHOWCASE_DANCE_HEAVY_16) if clip in HEAVY_MOTION_DANCE_16_CLIPS else list(SHOWCASE_DANCE_16)
         if clip == "action_yawn" and n == 12:
             return list(YAWN_12)
         if clip == "action_look_around" and n == 12:
@@ -237,7 +270,7 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
         if slug == "snorlax" and clip == "action_snack_feast" and n == 16:
             return list(SNORLAX_SNACK_FEAST_16)
         if slug == "snorlax" and clip == "action_body_slam" and n == 12:
-            return None  # Already tuned to 2.09s custom jump/hang/slam curve
+            return list(SNORLAX_BODY_SLAM_12)
         if clip.startswith("action_") and n == 16:
             return list(STORY_ACTION_16)
         return None
@@ -253,11 +286,11 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
         if clip == "sleep" and n == 16:
             return list(SLEEP_16)  # 4.00s
         if clip == "dance_spin" and n == 16:
-            return [100] * 16  # 1.60s
+            return [135] * 16  # 2.16s
         if clip == "dance_trot_happy" and n == 16:
-            return [105] * 16  # 1.68s
+            return [135] * 16  # 2.16s
         if clip == "dance_bounce" and n == 12:
-            return [115] * 12  # 1.38s
+            return [160] * 12  # 1.92s
         if clip in (
             "dance_zoomies",
             "dance_happy",
@@ -266,7 +299,7 @@ def target_durations_for_pokemon_clip(slug: str, clip: str, current: list[int]) 
             "dance_frolic",
             "dance_foreleg_stamp",
         ) and n == 16:
-            return [115] * 16  # 1.84s
+            return [150] * 16  # 2.40s
         if clip == "action_sig_take_down" and n == 16:
             return list(DEERLING_TAKE_DOWN_16)
         if clip == "action_nod_off" and n == 16:
