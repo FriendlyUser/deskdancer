@@ -87,24 +87,24 @@ Extract frame 0 of `characters/<slug>/idle.webp` (e.g. via Pillow: `Image.open('
 
 ### Standard `tools/build_move_clip.py` Templates
 
-**8-frame looping dance (~1.0 s total):**
+**8-frame looping dance (~1.50 s total):**
 ```bash
 python tools/build_move_clip.py <slug> <clip_id> sheetA.jpg sheetB.jpg \
   --key <green|magenta|blue> --no-fill-holes --match-idle-palette \
-  --durations 120,115,120,130,120,120,130,145 --loop 0 --name "<Display Name>" \
+  --durations 175,185,195,205,195,185,180,180 --loop 0 --name "<Display Name>" \
   --update-json --qa-strip qa/<slug>_<clip_id>.png
 ```
 
-**8-frame one-shot action (~1.4–1.8 s total):**
+**8-frame one-shot action (~2.4–2.8 s total):**
 ```bash
 python tools/build_move_clip.py <slug> <clip_id> sheetA.jpg sheetB.jpg \
   --key <green|magenta|blue> --mode grounded --no-fill-holes --match-idle-palette \
-  --durations 180,150,180,220,200,190,180,180 --loop 1 --name "<Display Name>" \
+  --durations 220,260,320,380,360,320,260,240 --loop 1 --name "<Display Name>" \
   --update-json --qa-strip qa/<slug>_<clip_id>.png
 ```
 
-**12-frame loop or action (add `sheetC.jpg`):**
-- Pass `sheetA.jpg sheetB.jpg sheetC.jpg` with 12 durations (e.g. `90,85,85,90,90,95,90,85,85,90,95,100` for ~1.08 s dance, or `140,110,120,140,150,160,150,140,130,130,140,150` for ~1.66 s action).
+**12-frame / 16-frame loop or action (add `sheetC.jpg` / `sheetD.jpg`):**
+- Pass `sheetA.jpg sheetB.jpg sheetC.jpg` with pleasing, eye-friendly durations (e.g. `155–220 ms/frame` for dances so VFX beats read clearly, or `220–500 ms` storytelling beat holds on one-shot actions; see `tools/retime_webp.py --apply-pokemon-presets`).
 - Remember to remap `--trigger-frame` (0-indexed) whenever converting a 4f interactive clip to 8f or 12f! Check `character.json` afterward so `sound` and `interaction` fields stay synced.
 
 ---

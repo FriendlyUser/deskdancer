@@ -85,16 +85,16 @@ AIRBORNE LOOP RULES (CRITICAL):
 *(Do NOT pass `--name` for core states `drag` or `fall`.)*
 
 ```bash
-# 12-frame drag loop (gentle suspended sway, 80 ms/frame = 960 ms)
+# 12-frame drag loop (gentle suspended sway, 135 ms/frame = 1.62 s)
 python tools/build_move_clip.py <slug> drag \
   <slug>/12f/drag_sheetA.jpg <slug>/12f/drag_sheetB.jpg <slug>/12f/drag_sheetC.jpg \
-  --key <green|magenta> --mode grounded --durations 80 --loop 0 \
+  --key <green|magenta> --mode grounded --durations 135 --loop 0 \
   --no-fill-holes --match-idle-palette --update-json --qa-strip qa/<slug>_drag.png
 
-# 12-frame fall loop (lively rapid flutter, 70 ms/frame = 840 ms)
+# 12-frame fall loop (readable cartoon flutter, 135 ms/frame = 1.62 s)
 python tools/build_move_clip.py <slug> fall \
   <slug>/12f/fall_sheetA.jpg <slug>/12f/fall_sheetB.jpg <slug>/12f/fall_sheetC.jpg \
-  --key <green|magenta> --mode grounded --durations 70 --loop 0 \
+  --key <green|magenta> --mode grounded --durations 135 --loop 0 \
   --no-fill-holes --match-idle-palette --update-json --qa-strip qa/<slug>_fall.png
 ```
 
